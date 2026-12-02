@@ -1,5 +1,26 @@
 # obliq-2 Change Log
 
+## What's New in 3.9.0
+
+This release adds full editor, palette, API, type propagation, and nested segregated C module support for the **For Iterator Subsystem** (and puts **For Iterator Subsystem**, **Iteration Index**, **Derivative**, and **Variable Transport Delay** on the block palette), fixes three codegen and validator defects found during test coverage expansion, and modernizes the Jest test suite. **The simulation results and reference PDFs of the shipped FPV models do not change.**
+
+- **For Iterator Subsystem: full editor, palette, API, and nested segregated C codegen.** GitHub issue [#5](https://github.com/rrainey/obliq-2/issues/5).
+  - **Palette, symbols, PDF glyphs, and configuration dialogs.** `for_iterator_subsystem`, `iteration_index`, `derivative`, and `variable_transport_delay` are now on the block palette (`BlockLibrarySidebar`) with canvas symbols, WinAnsi-safe PDF glyphs (`blockGlyphs.ts`), new configuration dialogs (`DerivativeConfig`, `VariableTransportDelayConfig`), and For Iterator settings (`iterationLimit`, `indexBase`, `resetStates`, `accumulateOutputs`) in `SubsystemConfig`.
+  - **Editor and API parity.** `for_iterator_subsystem` now works across the `block-parameter` CRUD API (`addBlockParameter`, `listBlockParameters`, `getBlockParameter`, `updateBlockParameter`, `deleteBlockParameter`), body-sheet navigation (`modelStore`, `navigationUtils`), enable connections, layout/geometry tuning, deep clipboard paste (`clipboardRemap`), PDF sheet export (`sheetTree`), and WASM result conversion.
+  - **Editor multi-sheet type propagation.** `signalTypePropagation.ts` now propagates scalar and vector types into `for_iterator_subsystem` body sheets (including `iteration_index`, `derivative`, and `variable_transport_delay`) and re-propagates bottom-up when external wires upgrade nested input ports from scalar to vector.
+  - **Nested segregated C modules and Integrator `resetStates`.** A segregated `subsystem` or `for_iterator_subsystem` can now be nested inside another segregated module or `for_iterator_subsystem`. `CodeGenerator`, `SubsystemCodeGenerator`, `StateIntegrator`, and `AlgebraicEvaluator` emit bottom-up C modules, integrate nested continuous states recursively under RK4 and Euler, and keep nested `unit_delay`/Memory states synchronized across `update_memory_states`. Integrator resets in `_reset_states` now delegate to `IntegratorBlockModule.generateInitialization()` using `initialValue` (with `initialCondition` fallback) for scalar, vector, and matrix states.
+  - Updated `docs/blocks-reference.md` and `CODEGEN_VERSION` (bumped to `v40`).
+- **Fixed: `blockParameterValidator` parameter drops and `block-parameter` update validation.** GitHub issue [#14](https://github.com/rrainey/obliq-2/issues/14).
+  - `source` preserves `signalType`, `value`, `dataType`, waveform parameters, and parameter references (`useParameter`, `parameterName`).
+  - `input_port` and `output_port` preserve `portName` (with legacy `signalName` fallback) and `defaultValue`.
+  - `scale` preserves `gain` (number, parameter identifier, or `1/param`, with legacy `factor` compatibility) plus `useParameter` and `parameterName`.
+  - Added the missing `break` after `cross`/`dot`/`mag` so vector math blocks no longer inherit Relay parameters.
+  - `createBlock()` derives matching `'+'` signs for `sum` blocks when `numInputs` is given without `signs`.
+  - `subsystem` and `for_iterator_subsystem` parameter lists accept both `{ name, dataType, defaultValue }` (validated as C99 initializers) and `{ name, signalType, value }`; `handleUpdateBlockParameter` now validates updated `defaultValue` strings with `isValidC99Initializer`.
+- **Fixed: `OrientationConversionBlockModule` `quat_to_euler` gimbal lock at `θ = ±π/2`.** Both C codegen and JS simulation now compute `phi = atan2(-dcm_21, dcm_11)` and `psi = 0` when `|sinp| ≥ 1 - 1e-12`, matching `dcm_to_euler` at both gimbal-lock poles. GitHub issue [#15](https://github.com/rrainey/obliq-2/issues/15).
+- **Fixed: `MatrixMultiplyBlockModule` flat column-major 3×3 DCM (`double[9]`) indexing.** Cases 6, 7, 13, and 14 now index matrix operands via `matAt()` instead of raw 2D `input[i][j]`. GitHub issue [#16](https://github.com/rrainey/obliq-2/issues/16).
+- **Test suite cleanup and coverage expansion.** Removed obsolete legacy tests, fixed test TypeScript errors, modernized API and WASM suites, and added unit, API, and native C suites covering middleware, validators, `blockParameterValidator`, `MatrixMultiply` flat DCMs, `quat_to_euler` gimbal lock, discontinuities/integrators, lookups/units, nested segregated For Iterator modules, and `for_iterator_subsystem` editor/API flows (170 Jest suites, 1,868 tests).
+
 ## What's New in 3.8.6
 
 This release cleans up and consolidates the repository documentation against the current code, fixes four defects found during that audit, and removes dormant broken example and harness folders. **The simulation behaviour and generated C of the shipped FPV models do not change.**
