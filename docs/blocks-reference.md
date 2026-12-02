@@ -1,20 +1,29 @@
 # Blocks Reference
 
 ## Table of Contents
+- [Parameters of All Blocks](#parameters-of-all-blocks)
 - [Mathematical Operations](#mathematical-operations)
 - [Discontinuities](#discontinuities)
   - Saturation Dynamic, Relay, Rate Limiter, Quantizer, Edge Detect
+- [Data Stores (model-scoped)](#data-stores-model-scoped)
 - [Dynamic Systems](#dynamic-systems)
-  - Transfer Function, Integrator, Unit Delay, Derivative, Variable Transport Delay
+  - Transfer Function, Discrete Transform, Integrator, Unit Delay, Notch Filter, Spectrum Peaks, Derivative, Variable Transport Delay
 - [Input/Output](#inputoutput)
-- [Signal Display](#signal-display)
+  - Input Port, Output Port, Source, Clock, Random Noise
+- [Signal Display and Sinks](#signal-display-and-sinks)
+  - Signal Display, Signal Logger, Assert, No Connection
 - [Lookup Tables](#lookup-tables)
 - [Matrix Operations](#matrix-operations)
+  - Matrix Multiply, Transpose, Mux, Demux, Selector
 - [Vector Operations](#vector-operations)
 - [Control Flow](#control-flow)
 - [Sheet Organization](#sheet-organization)
+- [Aerospace](#aerospace)
+  - Atmosphere, Orientation Conversion, Units Conversion, Body2Quat Rates, Inertia Diag Pack
 - [Hierarchical Modeling](#hierarchical-modeling)
   - Subsystem, Model Reference, For Iterator Subsystem, Iteration Index
+- [Annotation](#annotation)
+- [Type System Notes](#type-system-notes)
 
 ## Parameters of All Blocks
 
@@ -75,10 +84,11 @@
 ---
 
 ### Scale Block
-**Purpose**: Multiplies the input signal by a constant factor.
+**Purpose**: Multiplies the input signal by a constant gain.
 
 **Parameters**:
-- `factor` (number): The scaling factor (default: 1.0)
+- `gain` (number): The scaling gain (default: `1.0`)
+- `useParameter` (optional, boolean) / `parameterName` (optional, string): Use a scalar model parameter as the gain
 
 **Signal Compatibility**:
 - Input: Any numeric type (scalar, vector, or matrix)
@@ -92,7 +102,7 @@
 **Parameters**: None
 
 **Signal Compatibility**:
-- Input: Scalar numeric only (int, long, float, double)
+- Input: Scalar numeric only (`long`, `float`, `double`)
 - Output: Same type as input
 
 ---
@@ -107,6 +117,21 @@
 - Output: Same type as input
 
 **Note**: For vectors and matrices, negation is applied element-wise.
+
+---
+
+### Square Block
+
+**Type**: `square`
+
+**Purpose**: Element-wise square (`y = u²`).
+
+**Parameters**: None
+
+**Signal Compatibility**:
+- Input: Any numeric type (scalar, vector, or matrix)
+- Output: Same type as input
+- Direct feedthrough
 
 ---
 
@@ -143,46 +168,21 @@
 
 ---
 
-### Notch Filter Block
-
-**Type**: `notch_filter`
-
-A second-order notch. Its centre frequency and depth can change on every sample, so another signal can drive it. It uses a state-variable form, which stays valid when the frequency moves.
+### Trig Block
+**Purpose**: Computes trigonometric functions.
 
 **Parameters**:
-- `q` (default 5): centre frequency divided by the bandwidth
-- `sampleTime` (seconds, default 0): 0 uses the enclosing sample scope, or the model step
+- `function` (string): One of: `sin`, `cos`, `tan`, `asin`, `acos`, `atan`, `atan2`, `sincos`
 
-**Ports**:
-- Input 0, `signal`: `double` or `double[N]`, filtered element by element
-- Input 1, `center_Hz`: limited to 1 Hz … 0.48/Ts
-- Input 2, `weight`: limited to 0 … 1. Weight 1 gives the full notch. Weight 0 passes the signal, and the states keep running
-- Output: the same type as `signal`
+**Signal Compatibility**:
+- Inputs:
+  - Single input for most functions (scalar double, angles in radians)
+  - Two inputs for `atan2(y, x)`
+- Outputs:
+  - Single output for most functions
+  - Two outputs for `sincos` (`sin` and `cos` values)
 
-**Semantics**: with g = tan(π·f·Ts) and k = 1/Q, the block is the bilinear transform of (s² + ω²) / (s² + (ω/Q)·s + ω²) at weight 1.
-
-### Spectrum Peaks Block
-
-**Type**: `spectrum_peaks`
-
-Tracks the strongest frequencies in a signal, to drive Notch Filter blocks. It re-implements the behaviour of the analysis in Betaflight's dynamic notch.
-
-**Parameters**:
-- `count` (default 3): number of peaks
-- `windowSize` (default 72): samples in the sliding DFT, an even number
-- `minHz`, `maxHz` (defaults 100, 600): search range
-- `updateEvery` (default 12): input samples between peak searches
-- `sampleTime` (seconds, default 0): 0 uses the enclosing sample scope, or the model step
-
-**Ports**: input 0 is `double`. The output is `double[count]`, in Hz, in frequency order.
-
-**Semantics**:
-1. Average floor(fs / (2·maxHz)) samples, at least one. Push the result through a sliding DFT, damped by r = 0.9999.
-2. At each search, apply a Hann window in the frequency domain, take the power of each bin, and keep the `count` highest local maxima.
-3. Calculate the noise floor without the peaks. The threshold is twice the floor.
-4. Each peak above the threshold moves its output. Parabolic interpolation gives its frequency, and a PT1 follows it. The cutoff is 4 Hz × (power / threshold), limited to 4–40 Hz.
-
-Outputs start evenly spaced across the search range, and stay in place while no peak is above the threshold.
+---
 
 ### Evaluate Block
 **Purpose**: Computes a custom expression using C-style arithmetic and logical operations.
@@ -328,25 +328,9 @@ y = y_prev + delta
 
 ---
 
-## Matrix / Signal Plumbing
-
-### Selector Block
-**Purpose**: Select elements from a vector by 0-based indices (v1: vector only).
-
-**Parameters**:
-- `indices` (number[]): e.g. `[0, 2]` picks first and third elements
-
-**Output type**:
-- One index → scalar
-- K indices → `double[K]` (same base type as input)
-
-**Notes**: Direct feedthrough. Out-of-range indices fail type/connection validation when input size is known.
-
----
-
 ## Data Stores (model-scoped)
 
-Shared named signals across the entire model hierarchy (not limited to one sheet like sheet labels). Used for IGM modes, timers, shared navigation state.
+Shared named signals across the entire model hierarchy (not limited to one sheet like sheet labels).
 
 ### Data Store Write
 **Purpose**: Write input into `model->data_stores.<storeName>`.
@@ -372,7 +356,7 @@ Shared named signals across the entire model hierarchy (not limited to one sheet
 ## Dynamic Systems
 
 ### Transfer Function Block
-**Purpose**: Implements a Laplace domain transfer function H(s) using Runge-Kutta 4th order integration.
+**Purpose**: Implements a Laplace-domain transfer function `H(s)`. Integration method (`rk4` or `euler`) is selected at the model level.
 
 **Parameters**:
 - `numerator` (array): Polynomial coefficients from highest to lowest power
@@ -382,12 +366,29 @@ Shared named signals across the entire model hierarchy (not limited to one sheet
 - Input: Any numeric type (scalar, vector, or matrix)
 - Output: Same type as input
 
-**Notes**: 
+**Notes**:
 - For vector/matrix inputs, the transfer function is applied independently to each element
 - The leading coefficient of the denominator cannot be zero
 - State variables are maintained separately for each element
 
 **Example**: H(s) = (s + 2)/(s² + 3s + 1) has numerator [1, 2] and denominator [1, 3, 1]
+
+---
+
+### Discrete Transform Block
+
+**Type**: `discrete_transform`
+
+**Purpose**: Discrete-time z-transform transfer function `H(z)` updated at a fixed sample interval.
+
+**Parameters**:
+- `numerator` (number[], default `[1]`): Numerator polynomial coefficients in descending powers of `z`
+- `denominator` (number[], default `[1, -0.5]`): Denominator polynomial coefficients in descending powers of `z` (leading coefficient must be non-zero)
+- `sampleInterval` (number, seconds, default `0.01`): Update period (`0` uses the model time step or enclosing sample scope)
+
+**Signal Compatibility**:
+- Input: Scalar, vector, or matrix numeric signal (filtered element-wise)
+- Output: Same type as input
 
 ---
 
@@ -446,6 +447,51 @@ Shared named signals across the entire model hierarchy (not limited to one sheet
 - Useful for discrete feedback and sample history.
 
 **Example**: Constant input u=1 with initialValue=0 yields y sequence 0, 1, 1, 1, … at successive steps.
+
+---
+
+### Notch Filter Block
+
+**Type**: `notch_filter`
+
+A second-order notch. Its centre frequency and depth can change on every sample, so another signal can drive it. It uses a state-variable form, which stays valid when the frequency moves.
+
+**Parameters**:
+- `q` (default 5): centre frequency divided by the bandwidth
+- `sampleTime` (seconds, default 0): 0 uses the enclosing sample scope, or the model step
+
+**Ports**:
+- Input 0, `signal`: `double` or `double[N]`, filtered element by element
+- Input 1, `center_Hz`: limited to 1 Hz … 0.48/Ts
+- Input 2, `weight`: limited to 0 … 1. Weight 1 gives the full notch. Weight 0 passes the signal, and the states keep running
+- Output: the same type as `signal`
+
+**Semantics**: with g = tan(π·f·Ts) and k = 1/Q, the block is the bilinear transform of (s² + ω²) / (s² + (ω/Q)·s + ω²) at weight 1.
+
+---
+
+### Spectrum Peaks Block
+
+**Type**: `spectrum_peaks`
+
+Tracks the strongest frequencies in a signal, to drive Notch Filter blocks. It re-implements the behaviour of the analysis in Betaflight's dynamic notch.
+
+**Parameters**:
+- `count` (default 3): number of peaks
+- `windowSize` (default 72): samples in the sliding DFT, an even number
+- `minHz`, `maxHz` (defaults 100, 600): search range
+- `updateEvery` (default 12): input samples between peak searches
+- `sampleTime` (seconds, default 0): 0 uses the enclosing sample scope, or the model step
+
+**Ports**: input 0 is `double`. The output is `double[count]`, in Hz, in frequency order.
+
+**Semantics**:
+1. Average floor(fs / (2·maxHz)) samples, at least one. Push the result through a sliding DFT, damped by r = 0.9999.
+2. At each search, apply a Hann window in the frequency domain, take the power of each bin, and keep the `count` highest local maxima.
+3. Calculate the noise floor without the peaks. The threshold is twice the floor.
+4. Each peak above the threshold moves its output. Parabolic interpolation gives its frequency, and a PT1 follows it. The cutoff is 4 Hz × (power / threshold), limited to 4–40 Hz.
+
+Outputs start evenly spaced across the search range, and stay in place while no peak is above the threshold.
 
 ---
 
@@ -540,11 +586,12 @@ Shared named signals across the entire model hierarchy (not limited to one sheet
 **Purpose**: Defines an external input to the model or subsystem.
 
 **Parameters**:
-- `signalName` (string): Name of the input signal (must be valid C identifier)
-- `dataType` (string): C-style type (e.g., "double", "float[3]", "double[2][3]")
+- `portName` (string): Name of the input port (must be valid C identifier)
+- `dataType` (string): C-style type (e.g., `"double"`, `"float[3]"`, `"double[2][3]"`)
+- `defaultValue` (optional, number): Default input value (default: `0`)
 
 **Signal Compatibility**:
-- Output: Type specified by dataType parameter
+- Output: Type specified by `dataType` parameter
 
 ---
 
@@ -552,7 +599,7 @@ Shared named signals across the entire model hierarchy (not limited to one sheet
 **Purpose**: Defines an external output from the model or subsystem.
 
 **Parameters**:
-- `signalName` (string): Name of the output signal (must be valid C identifier)
+- `portName` (string): Name of the output port (must be valid C identifier)
 
 **Signal Compatibility**:
 - Input: Any type (type is preserved in generated code)
@@ -560,20 +607,40 @@ Shared named signals across the entire model hierarchy (not limited to one sheet
 ---
 
 ### Source Block
-**Purpose**: Generates a constant value or signal.
+**Purpose**: Generates a constant value or time-varying waveform.
 
 **Parameters**:
-- `value` (string): C-style constant expression
-- `dataType` (string): Explicit type specification
+- `signalType` (string, default `"constant"`): `"constant"`, `"step"`, `"ramp"`, `"sine"`, `"chirp"`, or `"noise"`
+- `dataType` (string, default `"double"`): Explicit C-style output type
+- For `"constant"`: `value` (number or string literal, or a model parameter name; the editor syncs `dataType` to match the parameter)
+- For `"step"`: `stepTime`, `stepValue`, `value` (initial)
+- For `"ramp"`: `startTime`, `slope`, `value` (initial)
+- For `"sine"`: `amplitude`, `frequency`, `phase`, `offset`
+- For `"chirp"`: `amplitude`, `f0`, `f1`, `duration`, `offset`
+- For `"noise"`: `mean`, `amplitude` (for seeded deterministic noise, prefer the `Random Noise` block)
 
 **Signal Compatibility**:
-- Output: Type determined by value/dataType
+- Output: Type determined by `value`/`dataType`
 
 **Examples**:
-- Scalar: "3.14", "true", "42"
-- Vector: "[1.0, 0.0, 0.0]"
-- Matrix: "[[1.0, 0.0], [0.0, 1.0]]"
+- Scalar: `"3.14"`, `"true"`, `"42"`
+- Vector: `"[1.0, 0.0, 0.0]"`
+- Matrix: `"[[1.0, 0.0], [0.0, 1.0]]"`
 - Model parameter: enter the name of a model parameter (scalar, vector, or matrix) as the constant value; the editor syncs `dataType` to match the parameter.
+
+---
+
+### Clock Block
+
+**Type**: `clock`
+
+**Purpose**: Outputs the current simulation time in seconds.
+
+**Parameters**: None
+
+**Signal Compatibility**:
+- No inputs
+- Output: Scalar `double`
 
 ---
 
@@ -602,7 +669,7 @@ Shared named signals across the entire model hierarchy (not limited to one sheet
 
 ---
 
-## Signal Display
+## Signal Display and Sinks
 
 ### Signal Display Block
 **Purpose**: Plots signal values during simulation using uPlot (drag to zoom in time, double-click to reset, click legend items to toggle lines). PDF export can print display plots beside the sheet diagram.
@@ -663,6 +730,20 @@ Shared named signals across the entire model hierarchy (not limited to one sheet
   - `<model>_assert_result(model, i, &result)`, which fills an `obliq_assert_result_t` with the status (not checked, passed or failed), checked and failed step counts, the first failure's time, value and element index (−1 for a scalar), and the worst violation;
   - `<model>_stop_requested(model)`.
 - Assert blocks inside segregated subsystems and subsystem references are not checked yet, and code generation warns about them.
+
+---
+
+### No Connection Block
+
+**Type**: `no_connection`
+
+**Purpose**: Marks an output port as intentionally unused. Prevents unconnected-port warnings and blocks additional wires from the same output.
+
+**Parameters**: None
+
+**Signal Compatibility**:
+- Input: Any type
+- No output
 
 ---
 
@@ -736,13 +817,15 @@ Shared named signals across the entire model hierarchy (not limited to one sheet
 **Purpose**: Combines multiple scalar inputs into a vector or matrix.
 
 **Parameters**:
-- `rows` (integer, 1-100): Number of rows in output
-- `cols` (integer, 1-100): Number of columns in output
-- `baseType` (string): Base type (double, float, int, long)
+- `outputShape` (`"vector"` | `"matrix"`, default `"matrix"`): Selects 1D vector or 2D matrix output
+- `rows` (integer, 1–100): Number of rows (`1` for vector)
+- `cols` (integer, 1–100): Number of columns (or vector length)
+- `baseType` (string): Base type (`double`, `float`, `long`, `bool`)
+- `outputType` (string): Derived C type string (for example `"double[3]"` or `"double[2][2]"`)
 
 **Signal Compatibility**:
-- Inputs: rows × cols scalar inputs of the same base type
-- Output: Matrix[rows][cols] or Vector[size] based on configuration
+- Inputs: `rows × cols` scalar inputs of the same base type
+- Output: `Matrix[rows][cols]` or `Vector[cols]` based on `outputShape`
 
 **Note**: Inputs are arranged in row-major order.
 
@@ -758,6 +841,23 @@ Shared named signals across the entire model hierarchy (not limited to one sheet
 - Outputs: Individual scalar elements in row-major order
 
 **Port Labels**: Outputs are labeled by position (e.g., "row1_col2" for matrices)
+
+---
+
+### Selector Block
+
+**Type**: `selector`
+
+**Purpose**: Selects elements from a vector by 0-based indices.
+
+**Parameters**:
+- `indices` (number[]): e.g. `[0, 2]` picks the first and third elements
+
+**Output type**:
+- One index → scalar
+- `K` indices → `baseType[K]` (same base type as input)
+
+**Notes**: Direct feedthrough. Out-of-range indices fail type/connection validation when input size is known.
 
 ---
 
@@ -815,22 +915,6 @@ Shared named signals across the entire model hierarchy (not limited to one sheet
 
 ---
 
-### Trig Block
-**Purpose**: Computes trigonometric functions.
-
-**Parameters**:
-- `function` (string): One of: sin, cos, tan, asin, acos, atan, atan2, sincos
-
-**Signal Compatibility**:
-- Inputs: 
-  - Single input for most functions (scalar double, angles in radians)
-  - Two inputs for atan2(y, x)
-- Outputs:
-  - Single output for most functions
-  - Two outputs for sincos (sin and cos values)
-
----
-
 ## Sheet Organization
 
 ### Sheet Label Sink
@@ -857,6 +941,8 @@ Shared named signals across the entire model hierarchy (not limited to one sheet
 **Note**: Source and sink pairs must be within the same subsystem scope.
 
 ---
+
+## Aerospace
 
 ### Atmosphere Block
 **Purpose**: U.S. Standard Atmosphere 1976 (COESA) versus geometric altitude, computed from the standard's defining formulae.
@@ -888,17 +974,81 @@ Shared named signals across the entire model hierarchy (not limited to one sheet
 
 ---
 
+### Orientation Conversion Block
+
+**Type**: `orientation_conversion`
+
+**Purpose**: Converts between Euler angles (radians, AIAA/ANSI aerospace convention), 3×3 Direction Cosine Matrix (DCM) and scalar-first quaternion (`[q0, q1, q2, q3]`).
+
+**Parameters**:
+- `conversionType` (string, default `"euler_to_dcm"`): `"euler_to_dcm"`, `"dcm_to_euler"`, `"euler_to_quat"`, `"dcm_to_quat"`, `"quat_to_euler"`, or `"quat_to_dcm"`
+
+**Ports**:
+- `euler_to_dcm` / `euler_to_quat`: 3 scalar inputs (`Phi_rad`, `Theta_rad`, `Psi_rad`) → `double[3][3]` or `double[4][1]`
+- `dcm_to_euler` / `dcm_to_quat`: 1 `double[3][3]` input → `double[3]` or `double[4][1]`
+- `quat_to_euler` / `quat_to_dcm`: 1 `double[4][1]` input → `double[3]` or `double[3][3]`
+
+---
+
+### Units Conversion Block
+
+**Type**: `units_conversion`
+
+**Purpose**: Converts signals between SI and Imperial engineering units (element-wise for vectors and matrices).
+
+**Parameters**:
+- `category` (string, default `"angle"`): Unit category (for example `"angle"`, `"temperature"`, `"length"`, `"velocity"`)
+- `conversionType` (string, default `"deg_to_rad"`): Specific conversion within the category
+
+**Signal Compatibility**:
+- Input: Numeric scalar, vector or matrix
+- Output: Same type as input
+
+---
+
+### Body2Quat Rates Block
+
+**Type**: `body2quaternion_rates`
+
+**Purpose**: Computes quaternion time derivative `q_dot` from current scalar-first quaternion `q` and body angular rates `P`, `Q`, `R` (rad/s).
+
+**Parameters**: None
+
+**Ports**:
+- Inputs: `q` (`double[4][1]` or `double[4]`), `P`, `Q`, `R` (scalar `double`, rad/s)
+- Output: `q_dot` (`double[4][1]`)
+
+---
+
+### Inertia Diag Pack Block
+
+**Type**: `inertia_diag_pack`
+
+**Purpose**: Packs principal-axis inertia `I` and its time derivative `I_dot` into `double[6]` `[Ixx, Iyy, Izz, Idxx, Idyy, Idzz]` for aerospace mass-properties interfaces. Code generation only (not on the palette, in the registry or in the MCP list).
+
+**Ports**:
+- Input 0 (`I`): `double[3][3]` (diagonal extracted) or `double[3]`
+- Input 1 (`I_dot`, optional): `double[3][3]`, `double[3]`, or scalar (broadcast)
+- Output: `double[6]`
+
+---
+
 ## Hierarchical Modeling
 
 ### Subsystem Block
-**Purpose**: Encapsulates a model sheet as a reusable block.
+**Purpose**: Encapsulates nested sheets as a reusable block.
 
 **Parameters**:
-- `linkedSheetId` (string): ID of the sheet containing the subsystem
-- `inputPorts` (array): Names of input port blocks in the subsystem
-- `outputPorts` (array): Names of output port blocks in the subsystem
-- `showEnableInput` (boolean): Shows an enable input port
-- `subsystemFunction` (optional): The function of the subsystem in a control loop: `controller`, `actuator`, `plant`, `sensor`, `compensator` or `other`. No value means "not set". Only the diagram layout uses it (see [Diagram Layout](../README.md#diagram-layout)). It has no effect on simulation or code generation. A Model Reference Block can also have it.
+- `sheets` (Sheet[]): Nested sheets owned by the subsystem (empty when `isReference` is `true` or when used as a Model Reference)
+- `inputPorts` (string[]): Names of Input Port blocks in the subsystem
+- `outputPorts` (string[]): Names of Output Port blocks in the subsystem
+- `codeGenStrategy` (`"flatten"` | `"segregated"` | `"segregated_atomic"`, default `"flatten"`): Controls whether blocks flatten into the parent or compile as a separate C module
+- `parameters` (ModelParameter[]): Subsystem-scoped parameters (used with segregated strategies and subsystem references)
+- `isReference` (optional, boolean) / `referencedSubsystemId` (optional, string): Links this block to a definition subsystem in the same model (compiles as a shared C module)
+- `showEnableInput` (boolean): Shows a top enable input port
+- `showPortNames` (boolean, default `true`): Shows port names on the block edge
+- `sampleTimeSec` (optional, number): Multi-rate execution period in seconds
+- `subsystemFunction` (optional): Role in a control loop (`controller`, `actuator`, `plant`, `sensor`, `compensator` or `other`). Layout only; no effect on simulation or code generation. A Model Reference Block can also have it.
 
 **Signal Compatibility**:
 - Inputs: Determined by Input Port blocks within the subsystem
@@ -1000,11 +1150,29 @@ Shared named signals across the entire model hierarchy (not limited to one sheet
 
 ---
 
+## Annotation
+
+### Comment Block
+
+**Type**: `comment`
+
+**Purpose**: Visual text annotation on a sheet with Markdown and LaTeX math support. Ignored during simulation and code generation.
+
+**Parameters**:
+- `text` (string): Markdown / LaTeX content
+- `width`, `height` (number): Box size in pixels
+- `autoHeight` (boolean, default `true`): Auto-expand box height to fit text
+- `backgroundColor` (string, default `"#fffde7"`): Fill color, or `"canvas"` for transparent
+- `borderColor` (string, default `"#ffd54f"`): Border color, or `"none"` for no border
+
+**Ports**: None. Does not support `flipped`.
+
+---
+
 ## Type System Notes
 
 ### Supported Base Types
 - `bool`: Boolean values (true/false, 0/1 in C)
-- `int`: Integer values
 - `long`: Long integer values
 - `float`: Single-precision floating point
 - `double`: Double-precision floating point (default for most blocks)

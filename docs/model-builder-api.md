@@ -1,648 +1,151 @@
-# Model Builder API Documentation
+# Model Builder API
 
-The Model Builder API provides programmatic access to create, modify, and inspect visual models. This API is designed for automated testing, external tools, and programmatic model construction.
+The Model Builder API (`src/app/api/model-builder/route.ts`) creates, inspects and modifies `obliq-2` models programmatically. The MCP server uses this endpoint for all model-construction tools.
 
-## Table of Contents
-
-1. [Authentication](#authentication)
-2. [Rate Limiting](#rate-limiting)
-3. [Error Handling](#error-handling)
-4. [Endpoints](#endpoints)
-   - [Model Operations](#model-operations)
-   - [Sheet Operations](#sheet-operations)
-   - [Block Operations](#block-operations)
-   - [Connection Operations](#connection-operations)
-   - [Validation & Metadata](#validation--metadata)
-   - [Batch Operations](#batch-operations)
-5. [Examples](#examples)
-6. [Error Codes](#error-codes)
-
-## Authentication
-
-The API uses token-based authentication. Include your API token in the URL path:
+## Endpoint, Authentication and Rate Limit
 
 ```
-https://your-app.com/api/model-builder/{TOKEN}/
+GET | POST | PUT | DELETE  http://127.0.0.1:3000/api/model-builder
 ```
 
-Set the `MODEL_BUILDER_API_TOKEN` environment variable on your server.
+- **Authentication:** `Authorization: Bearer <token>` (create tokens on `/tokens`) or the local browser `obliq_session` cookie.
+- **Rate limit:** `1000` requests per minute per token (or `'session'` bucket for cookie requests). Exceeding the limit returns HTTP `429` with `code: "RATE_LIMIT_EXCEEDED"` and a `Retry-After` header.
+- **Response envelope:** Every response returns `{ success, timestamp, data }` on success or `{ success: false, timestamp, error, code, details? }` on error.
 
-## Rate Limiting
+## Persistence, Checkpoints and Conflict Detection
 
-- **Limit**: 100 requests per minute per token
-- **Window**: 1-minute sliding window
-- **Response**: HTTP 429 with `Retry-After` header when exceeded
+Write actions update the model file in place (`ModelRepository.writeInPlace()`) without creating a new version snapshot unless you pass `checkpoint: true` (JSON body) or `?checkpoint=true` (query string).
 
-## Error Handling
+If the file on disk changes externally while a client edits it, pass `baseHash` to detect conflicts (returns HTTP `409` with `code: "MODEL_CONFLICT"` and `details.currentHash`).
 
-All error responses follow this format:
+## Actions by Category
 
-```json
-{
-  "success": false,
-  "timestamp": "2024-03-15T10:30:00.000Z",
-  "error": "Error message",
-  "code": "ERROR_CODE",
-  "details": { /* optional context */ }
-}
-```
-
-## Endpoints
+`GET` and `DELETE` actions take `action` and parameters as query string parameters. `POST` and `PUT` actions take `action` and parameters in the JSON body.
 
 ### Model Operations
 
-#### Get Model
-Retrieve complete model data including all sheets, blocks, and connections.
-
-```http
-GET /api/model-builder/{TOKEN}?modelId={MODEL_ID}
-```
-
-**Response:**
-```json
-{
-  "success": true,
-  "timestamp": "2024-03-15T10:30:00.000Z",
-  "data": {
-    "id": "123e4567-e89b-12d3-a456-426614174000",
-    "name": "My Model",
-    "user_id": "user-123",
-    "data": { /* full model JSON */ },
-    "created_at": "2024-03-01T08:00:00.000Z",
-    "updated_at": "2024-03-15T10:00:00.000Z"
-  }
-}
-```
-
-#### Get Model Metadata
-Retrieve model information without the full data.
-
-```http
-GET /api/model-builder/{TOKEN}?action=getModelMetadata&modelId={MODEL_ID}
-```
-
-**Response:**
-```json
-{
-  "success": true,
-  "data": {
-    "id": "123e4567-e89b-12d3-a456-426614174000",
-    "name": "My Model",
-    "userId": "user-123",
-    "latestVersion": 15,
-    "versionCount": 15,
-    "createdAt": "2024-03-01T08:00:00.000Z",
-    "updatedAt": "2024-03-15T10:00:00.000Z",
-    "statistics": {
-      "sheetCount": 3,
-      "totalBlocks": 25,
-      "totalConnections": 18
-    }
-  }
-}
-```
-
-#### Create Model
-Create a new empty model.
-
-```http
-POST /api/model-builder/{TOKEN}
-Content-Type: application/json
-
-{
-  "action": "createModel",
-  "name": "New Model",
-  "userId": "user-123"
-}
-```
-
-#### Update Model Name
-Rename an existing model.
-
-```http
-PUT /api/model-builder/{TOKEN}
-Content-Type: application/json
-
-{
-  "action": "updateModelName",
-  "modelId": "123e4567-e89b-12d3-a456-426614174000",
-  "name": "Updated Model Name"
-}
-```
-
-#### Delete Model
-Permanently delete a model and all its versions.
-
-```http
-DELETE /api/model-builder/{TOKEN}?modelId={MODEL_ID}
-```
+| Method | `action` | Parameters | Purpose |
+|---|---|---|---|
+| `GET` | `getModel` (default) | `modelId`, optional `version` | Return full model JSON and metadata |
+| `GET` | `getModelMetadata` | `modelId` | Return model name, version and timestamps |
+| `POST` | `createModel` | `name`, optional `data` | Create a new managed model (returns `201`) |
+| `PUT` | `updateModelName` | `modelId`, `name` | Rename a model |
+| `POST` | `validateModel` | `modelId` | Validate structure, connections and types |
 
 ### Sheet Operations
 
-#### List Sheets
-Get all sheets in a model.
+`sheetId` can identify either a top-level sheet or a nested sheet inside a `subsystem` or `for_iterator_subsystem` (`sheet-search.ts`).
 
-```http
-GET /api/model-builder/{TOKEN}?action=listSheets&modelId={MODEL_ID}
-```
+| Method | `action` | Parameters | Purpose |
+|---|---|---|---|
+| `GET` | `listSheets` | `modelId` | List all sheets in the model |
+| `GET` | `exportSheet` | `modelId`, `sheetId` | Export a single sheet's JSON |
+| `POST` | `createSheet` | `modelId`, optional `name` | Add a new top-level sheet |
+| `POST` | `importSheet` | `modelId`, `sheet`, optional `overrideId`, `overrideName` | Import a sheet JSON object |
+| `POST` | `cloneSheet` | `modelId`, `sheetId`, optional `newName` | Duplicate a sheet with remapped IDs |
+| `PUT` | `renameSheet` | `modelId`, `sheetId`, `newName` | Rename a sheet |
+| `DELETE` | `clearSheet` | `modelId`, `sheetId` | Remove all blocks and wires from a sheet |
+| `DELETE` | `deleteSheet` | `modelId`, `sheetId` | Delete a sheet (fails on the last top-level sheet) |
 
-#### Create Sheet
-Add a new sheet to a model.
+### Block and Model-Reference Operations
 
-```http
-POST /api/model-builder/{TOKEN}
-Content-Type: application/json
+| Method | `action` | Parameters | Purpose |
+|---|---|---|---|
+| `GET` | `listBlocks` | `modelId`, `sheetId` | List blocks on a sheet |
+| `GET` | `getBlock` | `modelId`, `sheetId`, `blockId` | Get one block |
+| `GET` | `getBlockPorts` | `modelId`, `sheetId`, `blockId` | Return input and output port counts and labels |
+| `POST` | `addBlock` | `modelId`, `sheetId`, `blockType` (or `type`), optional `name`, `position`, `parameters` | Add a block (returns `201`; for subsystems/For Iterators, returns `subsystemSheet.id`) |
+| `POST` | `addModelReference` | `modelId`, `sheetId`, `referencedModelId`, optional `version` (`null` = latest), `name`, `position` | Embed another saved model as a Model Reference block |
+| `PUT` | `setModelReference` | `modelId`, `blockId`, optional `referencedModelId`, `version`, `dropMissingWires` | Retarget or repin a Model Reference block |
+| `PUT` | `updateBlockPosition` | `modelId`, `sheetId`, `blockId`, `position: { x, y }` | Move a block |
+| `PUT` | `updateBlockName` | `modelId`, `sheetId`, `blockId`, `name` | Rename a block |
+| `PUT` | `updateBlockParameters` | `modelId`, `sheetId`, `blockId`, `parameters` | Update block parameters (see notes below) |
+| `DELETE` | `deleteBlock` | `modelId`, `sheetId`, `blockId` | Delete a block and its attached wires |
 
-{
-  "action": "createSheet",
-  "modelId": "123e4567-e89b-12d3-a456-426614174000",
-  "name": "New Sheet"  // optional
-}
-```
-
-#### Rename Sheet
-Update a sheet's name.
-
-```http
-PUT /api/model-builder/{TOKEN}
-Content-Type: application/json
-
-{
-  "action": "renameSheet",
-  "modelId": "123e4567-e89b-12d3-a456-426614174000",
-  "sheetId": "main",
-  "newName": "Controller Logic"
-}
-```
-
-#### Delete Sheet
-Remove a sheet from a model.
-
-```http
-DELETE /api/model-builder/{TOKEN}?action=deleteSheet&modelId={MODEL_ID}&sheetId={SHEET_ID}
-```
-
-#### Clone Sheet
-Create a copy of an existing sheet.
-
-```http
-POST /api/model-builder/{TOKEN}
-Content-Type: application/json
-
-{
-  "action": "cloneSheet",
-  "modelId": "123e4567-e89b-12d3-a456-426614174000",
-  "sheetId": "main",
-  "newName": "Main (Copy)"  // optional
-}
-```
-
-#### Clear Sheet
-Remove all blocks and connections from a sheet.
-
-```http
-DELETE /api/model-builder/{TOKEN}?action=clearSheet&modelId={MODEL_ID}&sheetId={SHEET_ID}
-```
-
-#### Import Sheet
-Add a sheet from JSON data.
-
-```http
-POST /api/model-builder/{TOKEN}
-Content-Type: application/json
-
-{
-  "action": "importSheet",
-  "modelId": "123e4567-e89b-12d3-a456-426614174000",
-  "sheetData": {
-    "id": "original_id",
-    "name": "Imported Sheet",
-    "blocks": [...],
-    "connections": [...],
-    "extents": { "width": 2000, "height": 2000 }
-  },
-  "overrideId": "custom_id",    // optional
-  "overrideName": "Custom Name"  // optional
-}
-```
-
-#### Export Sheet
-Get a sheet as standalone JSON.
-
-```http
-GET /api/model-builder/{TOKEN}?action=exportSheet&modelId={MODEL_ID}&sheetId={SHEET_ID}
-```
-
-### Block Operations
-
-#### List Blocks
-Get all blocks in a sheet.
-
-```http
-GET /api/model-builder/{TOKEN}?action=listBlocks&modelId={MODEL_ID}&sheetId={SHEET_ID}
-```
-
-#### Get Block
-Get details of a specific block.
-
-```http
-GET /api/model-builder/{TOKEN}?action=getBlock&modelId={MODEL_ID}&sheetId={SHEET_ID}&blockId={BLOCK_ID}
-```
-
-#### Add Block
-Create a new block on a sheet.
-
-```http
-POST /api/model-builder/{TOKEN}
-Content-Type: application/json
-
-{
-  "action": "addBlock",
-  "modelId": "123e4567-e89b-12d3-a456-426614174000",
-  "sheetId": "main",
-  "blockType": "sum",
-  "name": "Summer1",              // optional
-  "position": { "x": 100, "y": 200 },  // optional
-  "parameters": { "numInputs": 3 }     // optional
-}
-```
-
-**Supported Block Types:**
-
-This list shows only some of the block types. The block type registry (`src/lib/blockTypeRegistry.ts`) has all of them. The MCP tool `list_block_types` also gives all of them, with their parameters and port names.
-
-- `source` - Constant or signal generator
-- `input_port` - External input
-- `sum` - Addition block
-- `multiply` - Multiplication block
-- `scale` - Scalar multiplication
-- `saturation_dynamic` - Limits `u` to the range `lo` to `up`, with the limits from input signals. It has no parameters. Connect the input ports in this order: `targetPortIndex` 0 = `up` (upper limit), 1 = `u` (input signal), 2 = `lo` (lower limit)
-- `transfer_function` - Laplace transfer function
-- `lookup_1d` - 1D lookup table
-- `lookup_2d` - 2D lookup table
-- `output_port` - External output
-- `signal_display` - Signal visualization
-- `signal_logger` - Data logging
-- `sheet_label_sink` - Sheet connection sink
-- `sheet_label_source` - Sheet connection source
-- `subsystem` - Nested subsystem
-- `derivative` - Backward-difference derivative of `u`, element-wise. Parameter `initialCondition` (number). Port names `u` and `du_dt`
-- `variable_transport_delay` - Delays the scalar `u` by `delay_sec` seconds. Parameters `maximumDelay` (seconds, greater than 0), `maximumPoints` (integer, 2 to 1000000) and `initialInput`. Connect the input ports in this order: `targetPortIndex` 0 = `u`, 1 = `delay_sec`
-- `for_iterator_subsystem` - Runs its body sheet `iterationLimit` times in each step. See [For Iterator Subsystem](#for-iterator-subsystem)
-- `iteration_index` - Pass number in the body of a For Iterator Subsystem. No parameters with an effect. Port name `i`
-
-#### For Iterator Subsystem
-
-The body of a For Iterator Subsystem is a sheet, the same as for a subsystem.
-
-1. Send `addBlock` with `"blockType": "for_iterator_subsystem"` and the parameters `iterationLimit`, `indexBase` (0 or 1), `resetStates` (`held` or `reset`) and `accumulateOutputs` (boolean). The block gets a body sheet with an Input Port `Input1` and an Output Port `Output1`.
-2. Read the body sheet ID from `data.subsystemSheet.id` in the response.
-3. Send `addBlock` and `addConnection` with this `sheetId` to make the body. Add an `iteration_index` block for the pass number. A new Input Port or Output Port in the body adds a port to the block.
-4. Connect the block on the parent sheet. The port indexes follow the order of the port blocks in the body.
-
-You can also send the full body in `parameters.sheets` in one `addBlock` request.
-
-Limits:
-- `codeGenStrategy` must be `segregated_atomic` (the default) or `segregated`. The API rejects `flatten`.
-- A For Iterator Subsystem or a segregated subsystem in the body is not supported. The generated C does not compile.
-- The block parameter actions (`addBlockParameter`, `updateBlockParameter`, `deleteBlockParameter`, `listBlockParameters`, `getBlockParameter`) accept only a `subsystem` block. To set subsystem-scoped parameters on a For Iterator Subsystem, send `parameters.parameters` in `addBlock` or `updateBlockParameters`.
-- The editor does not show the block on the palette, and the canvas cannot open the body sheet. The editor shows the model, simulates it and generates its code.
-
-#### Update Block Position
-Move a block to a new position.
-
-```http
-PUT /api/model-builder/{TOKEN}
-Content-Type: application/json
-
-{
-  "action": "updateBlockPosition",
-  "modelId": "123e4567-e89b-12d3-a456-426614174000",
-  "sheetId": "main",
-  "blockId": "block_123",
-  "position": { "x": 300, "y": 400 }
-}
-```
-
-#### Update Block Name
-Rename a block.
-
-```http
-PUT /api/model-builder/{TOKEN}
-Content-Type: application/json
-
-{
-  "action": "updateBlockName",
-  "modelId": "123e4567-e89b-12d3-a456-426614174000",
-  "sheetId": "main",
-  "blockId": "block_123",
-  "name": "MotorController"
-}
-```
-
-#### Update Block Parameters
-Modify block-specific parameters.
-
-```http
-PUT /api/model-builder/{TOKEN}
-Content-Type: application/json
-
-{
-  "action": "updateBlockParameters",
-  "modelId": "123e4567-e89b-12d3-a456-426614174000",
-  "sheetId": "main",
-  "blockId": "block_123",
-  "parameters": {
-    "numerator": [1, 2],
-    "denominator": [1, 3, 1]
-  }
-}
-```
-
-A subsystem block has the optional parameter `subsystemFunction`: the function of the subsystem in a control loop. Use one of these values:
-
-- `controller`
-- `actuator`
-- `plant`
-- `sensor`
-- `compensator` (an element on the feedback path)
-- `other`
-
-Send `null` to remove the value. A different value gives a `VALIDATION_FAILED` error. Only the diagram layout uses this parameter. It has no effect on simulation or code generation.
-
-```json
-{
-  "action": "updateBlockParameters",
-  "modelId": "123e4567-e89b-12d3-a456-426614174000",
-  "sheetId": "main",
-  "blockId": "block_frame",
-  "parameters": { "subsystemFunction": "plant" }
-}
-```
-
-Each block type, except a comment, has the optional parameter `flipped`. When it is `true`, the editor draws the block mirrored: the inputs are on the right edge and the outputs on the left edge. Send `false` or `null` to remove the flip. A value that is not a boolean gives a `VALIDATION_FAILED` error. Only the diagram uses this parameter. It has no effect on simulation or code generation. The **Tune Model Layout** adjustment **Mirror feedback-path blocks** sets and removes it (see [Diagram Layout](../README.md#diagram-layout)).
-
-For a block that is not a subsystem, `updateBlockParameters` replaces all of the parameters. Send the other parameters of the block with `flipped`:
-
-```json
-{
-  "action": "updateBlockParameters",
-  "modelId": "123e4567-e89b-12d3-a456-426614174000",
-  "sheetId": "main",
-  "blockId": "block_gain",
-  "parameters": { "gain": 2.5, "flipped": true }
-}
-```
-
-#### Delete Block
-Remove a block and its connections.
-
-```http
-DELETE /api/model-builder/{TOKEN}?action=deleteBlock&modelId={MODEL_ID}&sheetId={SHEET_ID}&blockId={BLOCK_ID}
-```
-
-#### Get Block Ports
-Get port information and connection status.
-
-```http
-GET /api/model-builder/{TOKEN}?action=getBlockPorts&modelId={MODEL_ID}&sheetId={SHEET_ID}&blockId={BLOCK_ID}
-```
+**Block-specific notes:**
+- Full block types, parameters and port semantics are in [docs/blocks-reference.md](blocks-reference.md) (and discoverable via MCP `list_block_types`).
+- `updateBlockParameters` merges parameters for `subsystem` and `for_iterator_subsystem` so nested `sheets` are preserved; for other blocks, pass the full parameter set you want stored.
+- For `for_iterator_subsystem`, `addBlock` returns `subsystemSheet.id`; add body blocks (including `iteration_index`) to that sheet and wire them to its `Input1`/`Output1` ports.
 
 ### Connection Operations
 
-#### List Connections
-Get all connections in a sheet.
+| Method | `action` | Parameters | Purpose |
+|---|---|---|---|
+| `GET` | `listConnections` | `modelId`, `sheetId` | List wires on a sheet |
+| `GET` | `getConnection` | `modelId`, `sheetId`, `connectionId` | Get one wire |
+| `POST` | `addConnection` | `modelId`, `sheetId`, `sourceBlockId`, `targetBlockId`, `sourcePortIndex` (or `sourcePort`), `targetPortIndex` (or `targetPort`) | Connect an output port to an input port (returns `201`) |
+| `DELETE` | `deleteConnection` | `modelId`, `sheetId`, `connectionId` | Delete a wire |
 
-```http
-GET /api/model-builder/{TOKEN}?action=listConnections&modelId={MODEL_ID}&sheetId={SHEET_ID}
-```
+### Model Parameters (Model-Scoped)
 
-#### Get Connection
-Get details of a specific connection.
+| Method | `action` | Parameters | Purpose |
+|---|---|---|---|
+| `GET` | `listParameters` | `modelId` | List all model parameters |
+| `POST` | `setParameter` | `modelId`, `name`, `signalType`, `value` | Create or update a model parameter (`name` must be a C identifier; `signalType` is `float`, `double`, `long`, `bool`, or array/matrix form) |
+| `DELETE` | `deleteParameter` | `modelId`, `name` | Delete a model parameter |
 
-```http
-GET /api/model-builder/{TOKEN}?action=getConnection&modelId={MODEL_ID}&sheetId={SHEET_ID}&connectionId={CONNECTION_ID}
-```
+### Subsystem Block Parameters (Segregated Subsystems)
 
-#### Add Connection
-Create a wire between blocks.
+These actions manage subsystem-scoped parameters stored in `parameters.parameters` on a `subsystem` block (`dataType` uses C type syntax; `defaultValue` must be a valid C99 initializer string such as `"42"` or `"{1, 2, 3}"`).
 
-```http
-POST /api/model-builder/{TOKEN}
-Content-Type: application/json
-
-{
-  "action": "addConnection",
-  "modelId": "123e4567-e89b-12d3-a456-426614174000",
-  "sheetId": "main",
-  "sourceBlockId": "block_1",
-  "sourcePort": "output",
-  "targetBlockId": "block_2",
-  "targetPort": "input1"
-}
-```
-
-#### Delete Connection
-Remove a wire between blocks.
-
-```http
-DELETE /api/model-builder/{TOKEN}?action=deleteConnection&modelId={MODEL_ID}&sheetId={SHEET_ID}&connectionId={CONNECTION_ID}
-```
-
-### Validation & Metadata
-
-#### Validate Model
-Check model for errors and warnings.
-
-```http
-POST /api/model-builder/{TOKEN}
-Content-Type: application/json
-
-{
-  "action": "validateModel",
-  "modelId": "123e4567-e89b-12d3-a456-426614174000"
-}
-```
-
-**Response:**
-```json
-{
-  "success": true,
-  "data": {
-    "modelId": "123e4567-e89b-12d3-a456-426614174000",
-    "valid": false,
-    "errors": [
-      "Block 'Sum1' has no input connections",
-      "Sheet label source 'Signal1' has no matching sink"
-    ],
-    "warnings": [
-      "Sheet 'Unused' has no blocks"
-    ],
-    "summary": {
-      "sheetCount": 3,
-      "totalBlocks": 15,
-      "totalConnections": 12,
-      "errorCount": 2,
-      "warningCount": 1
-    }
-  }
-}
-```
+| Method | `action` | Parameters | Purpose |
+|---|---|---|---|
+| `GET` | `listBlockParameters` | `modelId`, `blockId` | List parameters on a subsystem block |
+| `GET` | `getBlockParameter` | `modelId`, `blockId`, `name` | Get one subsystem parameter |
+| `POST` | `addBlockParameter` | `modelId`, `blockId`, `name`, `dataType`, `defaultValue` | Add a subsystem parameter |
+| `PUT` | `updateBlockParameter` | `modelId`, `blockId`, `name`, optional `dataType`, `defaultValue` | Update a subsystem parameter |
+| `DELETE` | `deleteBlockParameter` | `modelId`, `blockId`, `name` | Delete a subsystem parameter |
 
 ### Batch Operations
 
-Execute multiple operations in a single request.
+`POST /api/model-builder` with `action: "batchOperations"` executes up to **50** operations sequentially. Set `transactional: true` to roll back all touched models to their pre-batch content if any operation fails.
 
-```http
-POST /api/model-builder/{TOKEN}
-Content-Type: application/json
-
+```json
 {
   "action": "batchOperations",
-  "transactional": true,  // optional, default false
+  "transactional": true,
   "operations": [
-    {
-      "id": "op1",
-      "action": "addBlock",
-      "modelId": "123e4567-e89b-12d3-a456-426614174000",
-      "sheetId": "main",
-      "blockType": "source",
-      "position": { "x": 100, "y": 100 }
-    },
-    {
-      "id": "op2",
-      "action": "addBlock",
-      "modelId": "123e4567-e89b-12d3-a456-426614174000",
-      "sheetId": "main",
-      "blockType": "sum",
-      "position": { "x": 300, "y": 100 }
-    }
+    { "id": "op1", "action": "addBlock", "modelId": "...", "sheetId": "main", "blockType": "source", "name": "Src1", "position": { "x": 100, "y": 100 }, "parameters": { "value": 5.0, "dataType": "double" } },
+    { "id": "op2", "action": "addBlock", "modelId": "...", "sheetId": "main", "blockType": "scale", "name": "Gain1", "position": { "x": 300, "y": 100 }, "parameters": { "gain": 2.0 } }
   ]
 }
 ```
 
-**Transactional Mode:**
-- When `transactional: true`, all operations must succeed or all are rolled back
-- Failed operations stop execution in transactional mode
-- Non-transactional mode continues after failures
+Actions supported inside `batchOperations`:
+- Read: `getModel`, `listSheets`, `listBlocks`, `getBlock`, `listConnections`, `getConnection`, `getBlockPorts`, `listParameters`
+- Create/validate: `createModel`, `createSheet`, `addBlock`, `addConnection`, `validateModel`, `setParameter`
+- Update: `renameSheet`, `updateBlockPosition`, `updateBlockName`, `updateBlockParameters`
+- Delete: `deleteSheet`, `deleteBlock`, `deleteConnection`, `deleteParameter`
 
-## Examples
+### API Metrics
 
-### Building a Simple Model
-
-```javascript
-// 1. Create a model
-const model = await fetch('/api/model-builder/TOKEN', {
-  method: 'POST',
-  headers: { 'Content-Type': 'application/json' },
-  body: JSON.stringify({
-    action: 'createModel',
-    name: 'Temperature Controller',
-    userId: 'user-123'
-  })
-});
-const { data: { id: modelId } } = await model.json();
-
-// 2. Add blocks using batch operations
-await fetch('/api/model-builder/TOKEN', {
-  method: 'POST',
-  headers: { 'Content-Type': 'application/json' },
-  body: JSON.stringify({
-    action: 'batchOperations',
-    operations: [
-      {
-        action: 'addBlock',
-        modelId,
-        sheetId: 'main',
-        blockType: 'source',
-        name: 'SetPoint',
-        position: { x: 100, y: 100 },
-        parameters: { value: '25.0', dataType: 'double' }
-      },
-      {
-        action: 'addBlock',
-        modelId,
-        sheetId: 'main',
-        blockType: 'transfer_function',
-        name: 'PIController',
-        position: { x: 300, y: 100 },
-        parameters: {
-          numerator: [1, 0.1],
-          denominator: [1, 0]
-        }
-      }
-    ]
-  })
-});
-
-// 3. Connect blocks
-await fetch('/api/model-builder/TOKEN', {
-  method: 'POST',
-  headers: { 'Content-Type': 'application/json' },
-  body: JSON.stringify({
-    action: 'addConnection',
-    modelId,
-    sheetId: 'main',
-    sourceBlockId: 'block_xxx',  // Use actual IDs from responses
-    sourcePort: 'output',
-    targetBlockId: 'block_yyy',
-    targetPort: 'input'
-  })
-});
-
-// 4. Validate the model
-const validation = await fetch('/api/model-builder/TOKEN', {
-  method: 'POST',
-  headers: { 'Content-Type': 'application/json' },
-  body: JSON.stringify({
-    action: 'validateModel',
-    modelId
-  })
-});
-```
+- `GET /api/model-builder?metricsAction=summary` — aggregate call counts, latency and error rate.
+- `GET /api/model-builder?metricsAction=hourly&hours=24` — hourly buckets (`1` to `168`).
+- `GET /api/model-builder?metricsAction=export` — CSV download.
+- `DELETE /api/model-builder?metricsAction=clear` — clear recorded in-memory metrics.
 
 ## Error Codes
 
-| Code | Description | HTTP Status |
-|------|-------------|-------------|
-| `UNAUTHORIZED` | Invalid or missing API token | 401 |
-| `RATE_LIMIT_EXCEEDED` | Too many requests | 429 |
-| `INVALID_REQUEST` | Malformed request | 400 |
-| `MISSING_PARAMETER` | Required parameter missing | 400 |
-| `MODEL_NOT_FOUND` | Model doesn't exist | 404 |
-| `SHEET_NOT_FOUND` | Sheet doesn't exist | 404 |
-| `BLOCK_NOT_FOUND` | Block doesn't exist | 404 |
-| `CONNECTION_NOT_FOUND` | Connection doesn't exist | 404 |
-| `INVALID_BLOCK_TYPE` | Unknown block type | 400 |
-| `DUPLICATE_NAME` | Name already exists | 400 |
-| `INVALID_CONNECTION` | Connection rule violation | 400 |
-| `PORT_ALREADY_CONNECTED` | Input port can only have one incoming connection | 400 |
-| `VALIDATION_FAILED` | Parameter validation error | 400 |
-| `SERVER_ERROR` | Internal server error | 500 |
+| HTTP | Code | Meaning |
+|---:|---|---|
+| `400` | `MISSING_PARAMETER`, `INVALID_PARAMETER`, `INVALID_JSON`, `UNKNOWN_ACTION`, `VALIDATION_ERROR`, `INVALID_OPERATIONS`, `EMPTY_OPERATIONS`, `TOO_MANY_OPERATIONS`, `INVALID_PARAMETER_NAME`, `INVALID_SIGNAL_TYPE`, `INVALID_DATA_TYPE`, `INVALID_DEFAULT_VALUE`, `INVALID_REFERENCE` | Invalid request or parameter value |
+| `401` | `MISSING_AUTH_HEADER`, `UNAUTHORIZED` | Missing or invalid token/session |
+| `404` | `MODEL_NOT_FOUND`, `MODEL_FILE_MISSING`, `SHEET_NOT_FOUND`, `BLOCK_NOT_FOUND`, `CONNECTION_NOT_FOUND`, `PARAMETER_NOT_FOUND`, `REFERENCED_MODEL_NOT_FOUND` | Resource does not exist |
+| `409` | `DUPLICATE_ENTITY`, `DUPLICATE_NAME`, `MODEL_CONFLICT` | Conflict with existing entity or external file edit |
+| `422` | `INVALID_MODEL_FILE` | Model JSON on disk could not be parsed |
+| `429` | `RATE_LIMIT_EXCEEDED` | Rate limit (`1000`/min) exceeded |
+| `500` | `SERVER_ERROR`, `DATABASE_ERROR`, `SAVE_FAILED` | Server or storage failure |
 
-## Best Practices
+## Example (`curl`)
 
-1. **Use Batch Operations** for creating complex models to reduce API calls
-2. **Validate Models** before simulation or code generation
-3. **Handle Rate Limits** by implementing exponential backoff
-4. **Store Block IDs** returned from creation for subsequent operations
-5. **Use Transactional Mode** for critical operations that must succeed together
-6. **Check Error Codes** for programmatic error handling
-7. **Log Operations** for debugging and audit trails
+```bash
+# Create a model
+curl -s -X POST http://127.0.0.1:3000/api/model-builder \
+  -H "Content-Type: application/json" \
+  -H "Authorization: Bearer $OBLIQ_API_TOKEN" \
+  -d '{"action":"createModel","name":"Demo"}' | jq .
 
-## Migration from UI
-
-To migrate models created in the UI to API-based construction:
-
-1. Export the model using `GET /api/model-builder/{TOKEN}?modelId={MODEL_ID}`
-2. Extract sheet data using the export sheet endpoint
-3. Use the import sheet endpoint to recreate in a new model
-4. Adjust IDs and parameters as needed
-
-## Support
-
-For questions or issues with the Model Builder API:
-- Check application logs for detailed error messages
-- Ensure your API token is valid and has appropriate permissions
-- Verify rate limits aren't being exceeded
-- Contact your system administrator for token provisioning
+# List sheets in that model
+curl -s "http://127.0.0.1:3000/api/model-builder?action=listSheets&modelId=$MODEL_ID" \
+  -H "Authorization: Bearer $OBLIQ_API_TOKEN" | jq .
+```

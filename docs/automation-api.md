@@ -1,288 +1,162 @@
-# Automation API Documentation
+# Automation API
 
-The Automation API allows external systems to programmatically interact with visual models for CI/CD pipelines, automated testing, and validation workflows.
+The Automation API (`src/app/api/automations/route.ts`) lets scripts, CI jobs and the MCP server list, validate, simulate and generate C code for models stored on the local `obliq-2` server.
 
-## Authentication
-
-The API uses token-based authentication. Set the `AUTOMATION_API_TOKEN` environment variable on your server.
-
-```bash
-AUTOMATION_API_TOKEN=your-secure-token-here
-```
-
-## Endpoint
+## Endpoint and Authentication
 
 ```
-POST /api/automations/{token}
+POST http://127.0.0.1:3000/api/automations
 ```
+
+Send `Content-Type: application/json` and authenticate with one of:
+- `Authorization: Bearer <token>` using an API token created on the `/tokens` page.
+- The local browser `obliq_session` cookie (`GET /api/session`).
+
+The server binds to `127.0.0.1` and accepts loopback `Host` headers only (unless `OBLIQ_ALLOWED_HOSTS` is set).
 
 ## Request Format
 
 ```json
 {
-  "action": "generateCode | simulate | validateModel",
+  "action": "listModels | validateModel | simulate | generateCode",
   "modelId": "uuid-of-the-model",
-  "parameters": {
-    // Optional action-specific parameters
-  }
+  "version": 1,
+  "parameters": {}
 }
 ```
 
+- `modelId` is required for `validateModel`, `simulate` and `generateCode`, and omitted for `listModels`.
+- `version` (optional) selects a saved snapshot. If omitted, the server reads the current model file.
+- Model references are expanded from the local store before code generation and simulation.
+
 ## Actions
 
-### 1. Generate Code
+### 1. `listModels`
 
-Generates C code for the specified model.
+Lists all models in the local store ordered by last update.
 
-**Request:**
+```json
+{ "action": "listModels" }
+```
+
+Response `data`:
+
 ```json
 {
-  "action": "generateCode",
+  "models": [
+    {
+      "id": "123e4567-e89b-12d3-a456-426614174000",
+      "name": "FPV Vehicle",
+      "latest_version": 1,
+      "created_at": "2026-11-12T00:00:00.000Z",
+      "updated_at": "2026-11-12T00:00:00.000Z"
+    }
+  ],
+  "count": 1
+}
+```
+
+### 2. `validateModel`
+
+Validates model structure, connections and required inputs.
+
+```json
+{
+  "action": "validateModel",
   "modelId": "123e4567-e89b-12d3-a456-426614174000"
 }
 ```
 
-**Response:**
-```json
-{
-  "success": true,
-  "action": "generateCode",
-  "modelId": "123e4567-e89b-12d3-a456-426614174000",
-  "timestamp": "2024-03-15T10:30:00.000Z",
-  "data": {
-    "filesGenerated": ["MyModel.h", "MyModel.c", "library.properties"],
-    "summary": {
-      "headerFile": "MyModel.h",
-      "sourceFile": "MyModel.c", 
-      "libraryConfig": "library.properties",
-      "blocksProcessed": 5,
-      "wiresProcessed": 4
-    }
-  }
-}
-```
+Response `data.validation` includes `errors`, `warnings`, `blockCounts`, `totalBlocks`, `totalWires` and `sheets`.
 
-### 2. Simulate Model
+### 3. `simulate`
 
-Runs a simulation of the model and returns results summary.
+Compiles the model to WebAssembly via `/api/compile-wasm` and executes it on the server (`ServerWasmExecutor`). Requires Docker with the `obliq-emscripten:latest` image.
 
-**Request:**
 ```json
 {
   "action": "simulate",
   "modelId": "123e4567-e89b-12d3-a456-426614174000",
   "parameters": {
     "timeStep": 0.01,
-    "duration": 5.0
+    "duration": 5.0,
+    "inputs": { "Input1": 1.0 },
+    "includeTimeSeries": false,
+    "sampleRate": 1,
+    "optimizationLevel": "O2"
   }
 }
 ```
 
-**Response:**
+If `parameters` is omitted, `timeStep` and `duration` default to the model's `globalSettings` (`0.01` s and `10.0` s if unset).
+
+Response `data`:
+
 ```json
 {
-  "success": true,
-  "action": "simulate", 
-  "modelId": "123e4567-e89b-12d3-a456-426614174000",
-  "timestamp": "2024-03-15T10:30:00.000Z",
-  "data": {
-    "simulationDuration": 5.0,
-    "timePoints": 500,
-    "outputPorts": {
-      "Output1": 2.456,
-      "ControlSignal": 1.234
-    },
-    "signals": {
-      "Display1": {
-        "type": "signal_display",
-        "samples": 500,
-        "finalValue": 2.456,
-        "min": -1.2,
-        "max": 3.1,
-        "average": 1.8
-      }
-    },
-    "config": {
-      "timeStep": 0.01,
-      "duration": 5.0
+  "simulationDuration": 5.0,
+  "timePoints": 500,
+  "outputPorts": { "Output1": 2.456 },
+  "signals": {
+    "Display1": {
+      "type": "signal_display",
+      "samples": 500,
+      "finalValue": 2.456,
+      "min": -1.2,
+      "max": 3.1,
+      "average": 1.8
     }
+  },
+  "asserts": [],
+  "stoppedByAssert": null,
+  "config": { "timeStep": 0.01, "duration": 5.0 },
+  "performance": {
+    "compilationTimeMs": 2100,
+    "executionTimeMs": 12,
+    "totalTimeMs": 2112,
+    "cacheHit": false
   }
 }
 ```
 
-### 3. Validate Model
+`asserts` and `stoppedByAssert` are included when the model contains Assert blocks.
 
-Validates the model structure and reports issues.
+### 4. `generateCode`
 
-**Request:**
+Runs `CodeGenerator` on the model and returns a summary of generated files and warnings.
+
 ```json
 {
-  "action": "validateModel",
+  "action": "generateCode",
   "modelId": "123e4567-e89b-12d3-a456-426614174000"
 }
 ```
 
-**Response:**
+Response `data`:
+
 ```json
 {
-  "success": true,
-  "action": "validateModel",
-  "modelId": "123e4567-e89b-12d3-a456-426614174000", 
-  "timestamp": "2024-03-15T10:30:00.000Z",
-  "data": {
-    "validation": {
-      "errors": [],
-      "warnings": [
-        "Model has no output ports - generated code will have no outputs"
-      ],
-      "blockCounts": {
-        "source": 1,
-        "sum": 2,
-        "signal_display": 1
-      },
-      "totalBlocks": 4,
-      "totalWires": 3,
-      "sheets": 1
-    }
-  }
+  "filesGenerated": ["MyModel.h", "MyModel.c", "SubModule.h", "SubModule.c"],
+  "summary": {
+    "headerFile": "MyModel.h",
+    "sourceFile": "MyModel.c",
+    "blocksProcessed": 12,
+    "connectionsProcessed": 11,
+    "subsystemsFlattened": 1
+  },
+  "warnings": []
 }
 ```
 
 ## Error Responses
 
-### Invalid Token
-```json
-{
-  "success": false,
-  "error": "Invalid or missing automation token",
-  "timestamp": "2024-03-15T10:30:00.000Z"
-}
-```
+HTTP errors (`400`, `401`, `404`, `422`, `500`) return `{ success: false, error, code, details?, timestamp }`. Action-level failures (validation, compilation or simulation errors) return `200` with `{ success: false, action, modelId, timestamp, errors: [...] }`.
 
-### Model Not Found
-```json
-{
-  "success": false,
-  "action": "simulate",
-  "modelId": "invalid-id",
-  "timestamp": "2024-03-15T10:30:00.000Z",
-  "errors": ["Model not found"]
-}
-```
+## Example (`curl`)
 
-### Validation Errors
-```json
-{
-  "success": false,
-  "action": "validateModel",
-  "modelId": "123e4567-e89b-12d3-a456-426614174000",
-  "timestamp": "2024-03-15T10:30:00.000Z", 
-  "errors": [
-    "Block Sum1 (sum) has 0/1 required inputs connected",
-    "Model contains no blocks"
-  ]
-}
-```
-
-## Usage Examples
-
-### CI/CD Pipeline Integration
-
-**GitHub Actions Example:**
-```yaml
-name: Model Validation
-on: [push, pull_request]
-
-jobs:
-  validate:
-    runs-on: ubuntu-latest
-    steps:
-      - name: Validate Model
-        run: |
-          curl -X POST "${{ secrets.MODEL_API_URL }}/api/automations/${{ secrets.AUTOMATION_TOKEN }}" \
-            -H "Content-Type: application/json" \
-            -d '{
-              "action": "validateModel",
-              "modelId": "${{ vars.MODEL_ID }}"
-            }'
-```
-
-### Automated Code Generation
-
-**Shell Script Example:**
 ```bash
-#!/bin/bash
-MODEL_ID="123e4567-e89b-12d3-a456-426614174000"
-API_TOKEN="your-secure-token"
-API_URL="https://your-app.com"
-
-# Generate code
-response=$(curl -s -X POST "$API_URL/api/automations/$API_TOKEN" \
+curl -s -X POST http://127.0.0.1:3000/api/automations \
   -H "Content-Type: application/json" \
-  -d "{\"action\":\"generateCode\",\"modelId\":\"$MODEL_ID\"}")
-
-if [[ $(echo $response | jq -r '.success') == "true" ]]; then
-  echo "Code generation successful"
-  echo $response | jq '.data.summary'
-else
-  echo "Code generation failed"
-  echo $response | jq '.errors'
-  exit 1
-fi
+  -H "Authorization: Bearer $OBLIQ_API_TOKEN" \
+  -d '{"action":"simulate","modelId":"123e4567-e89b-12d3-a456-426614174000"}' | jq .
 ```
-
-### Model Testing
-
-**Python Example:**
-```python
-import requests
-import json
-
-def test_model(model_id, token, base_url):
-    # First validate
-    response = requests.post(f"{base_url}/api/automations/{token}", 
-        json={
-            "action": "validateModel",
-            "modelId": model_id
-        })
-    
-    if not response.json()["success"]:
-        print("Validation failed:", response.json()["errors"])
-        return False
-    
-    # Then simulate
-    response = requests.post(f"{base_url}/api/automations/{token}",
-        json={
-            "action": "simulate", 
-            "modelId": model_id,
-            "parameters": {"duration": 10.0}
-        })
-    
-    if response.json()["success"]:
-        results = response.json()["data"]
-        print(f"Simulation completed: {results['timePoints']} time points")
-        print(f"Output ports: {results['outputPorts']}")
-        return True
-    else:
-        print("Simulation failed:", response.json()["errors"])
-        return False
-
-# Usage
-test_model("your-model-id", "your-token", "https://your-app.com")
-```
-
-## Security Notes
-
-1. **Keep tokens secure** - Store in environment variables, not in code
-2. **Use HTTPS** - Always use encrypted connections in production  
-3. **Rotate tokens** - Regularly update automation tokens
-4. **Monitor usage** - Log and monitor API usage for security
-5. **Scope access** - Consider separate tokens for different automation needs
-
-## Rate Limiting
-
-The API currently has no built-in rate limiting, but consider implementing it for production use to prevent abuse.
-
-## Support
-
-For questions about the Automation API, check the application logs or contact your system administrator.

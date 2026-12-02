@@ -37,64 +37,23 @@ Release notes are in [CHANGELOG.md](CHANGELOG.md).
 
 ### Supported Block Types
 
-| Block Type | Display Name | Category | Description |
-|------------|--------------|----------|-------------|
-| `source` | Source | Sources | Provides constant or signal generator output (step, ramp, sine, chirp, noise) |
-| `clock` | Clock | Sources | Outputs current simulation time in seconds as a double scalar |
-| `random_noise` | Random Noise | Sources | Seeded Gaussian or uniform white noise, held per sample period; σ or noise density (σ = N/√Ts); scalar or vector |
-| `input_port` | Input Port | Ports | External input to a model or subsystem |
-| `output_port` | Output Port | Ports | External output from a model or subsystem |
-| `sum` | Sum | Math | Sums multiple input signals with configurable signs (+/-) |
-| `multiply` | Multiply | Math | Element-wise multiplication of multiple input signals |
-| `divide` | Divide | Math | Element-wise division (num/den); scalar denominator broadcasts over a vector/matrix numerator |
-| `scale` | Scale | Math | Multiplies input by a scalar constant (gain) |
-| `abs` | Absolute Value | Math | Absolute value of scalar input |
-| `uminus` | Unary Minus | Math | Negates input (element-wise for vectors/matrices) |
-| `square` | Square (x²) | Math | Element-wise square: y = u² (scalar, vector, or matrix) |
-| `sign` | Sign | Math | Signum function: −1, 0, or +1 (element-wise for vectors/matrices) |
-| `limit` | Limit | Math | Clamps signal values to specified upper/lower range |
-| `evaluate` | Evaluate | Math | Evaluates custom C-style expression with multiple inputs |
-| `trig` | Trig | Math | Trigonometric functions (sin, cos, tan, asin, acos, atan, atan2) |
-| `transfer_function` | Transfer Function | Dynamic | Laplace transfer function with RK4 integration |
-| `discrete_transform` | Discrete Transform | Dynamic | Discrete-time z-transform transfer function |
-| `integrator` | Integrator | Dynamic | Integrator block (1/s) with optional limits and reset |
-| `unit_delay` | Unit Delay | Dynamic | Unit delay (z⁻¹): outputs the previous sample; `sampleInterval` 0 means every step |
-| `derivative` | Derivative | Dynamic | Backward-difference derivative `(u - u_prev) / (t - t_prev)`, element-wise, without a filter. Not on the palette: use the Model Builder API or MCP |
-| `variable_transport_delay` | Variable Transport Delay | Dynamic | Delays the scalar `u` by the input `delay_sec` (seconds, 0 to `maximumDelay`), with linear interpolation. Not on the palette: use the Model Builder API or MCP |
-| `saturation_dynamic` | Saturation Dynamic | Discontinuities | Limits `u` to the range `lo` to `up` (element-wise). Input signals supply the limits. Ports in order: `up`, `u`, `lo` |
-| `relay` | Relay | Discontinuities | Hysteresis switch: on when u ≥ onThreshold, off when u ≤ offThreshold |
-| `rate_limiter` | Rate Limiter | Discontinuities | Limits the output's rate of change (units/sec), per sample period (the simulation time step when there is no sample time) |
-| `quantizer` | Quantizer | Discontinuities | Rounds input to the nearest multiple of a quantum (element-wise) |
-| `edge_detect` | Edge Detect | Discontinuities | Emits a one-step pulse on a rising, falling, or either edge |
-| `lookup_1d` | 1-D Lookup | Lookup | 1-D lookup table with linear interpolation |
-| `lookup_2d` | 2-D Lookup | Lookup | 2-D lookup table with bilinear interpolation |
-| `matrix_multiply` | Matrix Multiply | Matrix | Matrix multiplication (A×B) or scalar multiplication |
-| `transpose` | Transpose | Matrix | Matrix transpose; vectors [n] become [n][1] matrices |
-| `mux` | Mux | Matrix | Multiplexer: combines scalars into vector or matrix |
-| `demux` | Demux | Matrix | Demultiplexer: splits matrix/vector into scalar outputs |
-| `selector` | Selector | Matrix | Selects vector elements by 0-based index (scalar output for a single index) |
-| `cross` | Cross Product | Vector | 3D vector cross product (A × B) |
-| `dot` | Dot Product | Vector | Vector dot product (A · B) |
-| `mag` | Magnitude | Vector | Vector magnitude (Euclidean norm) |
-| `if` | If | Control | Conditional selection based on control signal |
-| `condition` | Condition | Control | Compares input against constant (>, <, >=, <=, ==, !=) |
-| `data_store_write` | Data Store Write | Data | Writes a signal to a model-scoped named store, shared across sheets and subsystems |
-| `data_store_read` | Data Store Read | Data | Reads a model-scoped named data store |
-| `subsystem` | Subsystem | Hierarchical | Encapsulates another sheet as a reusable block |
-| `for_iterator_subsystem` | For Iterator Subsystem | Hierarchical | Runs its body sheet `iterationLimit` times in each step; outputs of the last pass, or their sum. Not on the palette: use the Model Builder API or MCP |
-| `iteration_index` | Iteration Index | Sources | Pass number in a For Iterator body (from `indexBase` of the parent). Not on the palette: use the Model Builder API or MCP |
-| `signal_display` | Signal Display | Sinks | Real-time signal visualization during simulation |
-| `signal_logger` | Signal Logger | Sinks | Logs signal values for CSV export |
-| `assert` | Assert | Sinks | Test check: fails when its input leaves bounds, differs from an expected input, or is false; can stop the run |
-| `no_connection` | No Connection | Sinks | Marks a signal as intentionally unused |
-| `sheet_label_sink` | Sheet Label Sink | Sheet Labels | Receives signal for wireless routing within a sheet |
-| `sheet_label_source` | Sheet Label Source | Sheet Labels | Outputs signal from corresponding sheet label sink |
-| `orientation_conversion` | Orientation Conversion | Aerospace | Converts between Euler angles, DCM, and Quaternion (AIAA convention) |
-| `units_conversion` | Units Conversion | Aerospace | Converts between SI and Imperial units |
-| `body2quaternion_rates` | Body2Quat Rates | Aerospace | Converts body angular rates to quaternion rates |
-| `atmosphere` | Atmosphere | Aerospace | U.S. Standard Atmosphere 1976 (COESA) from its layer formulae: T, a, P, ρ versus geometric altitude (m), −5 to 86 km |
-| `comment` | Comment | Annotation | Text annotation with Markdown and LaTeX math support |
-| `inertia_diag_pack` | Inertia Diag Pack | Aerospace | Packs the diagonals of `I` and `I_dot` into `double[6]` `[Ixx, Iyy, Izz, İxx, İyy, İzz]` for aerolib mass properties. Code generation only: not on the palette, in the registry or in the MCP list |
+`obliq-2` includes 58 block types across 15 categories. See [docs/blocks-reference.md](docs/blocks-reference.md) for the complete catalog, parameters, port semantics and signal compatibility rules.
+
+| Category | Blocks |
+|---|---|
+| **Sources & Ports** | `source` (constant, step, ramp, sine, chirp, noise), `clock`, `random_noise`, `iteration_index`*, `input_port`, `output_port` |
+| **Math** | `sum`, `multiply`, `divide`, `scale`, `abs`, `uminus`, `square`, `sign`, `limit`, `evaluate`, `trig` |
+| **Dynamic Systems** | `transfer_function`, `discrete_transform`, `integrator`, `unit_delay`, `notch_filter`, `spectrum_peaks`, `derivative`*, `variable_transport_delay`* |
+| **Discontinuities** | `saturation_dynamic`, `relay`, `rate_limiter`, `quantizer`, `edge_detect` |
+| **Lookup Tables** | `lookup_1d`, `lookup_2d` |
+| **Matrix & Vector** | `matrix_multiply`, `transpose`, `mux`, `demux`, `selector`, `cross`, `dot`, `mag` |
+| **Control & Data** | `if`, `condition`, `data_store_write`, `data_store_read` |
+| **Hierarchy & Routing** | `subsystem` (flattened, segregated, reference, model reference), `for_iterator_subsystem`*, `sheet_label_sink`, `sheet_label_source` |
+| **Display & Sinks** | `signal_display`, `signal_logger`, `assert`, `no_connection` |
+| **Aerospace** | `atmosphere` (1976 COESA), `orientation_conversion`, `units_conversion`, `body2quaternion_rates`, `inertia_diag_pack`† |
+| **Annotation** | `comment` (Markdown and LaTeX) |
+
+\* Created via the Model Builder API, MCP server, or JSON import (not on the editor palette). † Code generation only.
 
 ### Diagram Layout
 
@@ -400,7 +359,7 @@ Apart from timestamps, the only differences are the model version (a file has no
 ### Reference Models
 - [`reference-models/`](reference-models/) holds example models that are imported once into a new installation's store; existing installations can add them with **My Models → Import Model**
 - **FPV quadcopter**, as a model and the test models that embed it:
-  - **FPV Vehicle**: a 5-inch quad at Prairie Creek Park, Texas, with motors, battery, ground contact, IMU/magnetometer/barometer models and a Betaflight-style flight controller (acro and angle modes, Mahony estimator). Its inputs are the pilot's sticks, the GNSS conditions and the site's grid convergence; telemetry is its outputs.
+  - **FPV Vehicle**: a 5-inch quad at Prairie Creek Park, Texas, with motors, battery, ground contact, IMU/magnetometer/barometer/GNSS models and a Betaflight-style flight controller (acro and angle modes, RPM and dynamic notch filters, Mahony and altitude estimators, failsafe, Alt Hold, Pos Hold and GPS Rescue). Its 6 inputs are the 8-channel sticks, GNSS conditions, grid convergence, radio link state, failsafe procedure and wind; its 41 Output Ports are on `Main`.
   - **FPV Demo Flight** and **FPV Acro Rate Step**: test models that embed the vehicle with a Model Reference, fly it with a Pilot stick profile, plot it, and check it with Assert blocks.
 
   They are built by `scripts/build-fpv-reference-model.ts`; design and sources are in [docs/fpv-reference-model.md](docs/fpv-reference-model.md).
@@ -559,131 +518,9 @@ A full `npm audit` reports 5 "high" findings. They are one advisory, [GHSA-vfj7-
 
 To check only what ships, use `npm audit --omit=dev`. Once `braces` (or Next's lint plugin) publishes a fix, `npm update` clears the finding.
 
-## Project Structure
+## Architecture and Documentation
 
-```
-obliq-2/
-├── src/
-│   ├── app/                          # Next.js App Router pages
-│   │   ├── api/
-│   │   │   ├── automations/          # Automation API (CI/CD, external triggers)
-│   │   │   ├── compile-wasm/         # WASM compilation endpoint
-│   │   │   ├── compile-wasm-stream/  # SSE-based WASM compilation
-│   │   │   ├── generate-code/        # C code generation endpoint
-│   │   │   ├── model-builder/        # Model Builder API (programmatic model construction)
-│   │   │   ├── models/               # REST API used by the UI (list, load, save, versions, autosave, link)
-│   │   │   ├── session/              # Establishes the local browser session cookie
-│   │   │   └── tokens/               # API token management
-│   │   ├── admin/                    # Admin pages (API metrics)
-│   │   ├── models/                   # Model editor and dashboard
-│   │   └── tokens/                   # Token management UI
-│   │
-│   ├── components/                   # React components
-│   │   ├── BlockNode.tsx             # Main block rendering component
-│   │   ├── CanvasReactFlow.tsx       # ReactFlow canvas wrapper
-│   │   ├── BlockLibrarySidebar.tsx   # Drag-and-drop block palette
-│   │   ├── SignalDisplay.tsx         # Real-time signal visualization
-│   │   ├── SimulationSettingsPanel.tsx  # Simulation settings
-│   │   ├── *Config.tsx               # Block configuration dialogs
-│   │   └── ...
-│   │
-│   ├── lib/
-│   │   ├── blocks/                   # Block module implementations
-│   │   │   ├── BlockModule.ts        # Base block interface
-│   │   │   ├── BlockModuleFactory.ts # Factory for creating block modules
-│   │   │   └── *BlockModule.ts       # Individual block implementations
-│   │   │
-│   │   ├── codegen/                  # C code generation pipeline
-│   │   │   ├── CodeGenerator.ts      # Main code generator orchestrator
-│   │   │   ├── ModelFlattener.ts     # Flattens hierarchical models
-│   │   │   ├── AlgebraicEvaluator.ts # Topological sort and evaluation order
-│   │   │   ├── StateIntegrator.ts    # RK4 integration code generation
-│   │   │   ├── HeaderGenerator.ts    # Header file generation
-│   │   │   ├── SubsystemCodeGenerator.ts  # Segregated subsystem support
-│   │   │   └── ...
-│   │   │
-│   │   ├── server/                   # Server-only code (never import from client components)
-│   │   │   ├── storage/              # SQLite index + flat-file model store (ModelRepository, TokenRepository)
-│   │   │   ├── modelWatcher.ts       # Watches open models' files for changes on disk (feeds the SSE stream)
-│   │   │   └── session.ts            # Local session cookie
-│   │   │
-│   │   ├── layout/                   # Auto-layout and shared block geometry
-│   │   │   ├── autoLayout.ts         # Layered left-to-right arrangement
-│   │   │   ├── wireRouting.ts        # Wire turn placement (per-net tracks between columns)
-│   │   │   ├── tuneModelLayout.ts    # Scoped layout / resize / name tuning
-│   │   │   └── blockGeometry.ts      # Block sizes / port offsets (shared with the canvas)
-│   │   │
-│   │   ├── export/                   # PDF export
-│   │   │   ├── pdfRenderer.ts        # Vector renderer (pdf-lib)
-│   │   │   ├── pageSizes.ts          # US / ISO / blueprint page table
-│   │   │   ├── sheetTree.ts          # Sheet enumeration, paths, print scope
-│   │   │   └── blockGlyphs.ts        # Symbol classification + glyph work list
-│   │   │
-│   │   ├── simulation/               # Browser-side simulation engine
-│   │   │   ├── WasmSimulationEngine.ts    # WASM-based simulation
-│   │   │   ├── SimulationWorker.ts        # Web Worker for off-main-thread
-│   │   │   ├── SimulationWorkerManager.ts # Worker lifecycle management
-│   │   │   └── SimulationEngineFactory.ts # Factory for engine creation
-│   │   │
-│   │   ├── wasm/                     # WebAssembly infrastructure
-│   │   │   ├── ServerWasmExecutor.ts # Server-side WASM execution
-│   │   │   ├── WasmErrorParser.ts    # Emscripten error parsing
-│   │   │   ├── cache/                # WASM module caching (files under ~/.config/obliq-2/cache)
-│   │   │   └── codegen/              # WASM-specific code generation
-│   │   │
-│   │   ├── blockTypeRegistry.ts      # Block type definitions and metadata
-│   │   ├── blockFactory.ts           # Unified block creation
-│   │   ├── blockParameterValidator.ts # Parameter validation/sanitization
-│   │   ├── modelStore.ts             # Zustand state management
-│   │   ├── signalTypePropagation.ts  # Type inference through connections
-│   │   ├── connectionValidation.ts   # Wire validation logic
-│   │   ├── c99Expression*.ts         # C99 expression parser/evaluator
-│   │   └── ...
-│   │
-│   ├── hooks/                        # React hooks
-│   └── types/                        # TypeScript type definitions
-│
-├── mcp-server/                       # MCP Server (Model Context Protocol)
-│   └── src/
-│       ├── index.ts                  # Server entry point (STDIO + HTTP modes)
-│       ├── tools/
-│       │   ├── model-management.ts   # create_model, get_model, list_models
-│       │   ├── model-construction.ts # add_block, add_connection, etc.
-│       │   ├── block-types.ts        # list_block_types (parameter discovery)
-│       │   ├── simulation.ts         # run_simulation
-│       │   ├── code-generation.ts    # generate_code
-│       │   ├── validation.ts         # validate_model
-│       │   └── batch-operations.ts   # batch_execute
-│       ├── modelBuilderClient.ts     # Model Builder API client
-│       └── client.ts                 # Automation API client
-│
-├── __tests__/                        # Test suites
-│   ├── *-block.test.ts               # Block module unit tests (one file per block)
-│   ├── codegen/                      # Code generation tests
-│   ├── simulation/                   # Simulation engine tests
-│   ├── wasm/                         # WASM compilation and execution tests
-│   ├── integration/                  # Integration tests (Docker/PlatformIO)
-│   └── utils/                        # Test utilities (TestModelBuilder, etc.)
-│
-├── design/                           # Architecture documentation
-│   └── 00-architecture.md            # System architecture: parts, flows, rules
-│
-├── docs/                             # API documentation
-│   ├── automation-api.md
-│   ├── model-builder-api.md
-│   ├── blocks-reference.md           # Each block type and its parameters
-│   └── wasm-compilation-api.md       # The WASM compile route
-│
-├── examples/                         # Example scripts
-│   └── model-builder-api/            # API usage examples
-│
-└── scripts/                          # Command-line tools
-    ├── obliq-link.ts                 # npm run obliq:link — link/list/unlink model files
-    ├── obliq-cgen.ts                 # npm run obliq:cgen — C code from a model JSON file
-    ├── obliq-layout.ts               # npm run obliq:layout — lay out a model JSON file, or score its layout
-    ├── obliq-pdf.ts                  # npm run obliq:pdf — PDF of a model JSON file
-    └── obliq-test.ts                 # npm run obliq:test — run models' Assert blocks
-```
+For the repository directory map, system flows, invariants and full documentation index, see [design/00-architecture.md](design/00-architecture.md).
 
 ## Testing
 
