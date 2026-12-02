@@ -198,7 +198,7 @@ export class MatrixMultiplyBlockModule implements IBlockModule {
       code += `    // Scalar × matrix\n`
       code += `    for (int i = 0; i < ${rows}; i++) {\n`
       code += `        for (int j = 0; j < ${cols}; j++) {\n`
-      code += `            ${outputName}[i][j] = ${input1} * ${input2}[i][j];\n`
+      code += `            ${outputName}[i][j] = ${input1} * ${matAt(type2, input2, 'i', 'j')};\n`
       code += `        }\n`
       code += `    }\n`
       return code
@@ -211,7 +211,7 @@ export class MatrixMultiplyBlockModule implements IBlockModule {
       code += `    // Matrix × scalar\n`
       code += `    for (int i = 0; i < ${rows}; i++) {\n`
       code += `        for (int j = 0; j < ${cols}; j++) {\n`
-      code += `            ${outputName}[i][j] = ${input1}[i][j] * ${input2};\n`
+      code += `            ${outputName}[i][j] = ${matAt(type1, input1, 'i', 'j')} * ${input2};\n`
       code += `        }\n`
       code += `    }\n`
       return code
@@ -332,7 +332,7 @@ export class MatrixMultiplyBlockModule implements IBlockModule {
         code += `    for (int j = 0; j < ${cols2}; j++) {\n`
         code += `        ${outputName}[0][j] = 0.0;\n`
         code += `        for (int k = 0; k < ${cols1}; k++) {\n`
-        code += `            ${outputName}[0][j] += ${input1}[0][k] * ${input2}[k][j];\n`
+        code += `            ${outputName}[0][j] += ${input1}[0][k] * ${matAt(type2, input2, 'k', 'j')};\n`
         code += `        }\n`
         code += `    }\n`
       } else {
@@ -355,7 +355,7 @@ export class MatrixMultiplyBlockModule implements IBlockModule {
         code += `        for (int j = 0; j < ${cols2}; j++) {\n`
         code += `            ${outputName}[i][j] = 0.0;\n`
         code += `            for (int k = 0; k < ${cols1}; k++) {\n`
-        code += `                ${outputName}[i][j] += ${input1}[i][k] * ${input2}[k][j];\n`
+        code += `                ${outputName}[i][j] += ${matAt(type1, input1, 'i', 'k')} * ${matAt(type2, input2, 'k', 'j')};\n`
         code += `            }\n`
         code += `        }\n`
         code += `    }\n`

@@ -143,4 +143,91 @@ describe('MatrixMultiplyBlockModule (native C)', () => {
     expect(map.get('MM')).toEqual([58, 64, 139, 154])
     expect(map.get('SM')).toEqual([6, 18]) // 3*A[0][1]=6, 3*A[1][2]=18
   })
+
+  it('handles flat column-major 3x3 DCM (double[9]) in Cases 6, 7, 13, and 14 (issue #16)', () => {
+    // Column-major 3x3 matrix M:
+    //   [ 1  4  7 ]
+    //   [ 2  5  8 ]   stored as [1, 2, 3, 4, 5, 6, 7, 8, 9]
+    //   [ 3  6  9 ]
+    // Column-major 3x3 matrix N:
+    //   [ 2  0  1 ]
+    //   [ 0  3  0 ]   stored as [2, 0, 1, 0, 3, 0, 1, 0, 4]
+    //   [ 1  0  4 ]
+    const sheets: Sheet[] = [
+      {
+        id: 'main',
+        name: 'Main',
+        blocks: [
+          b('s', 'input_port', 's', { portName: 's', dataType: 'double' }),
+          b('row', 'input_port', 'row', { portName: 'row', dataType: 'double[1][3]' }),
+          b('M', 'input_port', 'M', { portName: 'M', dataType: 'double[9]' }),
+          b('N', 'input_port', 'N', { portName: 'N', dataType: 'double[9]' }),
+          b('P', 'input_port', 'P', { portName: 'P', dataType: 'double[3][3]' }),
+
+          b('sM', 'matrix_multiply', 'SM'),      // Case 6: scalar * flat9
+          b('Ms', 'matrix_multiply', 'MS'),      // Case 7: flat9 * scalar
+          b('rM', 'matrix_multiply', 'RM'),      // Case 13: row[1][3] * flat9
+          b('MN', 'matrix_multiply', 'MN'),      // Case 14: flat9 * flat9
+          b('MP', 'matrix_multiply', 'MP'),      // Case 14: flat9 * 2D[3][3]
+          b('PM', 'matrix_multiply', 'PM')       // Case 14: 2D[3][3] * flat9
+        ],
+        connections: [
+          w('w1', 's', 'sM', 0, 0), w('w2', 'M', 'sM', 0, 1),
+          w('w3', 'M', 'Ms', 0, 0), w('w4', 's', 'Ms', 0, 1),
+          w('w5', 'row', 'rM', 0, 0), w('w6', 'M', 'rM', 0, 1),
+          w('w7', 'M', 'MN', 0, 0), w('w8', 'N', 'MN', 0, 1),
+          w('w9', 'M', 'MP', 0, 0), w('w10', 'P', 'MP', 0, 1),
+          w('w11', 'P', 'PM', 0, 0), w('w12', 'M', 'PM', 0, 1)
+        ],
+        extents: { width: 1000, height: 800 }
+      }
+    ]
+
+    const res = compileAndRunNative({
+      modelName: 'matmul_flat9_test',
+      sheets,
+      smokeMainBody: `
+  model.inputs.s = 2.0;
+  model.inputs.row[0][0] = 1; model.inputs.row[0][1] = 2; model.inputs.row[0][2] = 3;
+  for (int i = 0; i < 9; i++) model.inputs.M[i] = (double)(i + 1);
+  double nvals[9] = {2, 0, 1, 0, 3, 0, 1, 0, 4};
+  for (int i = 0; i < 9; i++) model.inputs.N[i] = nvals[i];
+  // P = [[0, 1, 0], [0, 0, 1], [1, 0, 0]] (cyclic row permutation)
+  model.inputs.P[0][0] = 0; model.inputs.P[0][1] = 1; model.inputs.P[0][2] = 0;
+  model.inputs.P[1][0] = 0; model.inputs.P[1][1] = 0; model.inputs.P[1][2] = 1;
+  model.inputs.P[2][0] = 1; model.inputs.P[2][1] = 0; model.inputs.P[2][2] = 0;
+
+  matmul_flat9_test_step(&model);
+
+  printf("SM:%.12g,%.12g,%.12g\\n", model.signals.SM[0][1], model.signals.SM[1][0], model.signals.SM[2][2]);
+  printf("MS:%.12g,%.12g,%.12g\\n", model.signals.MS[0][1], model.signals.MS[1][0], model.signals.MS[2][2]);
+  printf("RM:%.12g,%.12g,%.12g\\n", model.signals.RM[0][0], model.signals.RM[0][1], model.signals.RM[0][2]);
+  printf("MN:%.12g,%.12g,%.12g,%.12g\\n",
+    model.signals.MN[0][0], model.signals.MN[0][1], model.signals.MN[0][2], model.signals.MN[2][2]);
+  printf("MP:%.12g,%.12g,%.12g\\n", model.signals.MP[0][0], model.signals.MP[0][1], model.signals.MP[0][2]);
+  printf("PM:%.12g,%.12g,%.12g\\n", model.signals.PM[0][0], model.signals.PM[1][0], model.signals.PM[2][0]);
+  return 0;`
+    })
+    tempDirs.push(res.outDir)
+
+    const map = new Map<string, number[]>()
+    for (const line of res.stdout.trim().split('\n')) {
+      const [key, rest] = line.split(':')
+      map.set(key, rest.split(',').map(Number))
+    }
+
+    // M[0][1]=4, M[1][0]=2, M[2][2]=9 -> *2 = [8, 4, 18]
+    expect(map.get('SM')).toEqual([8, 4, 18])
+    expect(map.get('MS')).toEqual([8, 4, 18])
+    // [1, 2, 3] * [[1,4,7],[2,5,8],[3,6,9]] = [1+4+9, 4+10+18, 7+16+27] = [14, 32, 50]
+    expect(map.get('RM')).toEqual([14, 32, 50])
+    // M * N:
+    // row 0: [1*2+4*0+7*1, 1*0+4*3+7*0, 1*1+4*0+7*4] = [9, 12, 29]
+    // (2,2): 3*1 + 6*0 + 9*4 = 39
+    expect(map.get('MN')).toEqual([9, 12, 29, 39])
+    // M * P shifts columns: row 0 of M=[1,4,7] -> [7, 1, 4]
+    expect(map.get('MP')).toEqual([7, 1, 4])
+    // P * M shifts rows: col 0 of M=[1,2,3]^T -> [2, 3, 1]^T
+    expect(map.get('PM')).toEqual([2, 3, 1])
+  })
 })
