@@ -189,7 +189,7 @@ The request has no valid API token and no valid session cookie.
 ## Caching
 
 The API caches compiled WASM modules with `FileCacheManager` (`src/lib/wasm/cache/`):
-- **Cache Key Format**: `{CODEGEN_VERSION}-{modelId}-{modelHash}-{optimizationLevel}[-euler][-debug]`. `-euler` is added when the model uses Euler integration. `-debug` is added when `debugMath` is on.
+- **Cache Key Format**: `{CODEGEN_VERSION}-{modelId}-{modelHash}-{optimizationLevel}[-euler][-simd][-debug]`. `-euler` is added when the model uses Euler integration. `-simd` is added when `enableSimd` is true (streaming endpoint). `-debug` is added when `debugMath` is on.
 - **Files**: `<OBLIQ_HOME>/cache/wasm/<cacheKey>/module.wasm` and `module.js`. `OBLIQ_HOME` is `~/.config/obliq-2` by default.
 - **Metadata**: the `wasm_cache` table in `<OBLIQ_HOME>/obliq.db` (SQLite).
 
@@ -214,12 +214,38 @@ When a cache miss occurs:
 ### Cache Invalidation
 
 A different cache key, and thus a new compilation, occurs when:
-- The model structure changes (blocks, block names, parameters, connections).
-- A different optimization level is requested.
+- The model structure changes (blocks, block names, block parameters, connections).
+- A different optimization level or SIMD setting is requested.
 - The integration algorithm or the `debugMath` setting changes.
 - `CODEGEN_VERSION` in `cacheKey.ts` changes.
 
 **Note**: UI properties (positions, colors) do not affect the cache key.
+
+## Streaming Endpoint (`POST /api/compile-wasm-stream`)
+
+The browser editor uses `POST /api/compile-wasm-stream` (`src/app/api/compile-wasm-stream/route.ts`) to stream compilation progress as Server-Sent Events (`text/event-stream`). It uses the same authentication as `/api/compile-wasm`. An unauthenticated request receives HTTP `401` with JSON before the stream starts.
+
+### Request Body
+
+```typescript
+{
+  modelId: string             // Required: UUID of the model to compile
+  version?: number            // Optional: saved version. 0 = autosave. Default: current file
+  optimizationLevel?: string  // Optional: 'O0' | 'O1' | 'O2' | 'O3' (default: 'O2')
+  enableSimd?: boolean        // Optional: pass -msimd128 to emcc (default: false)
+  noCache?: boolean           // Optional: skip cache lookup (default: false)
+}
+```
+
+### SSE Events
+
+Each event has the standard SSE framing (`event: <type>\ndata: <json>\n\n`):
+
+- **`progress`**: `{ step, progress, message }`
+  - Cache hit path: `fetch` (10) → `cache-check` (20) → `cache-hit` (100).
+  - Compile path: `fetch` (10) → `cache-check` (20) → `cache-miss` or `cache-bypass` (25) → `codegen` (30) → `codegen-complete` (45) → `write-files` (50) → `compile` (60) → `compile-complete` (85) → `read-output` (90) → `cache-store` (95) → `complete` (100).
+- **`complete`**: `{ wasmData, jsData, metadata }`. Same shape as `/api/compile-wasm`, plus `enableSimd` on a cache miss.
+- **`error`**: `{ error, details? }`. Sent on validation, load, code generation or compilation failure, then the stream closes.
 
 ## Usage Example
 
@@ -268,13 +294,10 @@ console.log(`Cache hit: ${metadata.cacheHit}`)
 
 ### Loading and Running Compiled Module
 
-```typescript
-// Create a Blob URL for the JS glue code
-const jsBlob = new Blob([jsCode], { type: 'application/javascript' })
-const jsUrl = URL.createObjectURL(jsBlob)
+The route compiles with `-s MODULARIZE=1 -s EXPORT_NAME=createModule` (classic script, not ES module), so load the factory function with `new Function`:
 
-// Dynamically import the module
-const { default: createModule } = await import(jsUrl)
+```typescript
+const createModule = new Function(`${jsCode}\nreturn createModule;`)()
 
 // Instantiate with WASM binary
 const Module = await createModule({
@@ -299,8 +322,8 @@ console.log('Result:', result)
 const time = Module._wasm_get_time()
 console.log('Time:', time)
 
-// Clean up
-URL.revokeObjectURL(jsUrl)
+// Free allocated sample buffers
+Module._wasm_cleanup()
 ```
 
 The full list of exported functions is in `src/lib/wasm/wasmExports.ts`.

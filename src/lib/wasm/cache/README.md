@@ -50,14 +50,14 @@ if (!hit) {
 | `getCacheStats()` | Entry count, total MB, average compile time, 24h hit rate |
 | `logCompilationMetric(...)` / `logSimulationMetric(...)` | Append metrics rows |
 
-`POST /api/cache-maintenance` exposes cleanup/eviction/stats over HTTP.
+`POST /api/cache-maintenance` runs cleanup and LRU eviction over HTTP.
 
 ## Cache keys
 
 `cacheKey.ts` provides `generateCacheKey`, `hashModel`, `isValidCacheKey`,
 `parseCacheKey`, and `shortCacheKey`. Keys hash the model structure (sheets,
-blocks, connections, parameters) plus compile options. Cosmetic changes such as
-block positions don't invalidate the cache.
+blocks, block parameters, connections) plus compile options. Cosmetic changes
+such as block positions do not invalidate the cache.
 
 ## Tests
 

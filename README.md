@@ -452,7 +452,7 @@ npm run wasm:build-docker
 # Builds Docker image: obliq-emscripten:latest
 ```
 
-See also [`WASM-SETUP-INSTRUCTIONS.md`](./WASM-SETUP-INSTRUCTIONS.md).
+See also [`__tests__/wasm/README.md`](./__tests__/wasm/README.md).
 
 ### 3. Start the web application
 
@@ -730,16 +730,16 @@ npm run test:codegen
 npm run test:codegen -- --verbose
 ```
 
+The tests:
+1. Build a Docker image with PlatformIO if not already present.
+2. Generate C code for test models and create PlatformIO library structures.
+3. Compile and run the generated code in isolated Docker containers and verify outputs.
+
+Test models are stored in `__tests__/integration/code-generation/models/` as JSON files (`metadata.testInputs`, `metadata.expectedOutput`, `metadata.description`). If tests fail, verify Docker is running (`docker --version`) and inspect the `platformio-test` image (`docker images | grep platformio-test`).
+
 ### WebAssembly (WASM) Tests
 
-**NEW:** The project now supports compiling models to WebAssembly for high-performance browser simulation.
-
-WASM tests verify that:
-- C code can be compiled to WebAssembly using Emscripten
-- WASM modules load and execute correctly in both Node.js and browsers
-- Generated models produce identical results when run as WASM
-
-#### Running WASM Tests
+WASM tests verify that C code compiles to WebAssembly with Emscripten, loads and executes in Node.js and browsers, and matches expected simulation outputs.
 
 ```bash
 # Build Emscripten Docker image (first time only)
@@ -751,38 +751,10 @@ npm run test:wasm
 # Run specific WASM test suites
 npm run test:wasm:setup   # Basic Emscripten setup
 npm run test:wasm:model   # Full model compilation
+npm run test:wasm:cache   # Cache key and FileCacheManager tests
 ```
 
-#### Quick Start Guide
-
-See [`__tests__/wasm/QUICKSTART.md`](__tests__/wasm/QUICKSTART.md) for a step-by-step verification guide.
-
-**Documentation:**
-- **Quick Start**: [`__tests__/wasm/QUICKSTART.md`](__tests__/wasm/QUICKSTART.md)
-- **Full Documentation**: [`__tests__/wasm/README.md`](__tests__/wasm/README.md)
-- **Architecture**: [`docs/wasm-simulation-architecture_1.md`](docs/wasm-simulation-architecture_1.md)
-- **Implementation Roadmap**: [`docs/wasm-implementation-roadmap.md`](docs/wasm-implementation-roadmap.md)
-
-The tests will:
-1. Build a Docker image with PlatformIO if not already present
-2. Generate C code for various test models
-3. Create proper PlatformIO library structures
-4. Compile the generated code in isolated Docker containers
-5. Execute the compiled programs and verify outputs
-
-#### Test Models
-
-Test models are stored in `__tests__/integration/code-generation/models/` as JSON files. Each model can include:
-- `metadata.testInputs`: Input values for testing
-- `metadata.expectedOutput`: Expected output for validation
-- `metadata.description`: Test case description
-
-#### Troubleshooting
-
-If tests fail:
-1. Check Docker is running: `docker --version`
-2. Verify the Docker image exists: `docker images | grep platformio-test`
-3. Check test output for compilation errors
+See [`__tests__/wasm/README.md`](__tests__/wasm/README.md) for the Docker image details, manual browser test steps and troubleshooting, and [`design/00-architecture.md`](design/00-architecture.md) for the simulation architecture.
 
 
 ## Usage

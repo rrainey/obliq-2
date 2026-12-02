@@ -126,6 +126,23 @@
 
 ---
 
+### Limit Block
+
+**Type**: `limit`
+
+**Purpose**: Clamps the input signal between fixed lower and upper bounds (element-wise). For limits that change during simulation, use the Saturation Dynamic block.
+
+**Parameters**:
+- `lowerLimit` (number or `null`, default: `-10`): Lower clamp bound. `null` or empty leaves the lower side unbounded (`-INFINITY`).
+- `upperLimit` (number or `null`, default: `10`): Upper clamp bound. `null` or empty leaves the upper side unbounded (`+INFINITY`).
+
+**Signal Compatibility**:
+- Input: Any numeric type (scalar, vector, or matrix)
+- Output: Same type as input
+- Direct feedthrough
+
+---
+
 ### Notch Filter Block
 
 **Type**: `notch_filter`
@@ -187,6 +204,8 @@ Outputs start evenly spaced across the search range, and stay in place while no 
 - Math functions: sqrt, pow, sin, cos, tan, atan, atan2, log, exp, ceil, floor, etc.
 
 **Example**: Expression `sqrt(pow(in(0), 2) + pow(in(1), 2))` computes the magnitude of a 2D vector.
+
+**Model Parameters**: Expressions can reference scalar model parameters by name (for example `GAIN * in(0)`). Vector and matrix parameters are not supported in `Evaluate` expressions.
 
 ---
 
@@ -399,6 +418,10 @@ Shared named signals across the entire model hierarchy (not limited to one sheet
 - On rising-edge **reset** with `showInitPort`: state ← **current** x(0) signal (re-sampled)
 - On rising-edge **reset** without `showInitPort`: state ← `initialValue`
 
+**Saturation and anti-windup** (when `useLimits` is `true`):
+- State values clamp to `[lowerLimit, upperLimit]` on initialization, reset, and after each integration step.
+- In both Euler and RK4 (on every RK4 stage), the derivative is set to `0.0` element-wise when the state is at or beyond a limit and the derivative pushes further past that limit.
+
 **Signal Compatibility**:
 - Derivative and x(0) (if present): same numeric type (scalar, vector, or matrix)
 - Output: same type as derivative input
@@ -419,8 +442,8 @@ Shared named signals across the entire model hierarchy (not limited to one sheet
 - **No direct feedthrough** (classic algebraic-loop breaker)
 
 **Notes**:
-- State is updated during algebraic evaluation once per simulation step (not continuously integrated)
-- Useful for IGM history, last χ commands, and discrete feedback
+- State updates after integration (`_update_memory_states`) once per major simulation step, not during RK4 minor stages.
+- Useful for discrete feedback and sample history.
 
 **Example**: Constant input u=1 with initialValue=0 yields y sequence 0, 1, 1, 1, … at successive steps.
 
@@ -550,6 +573,7 @@ Shared named signals across the entire model hierarchy (not limited to one sheet
 - Scalar: "3.14", "true", "42"
 - Vector: "[1.0, 0.0, 0.0]"
 - Matrix: "[[1.0, 0.0], [0.0, 1.0]]"
+- Model parameter: enter the name of a model parameter (scalar, vector, or matrix) as the constant value; the editor syncs `dataType` to match the parameter.
 
 ---
 
@@ -581,16 +605,16 @@ Shared named signals across the entire model hierarchy (not limited to one sheet
 ## Signal Display
 
 ### Signal Display Block
-**Purpose**: Graphically displays signal values during simulation.
+**Purpose**: Plots signal values during simulation using uPlot (drag to zoom in time, double-click to reset, click legend items to toggle lines). PDF export can print display plots beside the sheet diagram.
 
 **Parameters**:
-- `maxSamples` (integer, 1-10000): Maximum number of samples to store (default: 1000)
+- `maxSamples` (integer, 1-10000): Maximum number of samples to store in the circular buffer (default: 1000)
 
 **Signal Compatibility**:
 - Input: Scalar or vector signals only (not matrices)
 - No output
 
-**Note**: Display blocks are ignored during C code generation.
+**Code Generation**: Allocates a circular sample buffer in `_init` and frees it in `_cleanup` so WASM simulations can read samples after the run.
 
 ---
 

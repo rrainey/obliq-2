@@ -1,310 +1,91 @@
-# WebAssembly (WASM) Testing Infrastructure
+# WebAssembly (WASM) Tests and Docker Image
 
-This directory contains the infrastructure for compiling Obliq models to WebAssembly using Emscripten.
-
-## Overview
-
-The WASM implementation allows Obliq models to be compiled from C code to WebAssembly for execution in the browser, providing:
-
-- **Perfect fidelity** between simulation and embedded deployment
-- **5-10x performance improvement** over JavaScript simulation
-- **Identical code** running in browser and on embedded devices
-- **Fast iteration** with sub-second cached compilation
-
-## Directory Structure
-
-```
-__tests__/wasm/
-├── docker/
-│   └── Dockerfile.emscripten      # Emscripten build environment
-├── fixtures/
-│   ├── hello.c                     # Simple "Hello World" test
-│   ├── hello.html                  # Browser test page
-│   └── model-output/               # Generated model WASM files
-├── scripts/
-│   ├── compile-hello.sh            # Direct Emscripten compilation
-│   ├── compile-hello-docker.sh     # Docker-based compilation (Linux/Mac)
-│   └── compile-hello-docker.bat    # Docker-based compilation (Windows)
-├── emscripten-setup.test.ts        # Basic WASM compilation tests
-├── model-compilation.test.ts       # Full model to WASM tests
-└── README.md                       # This file
-```
+This folder holds the Emscripten Docker image definition and the Jest suites that test WebAssembly compilation, caching and execution.
 
 ## Prerequisites
 
-### Required
+- **Docker**: running on the host (Docker Desktop or Docker Engine).
+- **Node.js 20+** and **npm**.
+- **Optional (no Docker)**: a local Emscripten SDK (`emcc` in `PATH`) for `scripts/compile-hello.sh`.
 
-- **Docker Desktop**: Must be installed and running
-- **Node.js 18+**: For running tests
-- **npm**: For installing dependencies
+## Build and Verify the Docker Image
 
-### Optional (for local Emscripten)
-
-- **Emscripten SDK**: For compiling without Docker
-  - Installation: https://emscripten.org/docs/getting_started/downloads.html
-
-## Quick Start
-
-### 1. Build the Docker Image
+Build the `obliq-emscripten:latest` image before you run simulations or Docker-based WASM tests:
 
 ```bash
 npm run wasm:build-docker
+docker run --rm obliq-emscripten:latest emcc --version
 ```
 
-This builds a Docker image with Emscripten 3.1.56 pre-installed.
+The Dockerfile (`docker/Dockerfile.emscripten`) uses `emscripten/emsdk:3.1.56` as its base image, adds Node.js 20, and sets `WORKDIR /workspace`.
 
-### 2. Run WASM Tests
+Note: `emscripten-setup.test.ts` and `model-compilation.test.ts` build and run against the `obliq-emscripten:test` tag. The app's compile routes use `obliq-emscripten:latest`.
+
+## Run the Tests
 
 ```bash
-# Run all WASM tests
-npm run test:wasm
-
-# Run only setup tests
-npm run test:wasm:setup
-
-# Run only model compilation tests
-npm run test:wasm:model
+npm run test:wasm          # All suites under __tests__/wasm/
+npm run test:wasm:setup    # Basic Emscripten Docker image and hello.c compile
+npm run test:wasm:model    # Full model C codegen and WASM compile
+npm run test:wasm:cache    # Cache key tests and FileCacheManager storage tests
 ```
 
-### 3. Manual Compilation (Hello World)
+Optional API integration tests require a running local server and environment variables (`TEST_WASM_INTEGRATION=true`, `TEST_WASM_MODEL_ID`, `TEST_WASM_MODEL_ID_MULTISHEET`).
 
-#### Using Docker (Recommended)
+## Directory Contents
 
-**Windows:**
-```cmd
-__tests__\wasm\scripts\compile-hello-docker.bat
-```
+| Path | Purpose |
+|---|---|
+| `docker/Dockerfile.emscripten` | Emscripten 3.1.56 + Node.js 20 image |
+| `fixtures/hello.c`, `fixtures/hello.html` | Minimal C fixture and browser test page |
+| `scripts/compile-hello-docker.{sh,bat,ps1}` | Compile `hello.c` in Docker (Linux/macOS/Windows) |
+| `scripts/compile-hello.sh` | Compile `hello.c` with local `emcc` |
+| `emscripten-setup.test.ts` | Docker build, `emcc`, and `hello.c` compile/run tests |
+| `model-compilation.test.ts` | End-to-end `WasmCodeGenerator` compile and run tests |
+| `assert-wasm.test.ts` | Assert block WASM exports and stop-on-fail tests |
+| `collector-element-size.test.ts` | Sample collector vector element size tests |
+| `WasmErrorParser.test.ts` | Emscripten error categorization tests |
+| `cache/` | Cache key generation and validation tests |
+| `codegen/` | `WasmCodeGenerator` unit tests |
+| `simulation/` | `WasmSimulationEngine`, memory, scope data, multi-sheet and factory tests |
+| `api/`, `integration/`, `validation/` | Route and end-to-end WASM validation tests |
 
-**Linux/Mac:**
-```bash
-__tests__/wasm/scripts/compile-hello-docker.sh
-```
+## Manual Browser Check (`hello.c`)
 
-#### Using Local Emscripten
+1. Compile `hello.c`:
+   ```bash
+   # Linux / macOS
+   __tests__/wasm/scripts/compile-hello-docker.sh
+   # Windows
+   __tests__\wasm\scripts\compile-hello-docker.bat
+   ```
+2. Serve the fixtures folder:
+   ```bash
+   cd __tests__/wasm/fixtures
+   python3 -m http.server 8000
+   ```
+3. Open `http://localhost:8000/hello.html`.
 
-```bash
-__tests__/wasm/scripts/compile-hello.sh
-```
+## Emscripten Flags Used by the Compile Routes
 
-### 4. Test in Browser
+The compile routes (`src/app/api/compile-wasm/route.ts` and `compile-wasm-stream/route.ts`) run `emcc` with:
 
-After compilation, start a web server:
-
-```bash
-cd __tests__/wasm/fixtures
-python -m http.server 8000
-```
-
-Then open http://localhost:8000/hello.html in your browser.
-
-## How It Works
-
-### C to WebAssembly Compilation Flow
-
-```
-Model JSON (Obliq model)
-  ↓
-CodeGenerator (generates C code)
-  ↓
-C Header (.h) + C Source (.c)
-  ↓
-Emscripten (emcc)
-  ↓
-WebAssembly Module (.wasm) + JS Glue (.js)
-  ↓
-Browser loads and executes WASM
-```
-
-### Emscripten Compilation Options
-
-The key Emscripten flags used:
-
-- `-s WASM=1` - Generate WebAssembly output
-- `-s EXPORTED_FUNCTIONS='[...]'` - Export specific functions
-- `-s EXPORTED_RUNTIME_METHODS='["ccall","cwrap"]'` - Enable function calling from JS
-- `-s MODULARIZE=1` - Generate module pattern
-- `-s EXPORT_NAME='createModule'` - Module factory function name
-- `-s ALLOW_MEMORY_GROWTH=1` - Allow dynamic memory allocation
-- `-O2` - Optimization level (balance compile time vs runtime performance)
-- `-lm` - Link math library (for sin, cos, sqrt, etc.)
-
-## Test Files
-
-### `emscripten-setup.test.ts`
-
-Tests basic Emscripten functionality:
-
-1. **Docker Image Build**: Verifies Emscripten image builds successfully
-2. **Emscripten Installation**: Checks `emcc` is available and working
-3. **Basic Compilation**: Compiles `hello.c` to WASM
-4. **WASM Execution**: Loads and executes compiled WASM in Node.js
-5. **Function Calls**: Tests exported functions (`add`, `multiply`, `sin`)
-
-### `model-compilation.test.ts`
-
-Tests full model compilation pipeline:
-
-1. **C Code Generation**: Uses existing `CodeGenerator` to create C code
-2. **WASM Wrapper**: Generates interface for WASM exports
-3. **Compilation**: Compiles model C code to WASM via Emscripten
-4. **Execution**: Loads WASM module and runs simulation
-5. **Validation**: Verifies outputs match expected values
-
-**Test Model**: Simple Sum + Gain model
-- Inputs: `a`, `b`
-- Processing: `(a + b) * 2.0`
-- Output: `result`
-
-Test cases:
-- `a=2, b=3` → `result=10.0`
-- `a=5, b=-2` → `result=6.0`
-- `a=0, b=0` → `result=0.0`
-
-## Docker Image Details
-
-### Base Image
-
-- **Base**: `node:20-alpine`
-- **Size**: ~400MB (optimized for CI/CD)
-- **Emscripten Version**: 3.1.56 (stable as of March 2024)
-
-### Installed Tools
-
-- Python 3 (Emscripten dependency)
-- CMake & Ninja (build tools)
-- Git (for Emscripten SDK)
-- build-base (gcc, g++, make)
-
-### Environment Variables
-
-- `EMSDK=/opt/emsdk`
-- `EM_CONFIG=/opt/emsdk/.emscripten`
-- `PATH` includes Emscripten binaries
-
-## CI/CD Integration
-
-### GitHub Actions Workflow
-
-File: `.github/workflows/wasm-tests.yml`
-
-**Triggers:**
-- Push to `main` or `wasm` branches
-- Pull requests targeting `main` or `wasm`
-
-**Jobs:**
-
-1. **wasm-compilation-tests** (Ubuntu)
-   - Builds Emscripten Docker image
-   - Runs setup tests
-   - Runs model compilation tests
-   - Uploads WASM artifacts
-
-2. **compatibility-test** (Matrix)
-   - Tests on Ubuntu and macOS
-   - Tests with Node 18 and 20
-   - Ensures cross-platform compatibility
-
-### Artifacts
-
-Compiled WASM files are uploaded as artifacts:
-- Retention: 7 days
-- Includes: `*.wasm`, `*.js`, model outputs
+- `-s WASM=1`
+- `-s EXPORTED_FUNCTIONS=[...]` (from `src/lib/wasm/wasmExports.ts`)
+- `-s EXPORTED_RUNTIME_METHODS=["ccall","cwrap","UTF8ToString"]`
+- `-s MODULARIZE=1 -s EXPORT_NAME=createModule`
+- `-s ALLOW_MEMORY_GROWTH=1 -s INITIAL_MEMORY=16MB`
+- `-O0`..`-O3`, optional `-msimd128`, and `-lm`
 
 ## Troubleshooting
 
-### Docker Build Fails
+- **Cannot connect to Docker daemon**: Start Docker and run the command again.
+- **Image not found (`obliq-emscripten:latest`)**: Run `npm run wasm:build-docker`.
+- **Docker timeout in tests**: Check that Docker has enough CPU and memory.
+- **No space left on device**: Run `docker system prune` to remove old build artifacts.
 
-**Error**: `Cannot connect to Docker daemon`
-**Solution**: Ensure Docker Desktop is running
+## Related Documents
 
-**Error**: `No space left on device`
-**Solution**: Run `docker system prune -a` to free space
-
-### Compilation Errors
-
-**Error**: `emcc: command not found`
-**Solution**: Rebuild Docker image with `npm run wasm:build-docker`
-
-**Error**: `undefined reference to 'sin'`
-**Solution**: Add `-lm` flag to link math library
-
-### Runtime Errors
-
-**Error**: `Module._add is not a function`
-**Solution**: Ensure function is in `EXPORTED_FUNCTIONS` list
-
-**Error**: `Cannot find module 'hello.js'`
-**Solution**: Check that compilation succeeded and files exist
-
-### Test Failures
-
-**Error**: `Timeout of 300000ms exceeded`
-**Solution**: Docker operations can be slow. Increase timeout or ensure Docker has sufficient resources.
-
-**Error**: `ENOENT: no such file or directory`
-**Solution**: Ensure output directory exists or tests create it in `beforeAll`
-
-## Performance Benchmarks
-
-From initial testing:
-
-### Compilation Times (Docker)
-
-- **Simple model** (5 blocks): ~2-3 seconds
-- **Medium model** (20 blocks): ~4-6 seconds
-- **Large model** (100+ blocks): ~15-20 seconds
-
-### WASM Execution Speed
-
-- **vs JavaScript**: 5-10x faster for numerical computation
-- **Steps/second**: >50,000 for typical models
-
-### File Sizes
-
-- **hello.wasm**: ~20KB (optimized with -O2)
-- **hello.js** (glue code): ~30KB
-- **Model WASM**: ~50-200KB depending on complexity
-
-## Next Steps (Future Tasks)
-
-This infrastructure enables the following roadmap items:
-
-- **Task 0.2**: WASM module cache
-- **Task 0.3**: Update C code generator for WASM exports
-- **Task 0.4**: Create `/api/compile-wasm` endpoint
-- **Task 1.1**: `WasmSimulationEngine` class
-- **Phase 2**: UI integration with WASM simulation
-
-## Additional Resources
-
-### Emscripten Documentation
-
-- **Official Docs**: https://emscripten.org/docs/
-- **API Reference**: https://emscripten.org/docs/api_reference/
-- **Porting Guide**: https://emscripten.org/docs/porting/
-
-### WebAssembly
-
-- **MDN Docs**: https://developer.mozilla.org/en-US/docs/WebAssembly
-- **WASM Spec**: https://webassembly.github.io/spec/
-
-### Project-Specific
-
-- **WASM Implementation Roadmap**: `docs/wasm-implementation-roadmap.md`
-- **WASM Architecture**: `docs/wasm-simulation-architecture_1.md`
-- **C Code Generation**: `docs/wasm-c-code-generation.md`
-
-## Support
-
-For issues or questions:
-
-1. Check existing tests for examples
-2. Review documentation in `docs/`
-3. Check Docker logs: `docker logs <container-id>`
-4. Open an issue on GitHub
-
----
-
-**Last Updated**: 2024-03-XX (Task 0.1 completion)
-**Status**: ✅ Emscripten environment verified and working
-**Next Task**: 0.2 - WASM Cache Infrastructure
+- [design/00-architecture.md](../../design/00-architecture.md) (section 6.3, simulation flow)
+- [docs/wasm-compilation-api.md](../../docs/wasm-compilation-api.md) (compile HTTP routes)
+- [src/lib/wasm/cache/README.md](../../src/lib/wasm/cache/README.md) (local disk and SQLite cache)
