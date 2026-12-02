@@ -8,12 +8,14 @@ describe('AlgebraicEvaluator', () => {
     connections: [],
     subsystemEnableInfo: [],
     enableScopes: new Map(),
+    segregatedSubsystems: [],
+    parameters: [],
     metadata: {
       modelName: 'test_model',
       totalBlocks: 0,
       totalConnections: 0,
       subsystemCount: 0,
-      maxNestingDepth:  1
+      maxNestingDepth: 1
     }
   }
   

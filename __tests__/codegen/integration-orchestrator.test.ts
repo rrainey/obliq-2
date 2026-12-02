@@ -10,6 +10,8 @@ describe('IntegrationOrchestrator', () => {
     connections: [],
     subsystemEnableInfo: [],
     enableScopes: new Map(),
+    segregatedSubsystems: [],
+    parameters: [],
     metadata: {
       modelName: 'test_model',
       totalBlocks: 0,

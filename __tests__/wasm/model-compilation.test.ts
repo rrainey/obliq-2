@@ -14,7 +14,7 @@ import { promisify } from 'util';
 import * as fs from 'fs/promises';
 import * as path from 'path';
 import { WasmCodeGenerator } from '@/lib/wasm/codegen/WasmCodeGenerator';
-import type { Sheet } from '@/types/canvas';
+import type { Sheet } from '@/lib/simulationTypes';
 
 const execAsync = promisify(exec);
 

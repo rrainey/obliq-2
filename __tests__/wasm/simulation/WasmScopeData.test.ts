@@ -1,286 +1,134 @@
 /**
- * Tests for WasmSimulationEngine Scope Data Retrieval
+ * Tests for WasmSimulationEngine Scope & Logger Data Retrieval
  *
- * Tests the ability to access signal logger (scope) data from WASM simulations.
- * Signal loggers are treated as outputs in the WASM code, allowing JavaScript
- * to read their current values at each simulation step.
+ * Covers:
+ * - Logger and display discovery (logger_ and display_ prefixes)
+ * - Point-in-time logger value retrieval (full and short names)
+ * - Data collection during run() callbacks
+ * - Internal circular-buffer getSampleData() (unwrapped, wrapped, and vector signals)
  */
 
 import { WasmSimulationEngine } from '@/lib/simulation/WasmSimulationEngine'
-
-// Mock fetch for unit tests
-global.fetch = jest.fn()
+import { buildMockCompiledBundle } from '../fixtures/mock-wasm-module'
 
 describe('WasmSimulationEngine Scope Data', () => {
-  describe('Logger Methods (Unit)', () => {
+  describe('Uninitialized Behavior', () => {
     it('should return empty array when no metadata', () => {
       const engine = new WasmSimulationEngine('test-model-id')
-
-      const loggerNames = engine.getLoggerNames()
-      expect(loggerNames).toEqual([])
+      expect(engine.getLoggerNames()).toEqual([])
     })
 
     it('should return empty object for logger values when not initialized', () => {
       const engine = new WasmSimulationEngine('test-model-id')
-
-      const loggerValues = engine.getLoggerValues()
-      expect(loggerValues).toEqual({})
+      expect(engine.getLoggerValues()).toEqual({})
     })
-  })
 
-  describe('Logger Name Handling', () => {
-    it('should handle logger names with and without prefix', () => {
+    it('should return empty Map for getSampleData when not initialized', () => {
       const engine = new WasmSimulationEngine('test-model-id')
-
-      // Manually set metadata for testing
-      ;(engine as any).metadata = {
-        outputMap: new Map([
-          ['output1', 0],
-          ['logger_Temperature', 1],
-          ['logger_Pressure', 2]
-        ])
-      }
-      ;(engine as any).state.outputs = {
-        output1: 5.0,
-        logger_Temperature: 23.5,
-        logger_Pressure: 101.3
-      }
-      ;(engine as any).state.isInitialized = true
-
-      // getLoggerNames should only return logger_ prefixed items
-      const loggerNames = engine.getLoggerNames()
-      expect(loggerNames).toEqual(['logger_Temperature', 'logger_Pressure'])
-
-      // getLoggerValues should remove prefix
-      const loggerValues = engine.getLoggerValues()
-      expect(loggerValues).toEqual({
-        Temperature: 23.5,
-        Pressure: 101.3
-      })
+      expect(engine.getSampleData().size).toBe(0)
     })
   })
-})
 
-// Integration tests (require actual WASM compilation)
-const describeIntegration =
-  process.env.TEST_WASM_INTEGRATION === 'true' && process.env.TEST_WASM_MODEL_ID
-    ? describe
-    : describe.skip
+  describe('Logger & Display Outputs (Hermetic Module)', () => {
+    let engine: WasmSimulationEngine
 
-describeIntegration('WasmSimulationEngine Scope Data Integration', () => {
-  const TEST_MODEL_ID = process.env.TEST_WASM_MODEL_ID!
-  let engine: WasmSimulationEngine
-
-  beforeEach(() => {
-    engine = new WasmSimulationEngine(TEST_MODEL_ID)
-  })
-
-  afterEach(() => {
-    engine.destroy()
-  })
-
-  describe('Signal Logger Detection', () => {
-    it('should detect signal loggers in compiled model', async () => {
-      await engine.initialize(0.01)
-
-      const loggerNames = engine.getLoggerNames()
-      console.log('Detected loggers:', loggerNames)
-
-      // If the test model has signal loggers, they should be detected
-      expect(Array.isArray(loggerNames)).toBe(true)
-
-      // Logger names should start with 'logger_'
-      loggerNames.forEach(name => {
-        expect(name).toMatch(/^logger_/)
+    beforeEach(async () => {
+      engine = new WasmSimulationEngine('test-model-id')
+      const bundle = buildMockCompiledBundle({
+        inputs: ['u0'],
+        outputs: ['y0', 'logger_Temperature', 'logger_Pressure', 'display_Speed']
       })
-    }, 60000)
-
-    it('should include logger names in metadata outputMap', async () => {
+      await engine.loadCompiledModule(bundle.wasmDataBase64, bundle.jsDataBase64, bundle.metadata)
       await engine.initialize(0.01)
+    })
 
-      const metadata = engine.getMetadata()
-      expect(metadata).not.toBeNull()
+    afterEach(() => {
+      engine.destroy()
+    })
 
-      if (metadata) {
-        const outputNames = Array.from(metadata.outputMap.keys())
-        console.log('All outputs:', outputNames)
+    it('should detect both logger_ and display_ outputs while excluding regular outputs', () => {
+      const names = engine.getLoggerNames()
+      expect(names).toEqual(['logger_Temperature', 'logger_Pressure', 'display_Speed'])
+    })
 
-        // Check for logger outputs
-        const loggerOutputs = outputNames.filter(name => name.startsWith('logger_'))
-        console.log('Logger outputs:', loggerOutputs)
+    it('should retrieve logger values by full name and short name', () => {
+      engine.setInput('u0', 2.0)
+      engine.step()
 
-        expect(loggerOutputs.length).toBeGreaterThanOrEqual(0)
-      }
-    }, 60000)
-  })
+      const fullVal = engine.getLoggerValue('logger_Temperature')
+      const shortVal = engine.getLoggerValue('Temperature')
+      expect(typeof fullVal).toBe('number')
+      expect(shortVal).toBe(fullVal)
 
-  describe('Logger Value Retrieval', () => {
-    it('should get current logger value by name', async () => {
-      await engine.initialize(0.01)
+      const displayVal = engine.getLoggerValue('display_Speed')
+      expect(typeof displayVal).toBe('number')
+    })
 
-      const loggerNames = engine.getLoggerNames()
+    it('should strip logger_ and display_ prefixes in getLoggerValues()', () => {
+      engine.setInput('u0', 1.5)
+      engine.step()
 
-      if (loggerNames.length > 0) {
-        const firstLogger = loggerNames[0]
-        const shortName = firstLogger.substring(7) // Remove 'logger_' prefix
+      const values = engine.getLoggerValues()
+      expect(Object.keys(values).sort()).toEqual(['Pressure', 'Speed', 'Temperature'])
+      expect(values.Temperature).toBe(engine.getLoggerValue('logger_Temperature'))
+      expect(values.Pressure).toBe(engine.getLoggerValue('logger_Pressure'))
+      expect(values.Speed).toBe(engine.getLoggerValue('display_Speed'))
+    })
 
-        // Set some inputs
-        engine.setInputs({ a: 1.0 })
+    it('should collect logger values across steps in run() callback', async () => {
+      const collected: number[] = []
+      engine.setInput('u0', 1.0)
 
-        // Run a few steps
-        for (let i = 0; i < 10; i++) {
-          engine.step()
-        }
+      await engine.run(0.05, () => {
+        collected.push(engine.getLoggerValue('Temperature') as number)
+      })
 
-        // Get logger value with full name
-        const value1 = engine.getLoggerValue(firstLogger)
-        expect(typeof value1).toBe('number')
+      expect(collected).toHaveLength(5)
+      expect(collected[4]).toBeGreaterThan(collected[0])
+    })
 
-        // Get logger value with short name
-        const value2 = engine.getLoggerValue(shortName)
-        expect(value2).toBe(value1)
-      }
-    }, 60000)
-
-    it('should get all logger values', async () => {
-      await engine.initialize(0.01)
-
-      const loggerNames = engine.getLoggerNames()
-
-      if (loggerNames.length > 0) {
-        // Set some inputs
-        engine.setInputs({ a: 2.0 })
-
-        // Run simulation
-        for (let i = 0; i < 10; i++) {
-          engine.step()
-        }
-
-        // Get all logger values
-        const loggerValues = engine.getLoggerValues()
-
-        // Should have entries for each logger (without prefix)
-        const expectedCount = loggerNames.length
-        expect(Object.keys(loggerValues).length).toBe(expectedCount)
-
-        // All values should be numbers (for scalar signals)
-        Object.values(loggerValues).forEach(value => {
-          expect(typeof value === 'number' || Array.isArray(value)).toBe(true)
-        })
-      }
-    }, 60000)
-  })
-
-  describe('Logger Data Collection Over Time', () => {
-    it('should collect logger data over multiple steps', async () => {
-      await engine.initialize(0.01)
-
-      const loggerNames = engine.getLoggerNames()
-
-      if (loggerNames.length > 0) {
-        const firstLogger = loggerNames[0].substring(7) // Remove prefix
-
-        // Collect data over time
-        const timePoints: number[] = []
-        const loggerData: number[] = []
-
-        engine.setInputs({ a: 1.0 })
-
-        for (let i = 0; i < 100; i++) {
-          engine.step()
-
-          timePoints.push(engine.getTime())
-          const value = engine.getLoggerValue(firstLogger)
-
-          // Assuming scalar values for this test
-          if (typeof value === 'number') {
-            loggerData.push(value)
-          }
-        }
-
-        expect(timePoints.length).toBe(100)
-        expect(loggerData.length).toBe(100)
-
-        // Time should progress
-        expect(timePoints[99]).toBeGreaterThan(timePoints[0])
-
-        console.log(`Collected ${loggerData.length} samples from logger "${firstLogger}"`)
-        console.log(`Time range: ${timePoints[0].toFixed(3)}s to ${timePoints[99].toFixed(3)}s`)
-        console.log(`Value range: ${Math.min(...loggerData).toFixed(3)} to ${Math.max(...loggerData).toFixed(3)}`)
-      }
-    }, 60000)
-
-    it('should collect data from multiple loggers simultaneously', async () => {
-      await engine.initialize(0.01)
-
-      const loggerNames = engine.getLoggerNames()
-
-      if (loggerNames.length >= 2) {
-        // Track data for multiple loggers
-        const loggerData = new Map<string, number[]>()
-
-        loggerNames.forEach(name => {
-          loggerData.set(name.substring(7), [])
-        })
-
-        engine.setInputs({ a: 1.0 })
-
-        // Collect 50 samples
-        for (let i = 0; i < 50; i++) {
-          engine.step()
-
-          const values = engine.getLoggerValues()
-          for (const [name, value] of Object.entries(values)) {
-            if (typeof value === 'number') {
-              loggerData.get(name)?.push(value)
-            }
-          }
-        }
-
-        // Verify all loggers collected data
-        loggerData.forEach((data, name) => {
-          expect(data.length).toBe(50)
-          console.log(`Logger "${name}": ${data.length} samples collected`)
-        })
-      }
-    }, 60000)
-  })
-
-  describe('Logger Data with run() Method', () => {
-    it('should access logger data during run() callback', async () => {
-      await engine.initialize(0.01)
-
-      const loggerNames = engine.getLoggerNames()
-
-      if (loggerNames.length > 0) {
-        const firstLogger = loggerNames[0].substring(7)
-
-        const collectedData: Array<{ time: number; value: number | number[] }> = []
-
-        engine.setInputs({ a: 1.5 })
-
-        await engine.run(0.5, (state) => {
-          const value = engine.getLoggerValue(firstLogger)
-          collectedData.push({
-            time: state.time,
-            value: value as number | number[]
-          })
-        })
-
-        // Should have collected data at each step
-        const expectedSteps = Math.floor(0.5 / 0.01)
-        expect(collectedData.length).toBe(expectedSteps)
-
-        console.log(`Collected ${collectedData.length} samples during run()`)
-      }
-    }, 60000)
-  })
-
-  describe('Error Handling', () => {
-    it('should throw error for unknown logger name', async () => {
-      await engine.initialize(0.01)
-
+    it('should throw error for unknown logger name', () => {
       expect(() => engine.getLoggerValue('NonExistentLogger')).toThrow('Unknown output')
-    }, 60000)
+    })
+  })
+
+  describe('Internal Circular Buffer getSampleData()', () => {
+    it('should read unwrapped scalar, wrapped scalar, and wrapped vector buffers in chronological order', async () => {
+      const engine = new WasmSimulationEngine('test-model-id')
+      const bundle = buildMockCompiledBundle({
+        collectors: [
+          {
+            name: 'logger_Unwrapped',
+            elementSize: 1,
+            maxSamples: 5,
+            samples: [[10], [20], [30]]
+          },
+          {
+            name: 'display_WrappedScalar',
+            elementSize: 1,
+            maxSamples: 3,
+            // 5 writes into a 3-slot ring -> chronological last 3 are [3, 4, 5]
+            samples: [[1], [2], [3], [4], [5]]
+          },
+          {
+            name: 'logger_WrappedVec',
+            elementSize: 2,
+            maxSamples: 2,
+            // 3 writes into a 2-slot ring -> chronological last 2 are [[20, 21], [30, 31]]
+            samples: [[10, 11], [20, 21], [30, 31]]
+          }
+        ]
+      })
+
+      await engine.loadCompiledModule(bundle.wasmDataBase64, bundle.jsDataBase64, bundle.metadata)
+      await engine.initialize(0.01)
+
+      const data = engine.getSampleData()
+      expect(data.get('Unwrapped')).toEqual([10, 20, 30])
+      expect(data.get('WrappedScalar')).toEqual([3, 4, 5])
+      expect(data.get('WrappedVec')).toEqual([[20, 21], [30, 31]])
+
+      engine.destroy()
+    })
   })
 })

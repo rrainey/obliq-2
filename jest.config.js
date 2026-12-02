@@ -37,16 +37,14 @@ const config = {
     '/node_modules/',
     '/__tests__/wasm/fixtures/',
     '/__tests__/utils/',
-    '/__tests__/codegen/enable-test-models.ts',
-    '/__tests__/wasm/api/test-compile-api-manual.ts',
-    // API route tests require Next.js server runtime (Request/Response globals)
-    // Run these with `npm run test:e2e` or in actual Next.js environment
-    '/__tests__/wasm/api/compile-wasm.test.ts'
+    '/__tests__/codegen/enable-test-models.ts'
   ],
   collectCoverageFrom: [
-    'lib/**/*.{js,jsx,ts,tsx}',
-    'components/**/*.{js,jsx,ts,tsx}',
-    '!**/*.d.ts',
+    'src/lib/**/*.{js,jsx,ts,tsx}',
+    'src/app/api/**/*.{js,jsx,ts,tsx}',
+    'src/middleware.ts',
+    'src/components/**/*.{js,jsx,ts,tsx}',
+    '!src/**/*.d.ts',
     '!**/*.config.js',
   ],
 }

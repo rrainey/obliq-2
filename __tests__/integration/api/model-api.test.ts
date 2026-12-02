@@ -1,38 +1,26 @@
-// __tests__/integration/api/model-api.test.ts
 /**
  * @jest-environment node
  */
+// __tests__/integration/api/model-api.test.ts
 
 import {
   TestApiClient,
-  TestDatabase,
-  createTestDatabase,
-  shouldRunIntegrationTests,
-  INTEGRATION_SKIP_MESSAGE,
-  createTestClient,
+  InProcessApiTestEnv,
+  setupInProcessApiTest,
   uniqueModelName
 } from '../../support';
 
-// Conditionally run tests based on environment
-const describeIntegration = shouldRunIntegrationTests() ? describe : describe.skip;
-
-describeIntegration('Model API Integration Tests', () => {
+describe('Model API Integration Tests', () => {
+  let env: InProcessApiTestEnv;
   let client: TestApiClient;
-  let db: TestDatabase;
 
-  beforeAll(async () => {
-    client = createTestClient();
-    db = await createTestDatabase();
+  beforeAll(() => {
+    env = setupInProcessApiTest('obliq-model-api-');
+    client = env.client;
   });
 
-  afterAll(async () => {
-    const { deleted, errors } = await db.cleanup();
-    if (errors.length > 0) {
-      console.warn('Cleanup errors:', errors);
-    }
-    if (deleted.length > 0) {
-      console.log(`Cleaned up ${deleted.length} test models`);
-    }
+  afterAll(() => {
+    env.cleanup();
   });
 
   describe('createModel', () => {
@@ -47,9 +35,6 @@ describeIntegration('Model API Integration Tests', () => {
       expect(result.data.latest_version).toBe(1);
       expect(result.data.mainSheet).toBeDefined();
       expect(result.data.mainSheet.id).toBe('main');
-
-      // Track for cleanup
-      db.trackModel(result.data.id);
     });
 
     it('should reject model creation without name', async () => {
@@ -66,7 +51,6 @@ describeIntegration('Model API Integration Tests', () => {
     beforeAll(async () => {
       const result = await client.createModel(uniqueModelName('GetTest'));
       testModelId = result.data.id;
-      db.trackModel(testModelId);
     });
 
     it('should retrieve an existing model', async () => {
@@ -100,7 +84,6 @@ describeIntegration('Model API Integration Tests', () => {
     beforeAll(async () => {
       const result = await client.createModel(uniqueModelName('MetadataTest'));
       testModelId = result.data.id;
-      db.trackModel(testModelId);
     });
 
     it('should return model metadata without full data', async () => {
@@ -122,7 +105,6 @@ describeIntegration('Model API Integration Tests', () => {
     beforeAll(async () => {
       const result = await client.createModel(uniqueModelName('RenameTest'));
       testModelId = result.data.id;
-      db.trackModel(testModelId);
     });
 
     it('should update the model name', async () => {
@@ -155,7 +137,6 @@ describeIntegration('Model API Integration Tests', () => {
     beforeAll(async () => {
       const result = await client.createModel(uniqueModelName('ValidateTest'));
       testModelId = result.data.id;
-      db.trackModel(testModelId);
     });
 
     it('should validate an empty model (warnings expected)', async () => {
@@ -163,7 +144,7 @@ describeIntegration('Model API Integration Tests', () => {
 
       expect(result.success).toBe(true);
       expect(result.data.modelId).toBe(testModelId);
-      expect(result.data.valid).toBeDefined();
+      expect(result.data.isValid).toBeDefined();
       expect(Array.isArray(result.data.errors)).toBe(true);
       expect(Array.isArray(result.data.warnings)).toBe(true);
       // Empty model should have warnings about empty sheets
@@ -211,8 +192,3 @@ describeIntegration('Model API Integration Tests', () => {
     });
   });
 });
-
-// Log skip message if tests are being skipped
-if (!shouldRunIntegrationTests()) {
-  console.log(INTEGRATION_SKIP_MESSAGE);
-}

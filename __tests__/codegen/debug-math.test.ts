@@ -173,6 +173,8 @@ describe('OBLIQ_DEBUG_MATH codegen', () => {
       connections: [],
       subsystemEnableInfo: [],
       enableScopes: new Map(),
+      segregatedSubsystems: [],
+      parameters: [],
       metadata: {
         modelName: 'rk4_dbg',
         totalBlocks: 1,

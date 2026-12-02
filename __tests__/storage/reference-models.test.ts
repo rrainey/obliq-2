@@ -110,9 +110,9 @@ describe('reference model seeding', () => {
   })
 
   it('resolves the folder from OBLIQ_REFERENCE_MODELS_DIR, empty disables', () => {
-    expect(resolveReferenceModelsDir({ OBLIQ_REFERENCE_MODELS_DIR: '' })).toBeNull()
-    expect(resolveReferenceModelsDir({ OBLIQ_REFERENCE_MODELS_DIR: '/x/y' })).toBe(path.resolve('/x/y'))
-    expect(resolveReferenceModelsDir({})).toBe(path.join(process.cwd(), 'reference-models'))
+    expect(resolveReferenceModelsDir({ OBLIQ_REFERENCE_MODELS_DIR: '' } as unknown as NodeJS.ProcessEnv)).toBeNull()
+    expect(resolveReferenceModelsDir({ OBLIQ_REFERENCE_MODELS_DIR: '/x/y' } as unknown as NodeJS.ProcessEnv)).toBe(path.resolve('/x/y'))
+    expect(resolveReferenceModelsDir({} as unknown as NodeJS.ProcessEnv)).toBe(path.join(process.cwd(), 'reference-models'))
   })
 })
 

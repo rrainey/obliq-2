@@ -1,38 +1,32 @@
-// __tests__/integration/api/block-api.test.ts
 /**
  * @jest-environment node
  */
+// __tests__/integration/api/block-api.test.ts
 
 import {
   TestApiClient,
-  TestDatabase,
-  createTestDatabase,
-  shouldRunIntegrationTests,
-  INTEGRATION_SKIP_MESSAGE,
-  createTestClient,
+  InProcessApiTestEnv,
+  setupInProcessApiTest,
   uniqueModelName
 } from '../../support';
 
-const describeIntegration = shouldRunIntegrationTests() ? describe : describe.skip;
-
-describeIntegration('Block API Integration Tests', () => {
+describe('Block API Integration Tests', () => {
+  let env: InProcessApiTestEnv;
   let client: TestApiClient;
-  let db: TestDatabase;
   let testModelId: string;
   const mainSheetId = 'main';
 
   beforeAll(async () => {
-    client = createTestClient();
-    db = await createTestDatabase();
+    env = setupInProcessApiTest('obliq-block-api-');
+    client = env.client;
 
     // Create a test model for block tests
     const result = await client.createModel(uniqueModelName('BlockTests'));
     testModelId = result.data.id;
-    db.trackModel(testModelId);
   });
 
-  afterAll(async () => {
-    await db.cleanup();
+  afterAll(() => {
+    env.cleanup();
   });
 
   describe('addBlock', () => {
@@ -387,7 +381,3 @@ describeIntegration('Block API Integration Tests', () => {
     });
   });
 });
-
-if (!shouldRunIntegrationTests()) {
-  console.log(INTEGRATION_SKIP_MESSAGE);
-}

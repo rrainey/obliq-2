@@ -1,23 +1,18 @@
-// __tests__/integration/api/connection-api.test.ts
 /**
  * @jest-environment node
  */
+// __tests__/integration/api/connection-api.test.ts
 
 import {
   TestApiClient,
-  TestDatabase,
-  createTestDatabase,
-  shouldRunIntegrationTests,
-  INTEGRATION_SKIP_MESSAGE,
-  createTestClient,
+  InProcessApiTestEnv,
+  setupInProcessApiTest,
   uniqueModelName
 } from '../../support';
 
-const describeIntegration = shouldRunIntegrationTests() ? describe : describe.skip;
-
-describeIntegration('Connection API Integration Tests', () => {
+describe('Connection API Integration Tests', () => {
+  let env: InProcessApiTestEnv;
   let client: TestApiClient;
-  let db: TestDatabase;
   let testModelId: string;
   const mainSheetId = 'main';
 
@@ -27,8 +22,8 @@ describeIntegration('Connection API Integration Tests', () => {
   let sumBlockId: string;
 
   beforeAll(async () => {
-    client = createTestClient();
-    db = await createTestDatabase();
+    env = setupInProcessApiTest('obliq-conn-api-');
+    client = env.client;
 
     // Create a test model
     const modelResult = await client.createModel(uniqueModelName('ConnectionTests'));
@@ -36,7 +31,6 @@ describeIntegration('Connection API Integration Tests', () => {
       throw new Error(`Failed to create model: ${modelResult.error}`);
     }
     testModelId = modelResult.data.id;
-    db.trackModel(testModelId);
 
     // Create blocks for testing connections
     // Note: 'constant' is not a block type - use 'source' with signalType: 'constant'
@@ -68,8 +62,8 @@ describeIntegration('Connection API Integration Tests', () => {
     sumBlockId = sumResult.data.block.id;
   });
 
-  afterAll(async () => {
-    await db.cleanup();
+  afterAll(() => {
+    env.cleanup();
   });
 
   describe('addConnection', () => {
@@ -93,9 +87,7 @@ describeIntegration('Connection API Integration Tests', () => {
       expect(result.data.hash).toMatch(/^[0-9a-f]{64}$/);
     });
 
-    // Skip: Connection by port names is not currently supported by the API
-    // The API only supports sourcePortIndex/targetPortIndex
-    it.skip('should create a connection using port names', async () => {
+    it('should create a connection using port names', async () => {
       // Create new blocks for this test
       const src = await client.addBlock(testModelId, mainSheetId, 'source', { name: 'NameSrc' });
       const tgt = await client.addBlock(testModelId, mainSheetId, 'scale', { name: 'NameTgt' });
@@ -105,12 +97,12 @@ describeIntegration('Connection API Integration Tests', () => {
         mainSheetId,
         src.data.block.id,
         tgt.data.block.id,
-        { sourcePort: 'out', targetPort: 'in' }
+        { sourcePort: 'output', targetPort: 'input' }
       );
 
       expect(result.success).toBe(true);
-      expect(result.data.connection.sourcePort).toBe('out');
-      expect(result.data.connection.targetPort).toBe('in');
+      expect(result.data.connection.sourcePort).toBe('output');
+      expect(result.data.connection.targetPort).toBe('input');
     });
 
     it('should connect to sum block at specific input port', async () => {
@@ -232,7 +224,6 @@ describeIntegration('Connection API Integration Tests', () => {
         throw new Error(`Failed to create model: ${model.error}`);
       }
       connTestModelId = model.data.id;
-      db.trackModel(connTestModelId);
 
       // Add blocks
       const src1 = await client.addBlock(connTestModelId, 'main', 'source', { name: 'Src1' });
@@ -291,7 +282,6 @@ describeIntegration('Connection API Integration Tests', () => {
         throw new Error(`Failed to create model: ${model.error}`);
       }
       getConnModelId = model.data.id;
-      db.trackModel(getConnModelId);
 
       const src = await client.addBlock(getConnModelId, 'main', 'source', { name: 'GSrc' });
       if (!src.success) {
@@ -335,7 +325,6 @@ describeIntegration('Connection API Integration Tests', () => {
     it('should delete a connection', async () => {
       // Create a model with a connection to delete
       const model = await client.createModel(uniqueModelName('DelConnTest'));
-      db.trackModel(model.data.id);
 
       const src = await client.addBlock(model.data.id, 'main', 'source', { name: 'DelSrc' });
       const tgt = await client.addBlock(model.data.id, 'main', 'scale', { name: 'DelTgt' });
@@ -365,7 +354,3 @@ describeIntegration('Connection API Integration Tests', () => {
     });
   });
 });
-
-if (!shouldRunIntegrationTests()) {
-  console.log(INTEGRATION_SKIP_MESSAGE);
-}

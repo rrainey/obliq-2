@@ -1,34 +1,28 @@
-// __tests__/integration/api/parameter-api.test.ts
 /**
  * @jest-environment node
  */
+// __tests__/integration/api/parameter-api.test.ts
 
 import {
   TestApiClient,
-  TestDatabase,
-  createTestDatabase,
-  shouldRunIntegrationTests,
-  INTEGRATION_SKIP_MESSAGE,
-  createTestClient,
+  InProcessApiTestEnv,
+  setupInProcessApiTest,
   uniqueModelName
 } from '../../support';
 
-const describeIntegration = shouldRunIntegrationTests() ? describe : describe.skip;
-
-describeIntegration('Parameter API Integration Tests', () => {
+describe('Parameter API Integration Tests', () => {
+  let env: InProcessApiTestEnv;
   let client: TestApiClient;
-  let db: TestDatabase;
   let testModelId: string;
   let subsystemBlockId: string;
 
   beforeAll(async () => {
-    client = createTestClient();
-    db = await createTestDatabase();
+    env = setupInProcessApiTest('obliq-param-api-');
+    client = env.client;
 
     // Create a test model with a subsystem (subsystems have parameters)
     const result = await client.createModel(uniqueModelName('ParamTests'));
     testModelId = result.data.id;
-    db.trackModel(testModelId);
 
     // Create a subsystem block which can have parameters
     const subsystem = await client.addBlock(testModelId, 'main', 'subsystem', {
@@ -37,8 +31,8 @@ describeIntegration('Parameter API Integration Tests', () => {
     subsystemBlockId = subsystem.data.block.id;
   });
 
-  afterAll(async () => {
-    await db.cleanup();
+  afterAll(() => {
+    env.cleanup();
   });
 
   describe('listParameters', () => {
@@ -525,8 +519,4 @@ function findBlockInModel(modelData: any, blockId: string): any {
   }
 
   return searchSheets(sheets);
-}
-
-if (!shouldRunIntegrationTests()) {
-  console.log(INTEGRATION_SKIP_MESSAGE);
 }

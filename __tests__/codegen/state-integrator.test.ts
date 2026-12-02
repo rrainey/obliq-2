@@ -13,6 +13,8 @@ describe('StateIntegrator', () => {
     connections: [],
     subsystemEnableInfo: [],
     enableScopes: new Map(),
+    segregatedSubsystems: [],
+    parameters: [],
     metadata: {
       modelName: 'test_model',
       totalBlocks: 0,
@@ -106,6 +108,7 @@ describe('StateIntegrator', () => {
         flattenedName: 'TransferFunction1',
         subsystemPath: [],
         enableScope: 'subsystem1',
+        sampleScope: null,
         originalSheetId: 'sheet1',
         originalId: 'tf1'
       }],

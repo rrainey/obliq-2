@@ -1,37 +1,180 @@
 /**
- * Integration tests for the WASM compilation API
+ * @jest-environment node
+ */
+/**
+ * Integration tests for the WASM compilation API routes:
+ * - POST /api/compile-wasm
+ * - POST /api/compile-wasm-stream (SSE)
  *
- * Tests the /api/compile-wasm endpoint with the local model store and Docker
- *
- * Prerequisites:
- * - Docker with obliq-emscripten:latest image
- * - RUN_WASM_API_TESTS=true (and optionally TEST_WASM_MODEL_ID for a model in $OBLIQ_HOME)
+ * Authentication, validation, 404 lookup, and cache-hit tests run
+ * hermetically against an isolated temp $OBLIQ_HOME without Docker.
+ * Full Emscripten compilation tests run automatically when Docker has the
+ * `obliq-emscripten:latest` image available.
  */
 
-import { POST } from '@/app/api/compile-wasm/route'
+import { execSync } from 'child_process'
+import * as fs from 'fs'
+import * as os from 'os'
+import * as path from 'path'
 import { NextRequest } from 'next/server'
+import { POST as compilePost } from '@/app/api/compile-wasm/route'
+import { POST as streamPost } from '@/app/api/compile-wasm-stream/route'
+import { getStorage, resetStorage, type ModelData } from '@/lib/server/storage'
+import { SESSION_COOKIE, sessionCookieValue } from '@/lib/server/session'
+import { FileCacheManager, generateCacheKey, hashModel } from '@/lib/wasm/cache'
 
-// Opt-in: requires Docker and the emscripten image
-const describeIfConfigured = process.env.RUN_WASM_API_TESTS === 'true' ? describe : describe.skip
+const DOCKER_IMAGE = 'obliq-emscripten:latest'
 
-describeIfConfigured('WASM Compilation API', () => {
-  // Helper to create a mock Next Request
-  function createMockRequest(body: any): NextRequest {
-    const request = new NextRequest('http://localhost:3000/api/compile-wasm', {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json'
-      },
-      body: JSON.stringify(body)
+function hasEmscriptenImage(): boolean {
+  try {
+    execSync(`docker image inspect ${DOCKER_IMAGE}`, { stdio: 'ignore' })
+    return true
+  } catch {
+    return false
+  }
+}
+
+function buildSimpleModelData(): ModelData {
+  return {
+    version: '2.1',
+    metadata: {
+      created: new Date().toISOString(),
+      description: 'Simple WASM API test model'
+    },
+    sheets: [
+      {
+        id: 'main',
+        name: 'Main',
+        blocks: [
+          {
+            id: 'in1',
+            type: 'input_port',
+            name: 'u',
+            position: { x: 100, y: 100 },
+            parameters: { portName: 'u', dataType: 'double', defaultValue: 1.0 }
+          },
+          {
+            id: 'scale1',
+            type: 'scale',
+            name: 'Gain2',
+            position: { x: 250, y: 100 },
+            parameters: { gain: 2.0 }
+          },
+          {
+            id: 'out1',
+            type: 'output_port',
+            name: 'y',
+            position: { x: 400, y: 100 },
+            parameters: { portName: 'y' }
+          }
+        ],
+        connections: [
+          {
+            id: 'w1',
+            sourceBlockId: 'in1',
+            sourcePortIndex: 0,
+            targetBlockId: 'scale1',
+            targetPortIndex: 0
+          },
+          {
+            id: 'w2',
+            sourceBlockId: 'scale1',
+            sourcePortIndex: 0,
+            targetBlockId: 'out1',
+            targetPortIndex: 0
+          }
+        ],
+        extents: { width: 1000, height: 800 }
+      }
+    ],
+    globalSettings: {
+      simulationTimeStep: 0.01,
+      simulationDuration: 1.0
+    }
+  }
+}
+
+function parseSseEvents(text: string): Array<{ event: string; data: any }> {
+  const events: Array<{ event: string; data: any }> = []
+  const chunks = text.split('\n\n').filter(c => c.trim().length > 0)
+  for (const chunk of chunks) {
+    let eventName = 'message'
+    let dataStr = ''
+    for (const line of chunk.split('\n')) {
+      if (line.startsWith('event:')) {
+        eventName = line.slice(6).trim()
+      } else if (line.startsWith('data:')) {
+        dataStr += line.slice(5).trim()
+      }
+    }
+    if (dataStr) {
+      events.push({ event: eventName, data: JSON.parse(dataStr) })
+    }
+  }
+  return events
+}
+
+describe('WASM Compilation API', () => {
+  let prevHome: string | undefined
+  let obliqHome: string
+  let cookieHeader: string
+  let testModelId: string
+  let testModelData: ModelData
+
+  beforeAll(() => {
+    prevHome = process.env.OBLIQ_HOME
+    obliqHome = fs.mkdtempSync(path.join(os.tmpdir(), 'obliq-wasm-api-'))
+    process.env.OBLIQ_HOME = obliqHome
+    resetStorage()
+
+    cookieHeader = `${SESSION_COOKIE}=${sessionCookieValue()}`
+
+    testModelData = buildSimpleModelData()
+    const created = getStorage().models.create({
+      name: 'Wasm Api Test Model',
+      data: testModelData
     })
-    return request
+    testModelId = created.id
+  })
+
+  afterAll(() => {
+    resetStorage()
+    if (prevHome === undefined) {
+      delete process.env.OBLIQ_HOME
+    } else {
+      process.env.OBLIQ_HOME = prevHome
+    }
+    fs.rmSync(obliqHome, { recursive: true, force: true })
+  })
+
+  function createRequest(
+    endpoint: string,
+    body: unknown,
+    authenticated = true
+  ): NextRequest {
+    const headers: Record<string, string> = {
+      'Content-Type': 'application/json'
+    }
+    if (authenticated) {
+      headers.Cookie = cookieHeader
+    }
+    return new NextRequest(`http://localhost:3000${endpoint}`, {
+      method: 'POST',
+      headers,
+      body: typeof body === 'string' ? body : JSON.stringify(body)
+    })
   }
 
-  describe('Request Validation', () => {
-    it('should reject request without modelId', async () => {
-      const request = createMockRequest({})
+  describe('POST /api/compile-wasm', () => {
+    it('should reject unauthenticated requests with 401', async () => {
+      const request = createRequest('/api/compile-wasm', { modelId: testModelId }, false)
+      const response = await compilePost(request)
+      expect(response.status).toBe(401)
+    })
 
-      const response = await POST(request)
+    it('should reject request without modelId', async () => {
+      const request = createRequest('/api/compile-wasm', {})
+      const response = await compilePost(request)
       const data = await response.json()
 
       expect(response.status).toBe(400)
@@ -39,11 +182,8 @@ describeIfConfigured('WASM Compilation API', () => {
     })
 
     it('should reject invalid modelId format', async () => {
-      const request = createMockRequest({
-        modelId: 'not-a-uuid'
-      })
-
-      const response = await POST(request)
+      const request = createRequest('/api/compile-wasm', { modelId: 'not-a-uuid' })
+      const response = await compilePost(request)
       const data = await response.json()
 
       expect(response.status).toBe(400)
@@ -51,12 +191,11 @@ describeIfConfigured('WASM Compilation API', () => {
     })
 
     it('should reject invalid optimization level', async () => {
-      const request = createMockRequest({
+      const request = createRequest('/api/compile-wasm', {
         modelId: '550e8400-e29b-41d4-a716-446655440000',
-        optimizationLevel: 'O4' // Invalid
+        optimizationLevel: 'O4'
       })
-
-      const response = await POST(request)
+      const response = await compilePost(request)
       const data = await response.json()
 
       expect(response.status).toBe(400)
@@ -64,191 +203,145 @@ describeIfConfigured('WASM Compilation API', () => {
     })
 
     it('should reject invalid JSON', async () => {
-      const request = new NextRequest('http://localhost:3000/api/compile-wasm', {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json'
-        },
-        body: 'not valid json'
-      })
-
-      const response = await POST(request)
+      const request = createRequest('/api/compile-wasm', 'not valid json')
+      const response = await compilePost(request)
       const data = await response.json()
 
       expect(response.status).toBe(400)
       expect(data.error).toContain('Invalid JSON')
     })
-  })
 
-  describe('Model Lookup', () => {
     it('should return 404 for non-existent model', async () => {
-      const request = createMockRequest({
-        modelId: '00000000-0000-0000-0000-000000000000'
+      const request = createRequest('/api/compile-wasm', {
+        modelId: '550e8400-e29b-41d4-a716-446655440000'
       })
-
-      const response = await POST(request)
+      const response = await compilePost(request)
       const data = await response.json()
 
       expect(response.status).toBe(404)
-      expect(data.error).toContain('not found')
+      expect(data.error.toLowerCase()).toContain('not found')
     })
-  })
 
-  describe('Compilation', () => {
-    // Point TEST_WASM_MODEL_ID at a model in the local store ($OBLIQ_HOME)
-    const TEST_MODEL_ID = process.env.TEST_WASM_MODEL_ID || 'test-model-uuid'
+    it('should serve a pre-populated cache entry without invoking Docker', async () => {
+      const cacheManager = new FileCacheManager()
+      const cacheKey = generateCacheKey(
+        testModelId,
+        { sheets: testModelData.sheets, parameters: [] },
+        { optimizationLevel: 'O1', includeDebugInfo: false, integrationAlgorithm: 'rk4' }
+      )
+      const fakeWasm = Buffer.from([0x00, 0x61, 0x73, 0x6d, 0x01, 0x00, 0x00, 0x00])
+      const fakeJs = Buffer.from('function createModule() { return {}; }', 'utf8')
 
-    it.skip('should compile a simple model successfully', async () => {
-      const request = createMockRequest({
-        modelId: TEST_MODEL_ID,
-        optimizationLevel: 'O0' // Faster compilation for tests
+      await cacheManager.store(cacheKey, testModelId, fakeWasm, fakeJs, {
+        modelHash: hashModel({ sheets: testModelData.sheets, parameters: [] }),
+        compilationTime: 42,
+        optimizationLevel: 'O1',
+        wasmSize: fakeWasm.length,
+        jsSize: fakeJs.length,
+        blockCount: 3
       })
 
-      const response = await POST(request)
+      const request = createRequest('/api/compile-wasm', {
+        modelId: testModelId,
+        optimizationLevel: 'O1'
+      })
+      const response = await compilePost(request)
       const data = await response.json()
 
       expect(response.status).toBe(200)
-      expect(data).toHaveProperty('wasmData')
-      expect(data).toHaveProperty('jsData')
-      expect(data).toHaveProperty('metadata')
+      expect(data.wasmData).toBe(fakeWasm.toString('base64'))
+      expect(data.jsData).toBe(fakeJs.toString('base64'))
+      expect(data.metadata.cacheHit).toBe(true)
+      expect(data.metadata.cacheKey).toBe(cacheKey)
+      expect(data.metadata.optimizationLevel).toBe('O1')
+      expect(data.metadata.modelName).toBe('Wasm Api Test Model')
+    })
+  })
 
-      // Verify base64 encoding
-      expect(typeof data.wasmData).toBe('string')
-      expect(typeof data.jsData).toBe('string')
+  describe('POST /api/compile-wasm-stream (SSE)', () => {
+    it('should reject unauthenticated requests with 401', async () => {
+      const request = createRequest('/api/compile-wasm-stream', { modelId: testModelId }, false)
+      const response = await streamPost(request)
+      expect(response.status).toBe(401)
+    })
 
-      // Verify metadata
-      expect(data.metadata).toHaveProperty('cacheHit')
-      expect(data.metadata).toHaveProperty('cacheKey')
-      expect(data.metadata).toHaveProperty('wasmSize')
-      expect(data.metadata).toHaveProperty('jsSize')
-      expect(data.metadata).toHaveProperty('optimizationLevel', 'O0')
+    it('should emit an SSE error event for invalid JSON', async () => {
+      const request = createRequest('/api/compile-wasm-stream', '{bad json')
+      const response = await streamPost(request)
+      expect(response.status).toBe(200)
+      expect(response.headers.get('Content-Type')).toContain('text/event-stream')
 
-      // Verify sizes are reasonable
-      expect(data.metadata.wasmSize).toBeGreaterThan(0)
-      expect(data.metadata.jsSize).toBeGreaterThan(0)
-    }, 60000) // 60 second timeout for first compilation
+      const events = parseSseEvents(await response.text())
+      expect(events.some(e => e.event === 'error' && /Invalid JSON/i.test(e.data.error))).toBe(true)
+    })
 
-    it.skip('should use cache on second compilation', async () => {
-      const request1 = createMockRequest({
-        modelId: TEST_MODEL_ID,
-        optimizationLevel: 'O0'
+    it('should emit an SSE error event for invalid optimization level', async () => {
+      const request = createRequest('/api/compile-wasm-stream', {
+        modelId: testModelId,
+        optimizationLevel: 'O9'
       })
+      const response = await streamPost(request)
+      const events = parseSseEvents(await response.text())
 
-      // First request - should compile
-      const response1 = await POST(request1)
+      expect(events.some(e => e.event === 'error' && /optimization level/i.test(e.data.error))).toBe(true)
+    })
+
+    it('should stream progress and complete events on a cache hit', async () => {
+      const request = createRequest('/api/compile-wasm-stream', {
+        modelId: testModelId,
+        optimizationLevel: 'O1'
+      })
+      const response = await streamPost(request)
+      expect(response.status).toBe(200)
+
+      const events = parseSseEvents(await response.text())
+      const progressEvents = events.filter(e => e.event === 'progress')
+      const completeEvent = events.find(e => e.event === 'complete')
+
+      expect(progressEvents.length).toBeGreaterThanOrEqual(1)
+      expect(completeEvent).toBeDefined()
+      expect(completeEvent!.data.metadata.cacheHit).toBe(true)
+      expect(typeof completeEvent!.data.wasmData).toBe('string')
+      expect(typeof completeEvent!.data.jsData).toBe('string')
+    })
+  })
+
+  const describeDocker = hasEmscriptenImage() ? describe : describe.skip
+
+  describeDocker('Docker Emscripten Compilation', () => {
+    it('should compile a model with O0 and hit cache on the second request', async () => {
+      const response1 = await compilePost(
+        createRequest('/api/compile-wasm', {
+          modelId: testModelId,
+          optimizationLevel: 'O0',
+          noCache: true
+        })
+      )
       const data1 = await response1.json()
 
       expect(response1.status).toBe(200)
-      const firstCompileTime = data1.metadata.compilationTime || data1.metadata.retrievalTime
+      expect(data1.metadata.cacheHit).toBe(false)
+      expect(data1.metadata.optimizationLevel).toBe('O0')
+      expect(data1.metadata.wasmSize).toBeGreaterThan(0)
+      expect(data1.metadata.jsSize).toBeGreaterThan(0)
+      expect(Array.isArray(data1.metadata.inputMap)).toBe(true)
+      expect(Array.isArray(data1.metadata.outputMap)).toBe(true)
+      expect(Buffer.from(data1.wasmData, 'base64').subarray(0, 4)).toEqual(
+        Buffer.from([0x00, 0x61, 0x73, 0x6d])
+      )
 
-      // Second request - should hit cache
-      const request2 = createMockRequest({
-        modelId: TEST_MODEL_ID,
-        optimizationLevel: 'O0'
-      })
-
-      const response2 = await POST(request2)
+      const response2 = await compilePost(
+        createRequest('/api/compile-wasm', {
+          modelId: testModelId,
+          optimizationLevel: 'O0'
+        })
+      )
       const data2 = await response2.json()
 
       expect(response2.status).toBe(200)
       expect(data2.metadata.cacheHit).toBe(true)
-
-      // Cache retrieval should be much faster
-      const cacheRetrievalTime = data2.metadata.retrievalTime
-      expect(cacheRetrievalTime).toBeLessThan(firstCompileTime)
-
-      // WASM data should be identical
       expect(data2.wasmData).toBe(data1.wasmData)
       expect(data2.jsData).toBe(data1.jsData)
     }, 60000)
-
-    it.skip('should handle different optimization levels separately', async () => {
-      // Compile with O0
-      const requestO0 = createMockRequest({
-        modelId: TEST_MODEL_ID,
-        optimizationLevel: 'O0'
-      })
-
-      const responseO0 = await POST(requestO0)
-      const dataO0 = await responseO0.json()
-
-      expect(responseO0.status).toBe(200)
-
-      // Compile with O2 (should NOT hit cache)
-      const requestO2 = createMockRequest({
-        modelId: TEST_MODEL_ID,
-        optimizationLevel: 'O2'
-      })
-
-      const responseO2 = await POST(requestO2)
-      const dataO2 = await responseO2.json()
-
-      expect(responseO2.status).toBe(200)
-      expect(dataO2.metadata.cacheHit).toBe(false) // Different optimization level
-
-      // WASM data should be different (different optimization)
-      expect(dataO2.wasmData).not.toBe(dataO0.wasmData)
-    }, 120000) // 2 minute timeout for two compilations
-  })
-
-  describe('Error Handling', () => {
-    it.skip('should handle models with invalid structure', async () => {
-      // This would require a model with bad structure in the database
-      // Skipping for now - manual test
-    })
-
-    it.skip('should timeout on very complex models', async () => {
-      // This would require a very complex test model
-      // Skipping for now - manual test
-    })
-  })
-
-  describe('Response Format', () => {
-    it.skip('should return properly formatted response', async () => {
-      const request = createMockRequest({
-        modelId: TEST_MODEL_ID
-      })
-
-      const response = await POST(request)
-      const data = await response.json()
-
-      expect(response.status).toBe(200)
-
-      // Check response structure
-      expect(data).toMatchObject({
-        wasmData: expect.any(String),
-        jsData: expect.any(String),
-        metadata: {
-          modelName: expect.any(String),
-          version: expect.any(Number),
-          cacheKey: expect.any(String),
-          cacheHit: expect.any(Boolean),
-          wasmSize: expect.any(Number),
-          jsSize: expect.any(Number),
-          optimizationLevel: expect.stringMatching(/^O[0-3]$/),
-          blockCount: expect.any(Number),
-          inputMap: expect.any(Array),
-          outputMap: expect.any(Array)
-        }
-      })
-
-      // Verify base64 decoding works
-      const wasmBuffer = Buffer.from(data.wasmData, 'base64')
-      expect(wasmBuffer.length).toBeGreaterThan(0)
-
-      const jsBuffer = Buffer.from(data.jsData, 'base64')
-      expect(jsBuffer.length).toBeGreaterThan(0)
-    }, 60000)
-  })
-})
-
-describe('WASM Compilation API - Unit Tests', () => {
-  describe('sanitizeModelName', () => {
-    // Since sanitizeModelName is not exported, we'll test it indirectly
-    // through the API behavior
-    it('should handle model names with spaces', () => {
-      // This will be tested through integration tests
-      expect(true).toBe(true)
-    })
   })
 })

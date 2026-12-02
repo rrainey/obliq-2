@@ -36,13 +36,13 @@ class Reference {
     this.s = BigInt(seed)
   }
   private next(): number {
-    const M = (1n << 64n) - 1n
-    this.s = (this.s + 0x9e3779b97f4a7c15n) & M
+    const M = (BigInt(1) << BigInt(64)) - BigInt(1)
+    this.s = (this.s + BigInt('0x9e3779b97f4a7c15')) & M
     let z = this.s
-    z = ((z ^ (z >> 30n)) * 0xbf58476d1ce4e5b9n) & M
-    z = ((z ^ (z >> 27n)) * 0x94d049bb133111ebn) & M
-    z ^= z >> 31n
-    return Number((z >> 11n) + 1n) / 9007199254740992
+    z = ((z ^ (z >> BigInt(30))) * BigInt('0xbf58476d1ce4e5b9')) & M
+    z = ((z ^ (z >> BigInt(27))) * BigInt('0x94d049bb133111eb')) & M
+    z ^= z >> BigInt(31)
+    return Number((z >> BigInt(11)) + BigInt(1)) / 9007199254740992
   }
   gaussian(): number {
     const u1 = this.next()

@@ -92,7 +92,7 @@ describe('SimulationWorkerManager', () => {
     })
 
     it('should work with optional progressInterval', () => {
-      const config = {
+      const config: { timeStep: number; duration: number; progressInterval?: number } = {
         timeStep: 0.001,
         duration: 5
       }

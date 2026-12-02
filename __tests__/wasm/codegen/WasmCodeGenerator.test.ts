@@ -3,7 +3,7 @@
  */
 
 import { WasmCodeGenerator } from '@/lib/wasm/codegen/WasmCodeGenerator'
-import type { Sheet } from '@/types/canvas'
+import type { Sheet } from '@/lib/simulationTypes'
 
 describe('WasmCodeGenerator', () => {
   const createSimpleModel = (): Sheet[] => [
@@ -43,16 +43,16 @@ describe('WasmCodeGenerator', () => {
       connections: [
         {
           id: 'wire1',
-          source: 'input1',
+          sourceBlockId: 'input1',
           sourcePortIndex: 0,
-          target: 'gain1',
+          targetBlockId: 'gain1',
           targetPortIndex: 0
         },
         {
           id: 'wire2',
-          source: 'gain1',
+          sourceBlockId: 'gain1',
           sourcePortIndex: 0,
-          target: 'output1',
+          targetBlockId: 'output1',
           targetPortIndex: 0
         }
       ],
@@ -187,7 +187,7 @@ describe('WasmCodeGenerator', () => {
       expect(result.wasmWrapper).toContain('double wasm_get_output(int index)')
       expect(result.wasmWrapper).toContain('switch(index)')
       expect(result.wasmWrapper).toContain('case 0:')
-      expect(result.wasmWrapper).toContain('return TestModel_instance.outputs.result')
+      expect(result.wasmWrapper).toContain('return TestModel_instance.signals.Gain1')
     })
 
     it('should include wasm_step function', () => {
@@ -275,9 +275,9 @@ describe('WasmCodeGenerator', () => {
           connections: [
             {
               id: 'wire1',
-              source: 'constant1',
+              sourceBlockId: 'constant1',
               sourcePortIndex: 0,
-              target: 'output1',
+              targetBlockId: 'output1',
               targetPortIndex: 0
             }
           ],
@@ -317,9 +317,9 @@ describe('WasmCodeGenerator', () => {
           connections: [
             {
               id: 'wire1',
-              source: 'input1',
+              sourceBlockId: 'input1',
               sourcePortIndex: 0,
-              target: 'scope1',
+              targetBlockId: 'scope1',
               targetPortIndex: 0
             }
           ],

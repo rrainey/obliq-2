@@ -1,22 +1,23 @@
 // __tests__/support/api-client.ts
-// Test API client wrapper for integration tests
+// In-process Model Builder API test client (invokes Next.js route handlers directly)
 
-// Import fetch from cross-fetch for Node.js/Jest compatibility
-import fetch from 'cross-fetch';
+import { NextRequest } from 'next/server';
+import { GET, POST, PUT, DELETE } from '@/app/api/model-builder/route';
 
 export interface ApiResponse<T = any> {
   success: boolean;
   timestamp: string;
-  data?: T;
+  /** Present when success is true. */
+  data: T;
   error?: string;
   code?: string;
   details?: Record<string, any>;
+  status?: number;
 }
 
 export interface CreateModelResponse {
   id: string;
   name: string;
-  user_id: string;
   latest_version: number;
   created_at: string;
   updated_at: string;
@@ -50,11 +51,13 @@ export interface ConnectionResponse {
 
 export class TestApiClient {
   private baseUrl: string;
-  private token: string;
+  private token: string | null;
+  private extraHeaders: Record<string, string>;
 
-  constructor(token: string, baseUrl?: string) {
-    this.baseUrl = baseUrl || process.env.TEST_API_URL || 'http://localhost:3000/api/model-builder';
+  constructor(token: string | null, baseUrl?: string, extraHeaders: Record<string, string> = {}) {
+    this.baseUrl = baseUrl || 'http://127.0.0.1:3000/api/model-builder';
     this.token = token;
+    this.extraHeaders = extraHeaders;
   }
 
   private async request<T>(
@@ -66,80 +69,68 @@ export class TestApiClient {
 
     if (params) {
       Object.entries(params).forEach(([key, value]) => {
-        if (value !== undefined && value !== null) {
+        if (value !== undefined && value !== null && value !== '') {
           url.searchParams.set(key, value);
         }
       });
     }
 
-    const options: RequestInit = {
+    const headers: Record<string, string> = {
+      'Content-Type': 'application/json',
+      ...this.extraHeaders
+    };
+    if (this.token !== null) {
+      headers['Authorization'] = `Bearer ${this.token}`;
+    }
+
+    const reqInit: { method: string; headers: Record<string, string>; body?: string } = {
       method,
-      headers: {
-        'Authorization': `Bearer ${this.token}`,
-        'Content-Type': 'application/json'
-      }
+      headers
     };
 
     if (body && (method === 'POST' || method === 'PUT')) {
-      options.body = JSON.stringify(body);
+      reqInit.body = JSON.stringify(body);
     }
 
+    const req = new NextRequest(url.toString(), reqInit);
     let response: Response;
-    try {
-      response = await fetch(url.toString(), options);
-    } catch (error) {
-      // Network error - server likely not running
-      throw new Error(
-        `Network error connecting to ${url.toString()}. ` +
-        `Ensure the Next.js dev server is running (npm run dev). ` +
-        `Original error: ${error instanceof Error ? error.message : 'Unknown error'}`
-      );
+    switch (method) {
+      case 'GET':
+        response = await GET(req);
+        break;
+      case 'POST':
+        response = await POST(req);
+        break;
+      case 'PUT':
+        response = await PUT(req);
+        break;
+      case 'DELETE':
+        response = await DELETE(req);
+        break;
     }
 
-    // Check for HTML error pages (server returns 404/500 as HTML)
-    const contentType = response.headers.get('content-type') || '';
-    if (!contentType.includes('application/json')) {
-      const text = await response.text();
-      if (text.includes('<!DOCTYPE') || text.includes('<html')) {
-        throw new Error(
-          `Server returned HTML instead of JSON (status ${response.status}). ` +
-          `This usually means: 1) The dev server is not running, 2) The route doesn't exist, ` +
-          `or 3) An unhandled server error occurred. URL: ${url.toString()}`
-        );
-      }
-      throw new Error(
-        `Unexpected response type: ${contentType}. Expected application/json. ` +
-        `Status: ${response.status}. URL: ${url.toString()}`
-      );
-    }
-
-    return response.json();
+    const json = (await response.json()) as ApiResponse<T>;
+    json.status = response.status;
+    return json;
   }
 
-  // GET requests
-  async get<T>(action: string, params: Record<string, string> = {}): Promise<ApiResponse<T>> {
+  async get<T = any>(action: string, params: Record<string, string> = {}): Promise<ApiResponse<T>> {
     return this.request<T>('GET', { action, ...params });
   }
 
-  // POST requests
-  async post<T>(body: Record<string, any>): Promise<ApiResponse<T>> {
+  async post<T = any>(body: Record<string, any>): Promise<ApiResponse<T>> {
     return this.request<T>('POST', undefined, body);
   }
 
-  // PUT requests
-  async put<T>(body: Record<string, any>): Promise<ApiResponse<T>> {
+  async put<T = any>(body: Record<string, any>): Promise<ApiResponse<T>> {
     return this.request<T>('PUT', undefined, body);
   }
 
-  // DELETE requests
-  async delete<T>(action: string, params: Record<string, string> = {}): Promise<ApiResponse<T>> {
-    return this.request<T>('DELETE', { action, ...params });
+  async delete<T = any>(action: string, params: Record<string, string> = {}): Promise<ApiResponse<T>> {
+    return this.request<T>('DELETE', { ...(action ? { action } : {}), ...params });
   }
 
-  // ============================================
   // Model Operations
-  // ============================================
-
   async createModel(name: string): Promise<ApiResponse<CreateModelResponse>> {
     return this.post({ action: 'createModel', name });
   }
@@ -161,13 +152,10 @@ export class TestApiClient {
   }
 
   async deleteModel(modelId: string): Promise<ApiResponse<any>> {
-    return this.delete('deleteModel', { modelId });
+    return this.delete('', { modelId });
   }
 
-  // ============================================
   // Sheet Operations
-  // ============================================
-
   async listSheets(modelId: string): Promise<ApiResponse<any>> {
     return this.get('listSheets', { modelId });
   }
@@ -215,10 +203,7 @@ export class TestApiClient {
     });
   }
 
-  // ============================================
   // Block Operations
-  // ============================================
-
   async listBlocks(modelId: string, sheetId: string): Promise<ApiResponse<any>> {
     return this.get('listBlocks', { modelId, sheetId });
   }
@@ -299,10 +284,7 @@ export class TestApiClient {
     return this.get('getBlockPorts', { modelId, sheetId, blockId });
   }
 
-  // ============================================
   // Connection Operations
-  // ============================================
-
   async listConnections(modelId: string, sheetId: string): Promise<ApiResponse<any>> {
     return this.get('listConnections', { modelId, sheetId });
   }
@@ -337,10 +319,7 @@ export class TestApiClient {
     return this.delete('deleteConnection', { modelId, sheetId, connectionId });
   }
 
-  // ============================================
   // Model-Level Parameter Operations
-  // ============================================
-
   async listModelParameters(modelId: string): Promise<ApiResponse<any>> {
     return this.get('listParameters', { modelId });
   }
@@ -364,10 +343,7 @@ export class TestApiClient {
     return this.delete('deleteParameter', { modelId, name });
   }
 
-  // ============================================
   // Block-Level Parameter Operations (Subsystems)
-  // ============================================
-
   async listParameters(modelId: string, blockId: string): Promise<ApiResponse<any>> {
     return this.get('listBlockParameters', { modelId, blockId });
   }
@@ -415,10 +391,7 @@ export class TestApiClient {
     return this.delete('deleteBlockParameter', { modelId, blockId, paramName });
   }
 
-  // ============================================
   // Batch Operations
-  // ============================================
-
   async batchOperations(
     operations: Array<Record<string, any>>,
     transactional: boolean = false

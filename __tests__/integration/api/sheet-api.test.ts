@@ -1,37 +1,31 @@
-// __tests__/integration/api/sheet-api.test.ts
 /**
  * @jest-environment node
  */
+// __tests__/integration/api/sheet-api.test.ts
 
 import {
   TestApiClient,
-  TestDatabase,
-  createTestDatabase,
-  shouldRunIntegrationTests,
-  INTEGRATION_SKIP_MESSAGE,
-  createTestClient,
+  InProcessApiTestEnv,
+  setupInProcessApiTest,
   uniqueModelName
 } from '../../support';
 
-const describeIntegration = shouldRunIntegrationTests() ? describe : describe.skip;
-
-describeIntegration('Sheet API Integration Tests', () => {
+describe('Sheet API Integration Tests', () => {
+  let env: InProcessApiTestEnv;
   let client: TestApiClient;
-  let db: TestDatabase;
   let testModelId: string;
 
   beforeAll(async () => {
-    client = createTestClient();
-    db = await createTestDatabase();
+    env = setupInProcessApiTest('obliq-sheet-api-');
+    client = env.client;
 
     // Create a test model
     const result = await client.createModel(uniqueModelName('SheetTests'));
     testModelId = result.data.id;
-    db.trackModel(testModelId);
   });
 
-  afterAll(async () => {
-    await db.cleanup();
+  afterAll(() => {
+    env.cleanup();
   });
 
   describe('listSheets', () => {
@@ -244,6 +238,8 @@ describeIntegration('Sheet API Integration Tests', () => {
     });
 
     it('should reject deletion of main sheet', async () => {
+      // Ensure a second sheet exists so MAIN_SHEET_ERROR is tested even in isolation
+      await client.createSheet(testModelId, 'ExtraBeforeMainDelete');
       const result = await client.deleteSheet(testModelId, 'main');
 
       expect(result.success).toBe(false);
@@ -253,7 +249,6 @@ describeIntegration('Sheet API Integration Tests', () => {
     it('should reject deletion of last sheet', async () => {
       // Create a model with only one sheet
       const model = await client.createModel(uniqueModelName('SingleSheet'));
-      db.trackModel(model.data.id);
 
       const result = await client.deleteSheet(model.data.id, 'main');
 
@@ -263,7 +258,3 @@ describeIntegration('Sheet API Integration Tests', () => {
     });
   });
 });
-
-if (!shouldRunIntegrationTests()) {
-  console.log(INTEGRATION_SKIP_MESSAGE);
-}

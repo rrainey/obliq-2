@@ -8,7 +8,8 @@ import { mapBlock } from '../src/lib/mdl2obliq/mapper'
 import type { MdlBlock } from '../src/lib/mdl2obliq/types'
 import { BlockModuleFactory } from '../src/lib/blocks/BlockModuleFactory'
 import { propagateSignalTypes } from '../src/lib/signalTypePropagation'
-import type { BlockData, WireData } from '../src/components/BlockNode'
+import type { BlockData } from '../src/components/BlockNode'
+import type { WireData } from '../src/components/Wire'
 import { validateMultiSheetTypeCompatibility } from '../src/lib/multiSheetTypeValidator'
 
 function createBlock(
