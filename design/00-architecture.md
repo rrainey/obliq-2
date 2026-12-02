@@ -484,7 +484,7 @@ The `codeGenStrategy` parameter of a subsystem selects one of three strategies:
 | `segregated` | The subsystem becomes its own C module (`.h` and `.c`). The parent holds an instance of it |
 | `segregated_atomic` | A segregated module. The flattener always uses this strategy for subsystem references and for the definitions that they use |
 
-A shared module is one C module for a definition and all its subsystem references. The generator writes it once, and each instance gets its own parameter values at init. [docs/NATIVE_SUBSYSTEM_DESIGN.md](../docs/NATIVE_SUBSYSTEM_DESIGN.md) gives more detail about segregated subsystems. Check its statements against `src/lib/codegen/ModelFlattener.ts` and `src/lib/codegen/SubsystemCodeGenerator.ts`.
+A shared module is one C module for a definition and all its subsystem references. The generator writes it once, and each instance gets its own parameter values at init. [docs/code-generation-architecture.md](../docs/code-generation-architecture.md#4-segregated-subsystems-and-shared-modules) gives the C ABI for segregated subsystems.
 
 ### 7.2 Integration
 
@@ -602,7 +602,7 @@ Other scripts:
 
 ### 11.1 Add a block type
 
-A block type is known in many places. Follow [docs/adding-new-block-types.md](../docs/adding-new-block-types.md) and [docs/block-modules.md](../docs/block-modules.md). The minimum is:
+A block type is known in many places. Follow [docs/adding-new-block-types.md](../docs/adding-new-block-types.md). The minimum is:
 
 1. Write a module in `src/lib/blocks/` that implements `IBlockModule`.
 2. Add it to `BlockModuleFactory.createInstance()` and `getSupportedBlockTypes()`.
@@ -742,12 +742,10 @@ Each item below is true in the code today. Most are kept on purpose until there 
 | [README.md](../README.md) | Features, setup and commands |
 | [CHANGELOG.md](../CHANGELOG.md) | Release history |
 | [docs/blocks-reference.md](../docs/blocks-reference.md) | Block types and parameters |
-| [docs/block-modules.md](../docs/block-modules.md) | The block module interface |
-| [docs/adding-new-block-types.md](../docs/adding-new-block-types.md) | The steps to add a block type |
-| [docs/code-generation-architecture.md](../docs/code-generation-architecture.md) | Generated C structure and integration methods |
-| [docs/NATIVE_SUBSYSTEM_DESIGN.md](../docs/NATIVE_SUBSYSTEM_DESIGN.md) | Segregated subsystems as C modules |
-| [docs/model-testing-plan.md](../docs/model-testing-plan.md) | Assert blocks, the test runner and model references |
-| [docs/layout-engine-comparison.md](../docs/layout-engine-comparison.md), [docs/layout-improvement-plan-pass-2.md](../docs/layout-improvement-plan-pass-2.md) | The ELK layout and its phases |
+| [docs/adding-new-block-types.md](../docs/adding-new-block-types.md) | The `IBlockModule` interface and steps to add a block type |
+| [docs/code-generation-architecture.md](../docs/code-generation-architecture.md) | Generated C structure, integration methods, segregated subsystems and embedding |
+| [docs/layout-engine-comparison.md](../docs/layout-engine-comparison.md) | ELK layout benchmarks, options and subsystem-role rules |
+| [docs/fpv-reference-model.md](../docs/fpv-reference-model.md) | FPV reference model design, tuning and embedded C contract |
 | [docs/model-builder-api.md](../docs/model-builder-api.md), [docs/automation-api.md](../docs/automation-api.md) | HTTP APIs |
 | [reference-models/README.md](../reference-models/README.md) | Shipped models, their layout and PDFs |
 | [mcp-server/README.md](../mcp-server/README.md) | MCP server |

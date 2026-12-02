@@ -282,7 +282,7 @@ describe('Model Flattening', () => {
     })
 
     test('double-nested matrix_multiply keeps vector type (depth≥2 port remap)', () => {
-      // Regression: docs/codegen-double-nest-vector-types.md
+      // Regression: double-nested subsystem vector type preservation (recursive port remap)
       // Root → Outer → Inner[matrix_multiply → demux]; wires must reach Mv as double[3].
       const I3 = [
         [1, 0, 0],

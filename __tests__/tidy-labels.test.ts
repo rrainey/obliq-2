@@ -1,5 +1,4 @@
-// Tidy signal labels (src/lib/layout/tidyLabels.ts, Phase 5 of
-// docs/layout-improvement-plan-pass-2.md).
+// Tidy signal labels (src/lib/layout/tidyLabels.ts).
 //
 // The unit tests use a layouter that keeps the given block positions, so the
 // geometry of each case is known. The FPV tests use the ELK layout of the tune.

@@ -1,616 +1,177 @@
-
 # Code Generation Architecture
 
-## Known defects
+This document describes the C code that `obliq-2` generates, how algebraic evaluation and state integration work, how segregated subsystems compile as C modules, and how to embed the exported C library in a host program.
 
-- **[Double-nested subsystem vector type loss](./codegen-double-nest-vector-types.md)** — **Fixed** (recursive port remap). Was: depth ≥ 2 wires stopped at dissolved child subsystem → `matrix_multiply` typed as scalar.
+For the TypeScript pipeline stages (`ModelFlattener`, `CodeGenerationValidator`, `TypePropagator`, `SubsystemCodeGenerator`, `HeaderGenerator`), see [design/00-architecture.md](../design/00-architecture.md#7-code-generation-pipeline).
 
-## Overview
+## 1. One Generated-C Path
 
-The obliq-2 code generation system uses a two-layer architecture that separates algebraic computations from time-based integration. This design pattern, common in professional simulation tools like Simulink and Modelica, provides better modularity, testability, and support for advanced integration methods.
+`CodeGenerator` (`src/lib/codegen/CodeGenerator.ts`) generates standard C99 code from a flattened model. The same C code runs in all three modes:
 
-The system supports **two distinct usage modes**:
-1. **Embedded/Standalone**: Generate pure C code for embedded systems or external simulations
-2. **Browser WASM**: Compile to WebAssembly for in-browser simulation with optional Web Worker threading
+- **Browser simulation:** `WasmCodeGenerator` (`src/lib/wasm/codegen/WasmCodeGenerator.ts`) adds an `EMSCRIPTEN_KEEPALIVE` wrapper (`<model>_wasm.c`), and Emscripten compiles it to WebAssembly in Docker.
+- **Native Assert tests:** `npm run obliq:test` compiles with `-DOBLIQ_ASSERTS` using the host C compiler (`$CC`, else `cc`).
+- **C library export:** Both **Export → Generate Code (C library)** in the editor and `npm run obliq:cgen` call `buildCProject()` (`src/lib/codegen/cProject.ts`).
 
-Both modes share the same core C code generation, ensuring consistent numerical results across platforms.
+The exported C project contains:
 
-**📖 For detailed deployment instructions, compilation examples, and integration patterns, see [Usage Modes Documentation](./usage-modes.md)**
+| File | Purpose |
+|---|---|
+| `<model>.h`, `<model>.c` | Top-level model types and functions |
+| `<module>.h`, `<module>.c` | One pair for each segregated subsystem or shared module |
+| `CMakeLists.txt` | Builds a static library and the smoke test executable |
+| `smoke_main.c` | Minimal host driver (built by `CMakeLists.txt`, not part of the library) |
+| `cgen-manifest.json` | Ports, generator version and commit, warnings, statistics and file list |
+| `library.properties` | PlatformIO and Arduino library metadata |
+| `README.md` | Build and call instructions |
 
-## Two-Layer Architecture
+## 2. Top-Level Generated C API
 
-### Conceptual Design
+### 2.1 Model Struct (`<model>_t`)
 
-```
-┌─────────────────────────────────────────────┐
-│          Integration Layer                  │
-│  - Manages time advancement                 │
-│  - Orchestrates RK4/other integrators       │
-│  - Handles enable state transitions         │
-│  - Calls algebraic layer as needed          │
-└─────────────────┬───────────────────────────┘
-                  │ calls
-                  ▼
-┌─────────────────────────────────────────────┐
-│          Algebraic Layer                    │
-│  - Computes all block outputs               │
-│  - No state changes                         │
-│  - No time advancement                      │
-│  - Pure function: (inputs, states) → outputs│
-└─────────────────────────────────────────────┘
-```
+`HeaderGenerator` (`src/lib/codegen/HeaderGenerator.ts`) generates typed sub-structs and combines them into `<model>_t`:
 
-### Rationale
+- `<model>_inputs_t inputs` — top-level Input Port blocks
+- `<model>_outputs_t outputs` — top-level Output Port blocks
+- `<model>_signals_t signals` — block output signals
+- `<model>_states_t states` — continuous and discrete states (including embedded state copies for stateful segregated subsystems)
+- `<model>_data_stores_t data_stores` — model-scoped data stores (when present)
+- `<model>_enable_states_t enable_states` — enabled-subsystem flags (when present)
+- `<SubName>_t <InstanceName>` — one embedded struct per segregated subsystem instance
+- `double time`, `double dt`, `unsigned long long sample_tick`
+- `int use_rk4` — integration flag (`1` for RK4, `0` for Euler)
+- Data-collection fields (`<block>_samples`, `_sample_index`, `_max_samples`, `_num_samples`, `_last_sample_time`) when Signal Display or Signal Logger blocks exist
+- `#ifdef OBLIQ_ASSERTS`: `int stop_requested` and assert result tables
 
-#### 1. Separation of Concerns
-- **Algebraic Layer**: Focuses solely on computing outputs from current inputs and states. This is a pure function with no side effects.
-- **Integration Layer**: Manages the complexity of time advancement, state updates, and integration algorithms.
+Model parameters are emitted as `#define` macros (scalars) or `extern const` arrays in `<model>.h` with storage in `<model>.c`. Each parameter also gets a `PARAM_<name>` alias to avoid collisions with signal names.
 
-#### 2. Proper RK4 Implementation
-Runge-Kutta 4th order integration requires evaluating the system at multiple intermediate points:
-- k₁ at time t with state y
-- k₂ at time t+h/2 with state y+h/2·k₁
-- k₃ at time t+h/2 with state y+h/2·k₂
-- k₄ at time t+h with state y+h·k₃
+### 2.2 Public Functions
 
-With the two-layer architecture, each evaluation is a simple call to the algebraic layer with different states.
+| Function | Emitted | Purpose |
+|---|---|---|
+| `void <model>_init(<model>_t* model, double dt)` | Always | Zeroes the struct, sets `dt`, initializes states, data stores, segregated modules and sample buffers. |
+| `void <model>_seed_from_inputs(<model>_t* model)` | Always | Runs algebra → enable states → integrator ICs → algebra after the host writes initial inputs. |
+| `void <model>_reseed_integrator_ics(<model>_t* model)` | Always | Re-applies external `x(0)` initial conditions from current algebraic signals. |
+| `void <model>_evaluate_algebraic(<model>_t* model)` | Always | Computes all algebraic blocks and outputs in topological order from current inputs and states. |
+| `void <model>_step(<model>_t* model)` | Always | Advances the model by one time step `dt` (see section 3). |
+| `void <model>_update_memory_states(<model>_t* model)` | Always | Latches deferred major-step states (`unit_delay`, memory) after integration. |
+| `void <model>_derivatives(double t, const <model>_t* model, const <model>_states_t* current_states, <model>_states_t* state_derivatives)` | If stateful | Computes continuous state derivatives for RK4 or Euler integration. |
+| `void <model>_evaluate_enable_states(<model>_t* model)` | If enabled subsystems exist | Updates subsystem enable flags before algebraic evaluation. |
+| `void <model>_cleanup(<model>_t* model)` | If data-collection blocks exist | Frees sample buffers allocated in `_init`. |
 
-#### 3. Benefits
-- **Correctness**: Cascaded dynamic systems are handled correctly
-- **Performance**: Algebraic evaluation can be optimized independently
-- **Maintainability**: Clear interfaces between components
-- **Extensibility**: Easy to add new integration methods
+When compiled with `-DOBLIQ_ASSERTS`, additional assert query functions are declared (`src/lib/codegen/AssertResults.ts`).
 
-## Generated C Code Structure
+## 3. Two-Layer Execution and Integration
 
-### Main Functions
+Generated C separates **algebraic evaluation** (outputs from inputs and states) from **state integration** (continuous state updates).
 
-#### 1. Algebraic Evaluation Function
-```c
-void model_evaluate_algebraic(
-    const model_inputs_t* inputs,
-    const model_states_t* states,
-    model_signals_t* signals,
-    model_outputs_t* outputs,
-    const enable_states_t* enable_states
-);
-```
-This function computes all signal values and outputs based on current inputs and states, without modifying any states.
+### 3.1 Step Sequence (`<model>_step`)
 
-#### 2. Time Step Function
-```c
-void model_step(model_t* model) {
-    // Evaluate algebraic relationships at the start of the step (k1)
-    model_evaluate_algebraic(model);
+`IntegrationOrchestrator` (`src/lib/codegen/IntegrationOrchestrator.ts`) emits this sequence for each step:
 
-    // Perform integration (Euler, or RK4 with three more algebra calls)
-    integrate_states(model);
+1. Evaluate subsystem enable states (`<model>_evaluate_enable_states`), if present.
+2. Evaluate algebraic blocks (`<model>_evaluate_algebraic`).
+3. Store samples for Signal Display and Signal Logger blocks, and check Assert blocks (under `OBLIQ_ASSERTS`).
+4. Integrate continuous states with RK4 (`StateIntegrator.ts`) or Euler, according to `globalSettings.integrationAlgorithm`.
+5. Latch deferred discrete states (`<model>_update_memory_states`) for top-level and segregated memory/delay blocks.
+6. Increment `sample_tick` and advance `time += dt`.
 
-    // Discrete state transitions (unit_delay, Memory): once per major step,
-    // after RK4 completes, so that the four RK4 stages see a stable state.
-    model_update_memory_states(model);
+### 3.2 RK4 vs. Euler
 
-    // Update time
-    model->time += model->dt;
-    model->sample_tick++;
-}
-```
+| Aspect | Euler (`euler`) | RK4 (`rk4`, default) |
+|---|---|---|
+| Derivative evaluations per step | 1 | 4 (`k1`, `k2`, `k3`, `k4`) |
+| Global error order | O(dt) | O(dt⁴) |
+| Typical use | Small step sizes or strict CPU budgets | Dynamic systems, oscillators, 6-DOF flight models |
 
-**Discrete state and RK4**
+In RK4 mode, `<model>_step` saves a snapshot of the major-step model (`static <model>_t rk4_major`), re-evaluates algebraic blocks at intermediate stages `k2`, `k3` and `k4` using trial states, restores the major-step snapshot, and writes the combined RK4 state update plus post-integration limiting (`generatePostIntegrationLimiting`). This gives true fourth-order accuracy across multi-block feedback loops while leaving discrete states, random-noise draws (`sample_tick` / `drawn_tick`), and logged samples untouched during minor stages.
 
-Under RK4, `evaluate_algebraic` runs four times per major step — once at the
-start, then once at each of stages `k1..k4`. A discrete state update
-(`unit_delay`, Memory, data-store write) must not fire inside
-`evaluate_algebraic`: the first write before the stage snapshot would stick,
-and stages `k2..k4` would read the just-written state through the delayed
-signal. A derivative that depends on that signal would then integrate the
-wrong value. See GitHub issues #7 and #8.
+Memory and Unit Delay blocks update in `<model>_update_memory_states` **after** RK4 completes, so minor stages see the held major-step value.
 
-The generator puts all discrete state updates in `_update_memory_states`,
-which the step function calls once per major step after the RK4 loop.
-Segregated subsystems have the same split: their `_compute_outputs` is
-called per stage by the parent, and their `_update_memory_states` is
-called once per step from the parent's `_update_memory_states`.
+When `globalSettings.debugMath` is `true` (or `--debug-math` is passed to `obliq:cgen`), `DebugMathRuntime` (`src/lib/codegen/DebugMathRuntime.ts`) emits safe divide/modulo wrappers and checks for non-finite state values on each RK4 stage, aborting with the offending block name.
 
-#### 3. Derivatives Function (for RK4)
-```c
-void model_derivatives(
-    double t,
-    const model_inputs_t* inputs,
-    const model_states_t* current_states,
-    model_states_t* state_derivatives
-);
-```
-Computes state derivatives for blocks requiring integration (e.g., transfer functions).
+## 4. Segregated Subsystems and Shared Modules
 
-### Data Structures
+A subsystem's `codeGenStrategy` selects one of three strategies (`ModelFlattener.ts`):
+
+- **`flatten` (default):** Subsystem blocks are flattened into the parent model with scoped names.
+- **`segregated`:** The subsystem becomes its own C module (`<Name>.h` and `<Name>.c`). The parent embeds a `<Name>_t` instance and accesses outputs directly via `model-><Instance>.outputs.<Port>`.
+- **`segregated_atomic`:** A segregated module forced for subsystem definitions that have subsystem references. All references share one C module (`sharedModule: true`) and receive per-instance parameters via `<Name>_params_t`.
+
+### Segregated Module C ABI (`SubsystemCodeGenerator.ts`)
+
+Each segregated module defines:
 
 ```c
 typedef struct {
-    // Input port values
-    double input1;
-    double input2;
-    // ... more inputs
-} model_inputs_t;
-
-typedef struct {
-    // State variables for dynamic blocks
-    double TransferFunction1_states[2];
-    double TransferFunction2_states[3];
-    // ... more states
-} model_states_t;
-
-typedef struct {
-    // Intermediate signal values
-    double Sum1;
-    double Multiply1;
-    // ... more signals
-} model_signals_t;
-
-typedef struct {
-    // Output port values
-    double output1;
-    double output2;
-    // ... more outputs
-} model_outputs_t;
-
-typedef struct {
-    // Enable states for subsystems
-    bool Subsystem1_enabled;
-    bool Subsystem2_enabled;
-    // ... more enable states
-} enable_states_t;
+    /* Optional: <Name>_params_t params;  (for shared modules with parameters) */
+    <Name>_inputs_t inputs;
+    <Name>_outputs_t outputs;
+    <Name>_signals_t signals;
+    <Name>_states_t states;
+    <Name>_data_stores_t data_stores;
+    /* Optional: <Name>_enable_states_t enable_states; */
+    double time;
+    double dt;
+    unsigned long long sample_tick;
+    int enabled;
+    /* Optional: int iteration_index;  (for For Iterator Subsystems) */
+} <Name>_t;
 ```
 
-## Code Generation Modules
+Generated module functions:
 
-### AlgebraicEvaluator (`lib/codegen/AlgebraicEvaluator.ts`)
-Generates the `model_evaluate_algebraic` function:
-- Computes execution order using topological sort
-- Generates code for each block's algebraic computation
-- Handles signal routing and type conversions
-- Manages subsystem enable states
+| Function | Condition |
+|---|---|
+| `void <Name>_init(<Name>_t* model)` or `void <Name>_init(<Name>_t* model, const <Name>_params_t* params)` | Always (2-arg form for shared modules with parameters) |
+| `void <Name>_compute_outputs(<Name>_t* model)` | Always |
+| `void <Name>_compute_derivatives(const <Name>_t* model, const <Name>_states_t* current_states, <Name>_states_t* derivatives)` | If stateful |
+| `void <Name>_reset_states(<Name>_t* model)` | If the subsystem has a reset port |
+| `void <Name>_update_memory_states(<Name>_t* model)` | If the subsystem has memory/delay blocks |
+| `void <Name>_evaluate_enable_states(<Name>_t* model)` | If the subsystem has nested enabled scopes |
 
-### IntegrationOrchestrator (`lib/codegen/IntegrationOrchestrator.ts`)
-Generates the main `model_step` function:
-- Calls algebraic evaluation
-- Performs state integration
-- Updates simulation time
-- Manages enable state transitions
+For stateful segregated modules, the parent embeds a copy of `<Name>_states_t` inside `<model>_states_t` and synchronizes `model->states.<Instance>` ↔ `model-><Instance>.states` with `memcpy` around each integration stage.
 
-### StateIntegrator (`lib/codegen/StateIntegrator.ts`)
-Generates integration code:
-- Euler method for simple/fast integration
-- RK4 method for accurate integration
-- Handles vector and matrix states
-- Validates numerical stability
+## 5. Embedding the Exported C Library
 
-### RK4Generator (`lib/codegen/RK4Generator.ts`)
-Generates RK4-specific functions:
-- Derivatives computation
-- Intermediate state calculations
-- Multi-stage integration logic
+### Standard Host Call Pattern
 
-## Integration Methods
-
-### Euler Integration
-Simple first-order method:
 ```c
-// x[n+1] = x[n] + dt * dx/dt
-for (int i = 0; i < num_states; i++) {
-    states[i] += dt * derivatives[i];
+#include "MyModel.h"
+
+int main(void) {
+    MyModel_t model;
+    double dt = 0.005;
+
+    MyModel_init(&model, dt);
+
+    /* Write initial inputs before seeding */
+    model.inputs.cmd = 1.0;
+    MyModel_seed_from_inputs(&model);
+
+    for (int i = 0; i < 1000; i++) {
+        model.inputs.cmd = read_sensor();
+        MyModel_step(&model);
+        write_actuator(model.outputs.out);
+    }
+
+    /* Call MyModel_cleanup(&model) if the model has Signal Display or Signal Logger blocks */
+    return 0;
 }
 ```
 
-### RK4 Integration
-Fourth-order Runge-Kutta:
-```c
-// Compute k1, k2, k3, k4
-compute_derivatives(t, states, k1);
-compute_derivatives(t + h/2, states + h/2 * k1, k2);
-compute_derivatives(t + h/2, states + h/2 * k2, k3);
-compute_derivatives(t + h, states + h * k3, k4);
-
-// Update states
-for (int i = 0; i < num_states; i++) {
-    states[i] += h/6 * (k1[i] + 2*k2[i] + 2*k3[i] + k4[i]);
-}
-```
-
-## Multi-Sheet and Subsystem Handling
-
-### Model Flattening
-Before code generation, multi-sheet models are flattened:
-1. All sheets are combined into a single logical sheet
-2. Subsystem blocks are replaced with their contents
-3. Input/output port connections are resolved
-4. Sheet labels are converted to direct connections
-
-### Context Preservation
-During flattening, the original structure is preserved through:
-- Comments indicating original subsystem location
-- Prefixed variable names to avoid conflicts
-- Maintained signal naming for debugging
-
-Example:
-```c
-// From Subsystem1 > Controller
-double Subsystem1_Controller_PID = /* computation */;
-```
-
-## Type System Support
-
-### Scalar Types
-- `double`, `float`, `int`, `long`, `bool`
-
-### Vector Types
-- One-dimensional arrays: `double[3]`, `float[10]`
-- Element-wise operations with loop generation
-
-### Matrix Types
-- Two-dimensional arrays: `double[3][4]`, `float[2][2]`
-- Nested loops for element-wise operations
-- Special handling for matrix multiplication
-
-## Performance Optimizations
-
-1. **Execution Order Caching**: Topological sort is computed once
-2. **Inline Functions**: Small computations are inlined
-3. **Loop Unrolling**: For known small dimensions
-4. **Constant Folding**: Compile-time evaluation of constants
-
-## Error Handling
-
-The generated code includes:
-- NaN/Inf detection in derivatives
-- State validation after integration
-- Graceful degradation for numerical issues
-- Diagnostic output for debugging
-
-## Example Generated Code
-
-For a simple PI controller:
-```c
-void model_evaluate_algebraic(
-    const model_inputs_t* inputs,
-    const model_states_t* states,
-    model_signals_t* signals,
-    model_outputs_t* outputs,
-    const enable_states_t* enable_states
-) {
-    // Error signal
-    signals->Error = inputs->setpoint - inputs->feedback;
-    
-    // Proportional term
-    signals->P_term = 2.0 * signals->Error;
-    
-    // Integral term (from integrated error state)
-    signals->I_term = states->integrator_state;
-    
-    // Controller output
-    outputs->control = signals->P_term + signals->I_term;
-}
-
-void model_derivatives(
-    double t,
-    const model_inputs_t* inputs,
-    const model_states_t* states,
-    model_states_t* derivatives
-) {
-    // Integrate error signal
-    double error = inputs->setpoint - inputs->feedback;
-    derivatives->integrator_state = 0.5 * error; // Ki = 0.5
-}
-```
-
-## Future Enhancements
-
-1. **Additional Integration Methods**: RK2, adaptive step size
-2. **Code Optimization**: Platform-specific optimizations
-3. **Parallel Execution**: Multi-core support for independent blocks
-4. **Fixed-Point Support**: For embedded systems without FPU
-```
-
-## Task 12.2: Add Integration Method Documentation
-
-```markdown
-# Integration Methods Guide
-
-## Overview
-
-The obliq-2 system supports multiple integration methods for solving differential equations in dynamic blocks (primarily transfer functions). This guide explains when and how to use each method.
-
-## Available Integration Methods
-
-### 1. Euler Method (First-Order)
-
-**When to use:**
-- Rapid prototyping and testing
-- Systems with slow dynamics relative to time step
-- Real-time systems with tight computational constraints
-- Non-stiff systems with well-behaved solutions
-
-**Characteristics:**
-- **Accuracy**: O(h) - First-order accurate
-- **Stability**: Conditionally stable
-- **Computation**: 1 derivative evaluation per step
-- **Memory**: Minimal - only current state needed
-
-**Trade-offs:**
-- ✅ Fastest computation
-- ✅ Simplest implementation
-- ✅ Minimal memory usage
-- ❌ Lower accuracy
-- ❌ May require very small time steps for stability
-- ❌ Accumulates error over long simulations
-
-**Example Use Case:**
-Temperature control system with time constants in minutes, sampled every second.
-
-### 2. Runge-Kutta 4th Order (RK4)
-
-**When to use:**
-- High accuracy requirements
-- Scientific/engineering simulations
-- Systems with oscillatory behavior
-- When larger time steps are desired
-
-**Characteristics:**
-- **Accuracy**: O(h⁴) - Fourth-order accurate
-- **Stability**: Better stability region than Euler
-- **Computation**: 4 derivative evaluations per step
-- **Memory**: Requires storage for intermediate stages
-
-**Trade-offs:**
-- ✅ High accuracy
-- ✅ Good stability properties
-- ✅ Allows larger time steps
-- ✅ Industry standard for many applications
-- ❌ 4x computational cost vs Euler
-- ❌ More complex implementation
-- ❌ Not suitable for stiff systems
-
-**Example Use Case:**
-Mechanical system simulation, control system design verification.
-
-## Choosing an Integration Method
-
-### Decision Tree
-
-```
-Is accuracy critical?
-├─ No → Is computation time critical?
-│       ├─ Yes → Use Euler
-│       └─ No → Use RK4 (better stability)
-└─ Yes → Can afford 4x computation?
-         ├─ Yes → Use RK4
-         └─ No → Use Euler with smaller time step
-```
-
-### Practical Guidelines
-
-1. **Start with RK4** as the default choice
-2. **Switch to Euler** if:
-   - Running on embedded systems
-   - Real-time constraints exist
-   - System dynamics are slow/overdamped
-3. **Use smaller time steps** if:
-   - Simulation becomes unstable
-   - Results show numerical oscillations
-   - Energy/mass is not conserved
-
-## Configuration
-
-### In Simulation
-
-```typescript
-const config: SimulationConfig = {
-  duration: 10.0,
-  timeStep: 0.01,
-  integrationMethod: 'rk4' // or 'euler'
-}
-```
-
-### In Generated C Code
-
-The integration method is fixed at code generation time. To change methods, regenerate the code with different settings.
-
-## Numerical Considerations
-
-### Time Step Selection
-
-**For Euler Method:**
-- Time step must be much smaller than smallest time constant
-- Rule of thumb: h < 0.1 * τ_min
-- Example: For τ = 0.1s, use h < 0.01s
-
-**For RK4 Method:**
-- Can use larger time steps
-- Rule of thumb: h < 0.5 * τ_min
-- Example: For τ = 0.1s, can use h ≈ 0.05s
-
-### Stability Regions
-
-**Euler Method:**
-- Stable for |1 + hλ| < 1
-- For real poles: requires -2/h < λ < 0
-
-**RK4 Method:**
-- Larger stability region
-- Approximately stable for -2.78/h < λ < 0
-
-### Error Accumulation
-
-**Euler Method:**
-- Global error ≈ O(h)
-- Error grows linearly with simulation time
-
-**RK4 Method:**
-- Global error ≈ O(h⁴)
-- Much slower error growth
-
-## Examples
-
-### Example 1: First-Order System
-
-Transfer function: H(s) = 1/(s + 1)
-
-**Euler (h = 0.1):**
-- 10% step response error
-- Requires h = 0.01 for 1% accuracy
-
-**RK4 (h = 0.1):**
-- 0.01% step response error
-- Maintains accuracy with larger steps
-
-### Example 2: Second-Order Oscillator
-
-Transfer function: H(s) = ω²/(s² + 2ζωs + ω²)
-
-**Euler:**
-- May add artificial damping
-- Can become unstable for underdamped systems
-
-**RK4:**
-- Preserves oscillatory behavior
-- Maintains energy conservation better
-
-## Performance Benchmarks
-
-Typical relative performance (normalized to Euler = 1.0):
-
-| Method | Computation Time | Accuracy | Memory |
-|--------|-----------------|----------|---------|
-| Euler  | 1.0x            | Low      | 1.0x    |
-| RK4    | 4.2x            | High     | 1.5x    |
-
-## Best Practices
-
-1. **Always validate** your choice with known test cases
-2. **Monitor** for numerical instability signs:
-   - Exponential growth in signals
-   - High-frequency oscillations
-   - NaN or Inf values
-3. **Consider adaptive methods** for future implementations
-4. **Document** your integration method choice and rationale
-
-## Common Pitfalls
-
-1. **Using Euler for stiff systems** - leads to instability
-2. **Too large time steps** - causes accuracy loss
-3. **Ignoring error accumulation** - important for long simulations
-4. **Not validating against analytical solutions** - when available
-
-## Future Integration Methods
-
-Planned for future releases:
-- **RK2 (Midpoint)**: Balance between Euler and RK4
-- **Adaptive RK45**: Automatic step size control
-- **Implicit methods**: For stiff systems
-- **Symplectic integrators**: For energy-conserving systems
-```
-
-## Task 12.3: Update API Documentation
-
-I'll add JSDoc comments to the key source files:
-
-### For AlgebraicEvaluator.ts:
-```typescript
-/**
- * @fileoverview Generates C code for the algebraic evaluation layer.
- * This module creates the model_evaluate_algebraic function that computes
- * all block outputs based on current inputs and states without modifying states.
- * 
- * @module lib/codegen/AlgebraicEvaluator
- */
-
-/**
- * Generates C code for algebraic evaluation of the model.
- * 
- * The algebraic evaluator implements the lower layer of the two-layer architecture,
- * computing all signal values and outputs as pure functions of inputs and states.
- * 
- * @class AlgebraicEvaluator
- * @example
- * const evaluator = new AlgebraicEvaluator(flattenedModel, typeMap)
- * const code = evaluator.generate() // Returns C function implementation
- */
-```
-
-### For IntegrationOrchestrator.ts:
-```typescript
-/**
- * @fileoverview Generates the main time-stepping function for the model.
- * This module creates the model_step function that orchestrates algebraic
- * evaluation, state integration, and time advancement.
- * 
- * @module lib/codegen/IntegrationOrchestrator
- */
-
-/**
- * Orchestrates the integration layer of the two-layer architecture.
- * 
- * Generates code that:
- * 1. Calls algebraic evaluation
- * 2. Performs state integration (Euler or RK4)
- * 3. Updates enable states
- * 4. Advances simulation time
- * 
- * @class IntegrationOrchestrator
- */
-```
-
-### For SimulationAlgebraicEvaluator.ts:
-```typescript
-/**
- * @fileoverview Implements algebraic evaluation for the JavaScript simulation engine.
- * This module evaluates all block outputs based on current states without
- * performing integration, implementing the algebraic layer of the two-layer architecture.
- * 
- * @module lib/simulation/SimulationAlgebraicEvaluator
- */
-
-/**
- * Evaluates algebraic relationships in the simulation.
- * 
- * This class is the simulation counterpart to the code generation AlgebraicEvaluator,
- * ensuring consistent behavior between simulation and generated code.
- * 
- * @class SimulationAlgebraicEvaluator
- * @example
- * const evaluator = new SimulationAlgebraicEvaluator()
- * const outputs = evaluator.evaluate({
- *   blockStates: currentStates,
- *   simulationState: simState,
- *   sheet: currentSheet
- * })
- */
-```
-
-### For SimulationStateIntegrator.ts:
-```typescript
-/**
- * @fileoverview Implements state integration for the JavaScript simulation engine.
- * This module handles time-based integration of stateful blocks using various
- * numerical methods (Euler, RK4).
- * 
- * @module lib/simulation/SimulationStateIntegrator
- */
-
-/**
- * Handles state integration for the simulation.
- * 
- * Supports multiple integration methods and provides error handling,
- * state validation, and rollback capabilities.
- * 
- * @class SimulationStateIntegrator
- * @example
- * const integrator = new SimulationStateIntegrator('rk4')
- * integrator.integrate({
- *   blockStates: states,
- *   simulationState: simState,
- *   sheet: sheet,
- *   timeStep: 0.01
- * })
- */
-```
+### Building for Host or Embedded Targets
+
+- **CMake (host):**
+  ```bash
+  npm run obliq:cgen -- my-model.json --out build/my-model
+  cmake -S build/my-model -B build/my-model/build
+  cmake --build build/my-model/build
+  ```
+- **PlatformIO / Arduino:** Copy the generated directory into `lib/<ModelName>/` (omit `smoke_main.c` if compiling all files in the directory).
+- **Bare-metal cross-compiler (example, ARM Cortex-M4F):**
+  ```bash
+  arm-none-eabi-gcc -mcpu=cortex-m4 -mthumb -mfpu=fpv4-sp-d16 -mfloat-abi=hard \
+    -O2 -c MyModel.c -o MyModel.o
+  ```
+
+Note on memory allocation: Core simulation code uses no heap allocation during `_step`. Signal Display and Signal Logger blocks call `malloc` in `_init` and `free` in `_cleanup`; remove those sink blocks for strict zero-heap embedded builds.

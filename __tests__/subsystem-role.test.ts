@@ -1,5 +1,5 @@
-// Subsystem function and the role-driven signal-flow order (Phase 3 of
-// docs/layout-improvement-plan-pass-2.md): src/lib/layout/subsystemRole.ts,
+// Subsystem function and the role-driven signal-flow order (see
+// docs/layout-engine-comparison.md §3): src/lib/layout/subsystemRole.ts,
 // signalFlowAnalysis() in autoLayout.ts, and the minimum subsystem height and
 // the port-name clearance of the ELK engine.
 

@@ -1,5 +1,5 @@
-// ELK Layered layout for one sheet (Phases 1 and 2 of
-// docs/layout-improvement-plan-pass-2.md). This is the default engine.
+// ELK Layered layout for one sheet (see docs/layout-engine-comparison.md).
+// This is the default engine.
 //
 // This adapter converts a sheet to an ELK graph, runs `elkjs` and converts the
 // result back to the AutoLayoutResult that the classic engine (autoLayout.ts)

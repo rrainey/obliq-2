@@ -2,7 +2,7 @@
  * The FPV rate tune across mass configurations. One set of gains must fly every
  * airframe in AIRFRAMES within these limits, with the IMU's anti-alias lag and
  * TPA in the loop. Measured values and the reasons for the limits are in
- * docs/fpv-hud-gnss-plan.md, "Tuning across mass configurations". To see all the
+ * docs/fpv-reference-model.md, "Mass-Configuration Sweep". To see all the
  * numbers, run scripts/fpv-tuning-sweep.ts.
  */
 
@@ -110,7 +110,7 @@ describe('FPV tuning: model features', () => {
 
 /**
  * Vibration against one public log: a 4S 5-inch quad, Betaflight 4.3.1 (Oscar Liang's practice log;
- * see docs/fpv-hud-gnss-plan.md, "Notch filters"). One log is an order of magnitude, so the bands are wide.
+ * see docs/fpv-reference-model.md, "Airframe Vibration"). One log is an order of magnitude, so the bands are wide.
  */
 describe('FPV tuning: vibration and notch filters', () => {
   beforeAll(() => {
@@ -176,7 +176,7 @@ describe('FPV tuning: vibration and notch filters', () => {
 
 /**
  * GPS Rescue on every airframe with the gains in FC.rescue, in calm air. Wind and
- * no-magnetometer results are in docs/fpv-hud-gnss-plan.md, "Rescue tuning".
+ * no-magnetometer results are in docs/fpv-reference-model.md, "Tuned Gains".
  */
 describe('FPV tuning: GPS Rescue', () => {
   beforeAll(() => {

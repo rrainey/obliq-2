@@ -1,5 +1,5 @@
-// Subsystem function: what a subsystem does in a control loop (Phase 3 of
-// docs/layout-improvement-plan-pass-2.md).
+// Subsystem function: what a subsystem does in a control loop
+// (see docs/layout-engine-comparison.md §3).
 //
 // A subsystem block can have a `subsystemFunction` parameter: `controller`,
 // `actuator`, `plant`, `sensor`, `compensator` or `other`. No value means

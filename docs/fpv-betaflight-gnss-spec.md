@@ -189,7 +189,7 @@ There are two ways in:
 
 ### 2.3 Parameters (defaults)
 
-This table gives Betaflight's defaults. The model tunes some of them: see `fpv-hud-gnss-plan.md`, "Controller tuning" and "Rescue tuning".
+This table gives Betaflight's defaults. The model tunes some of them: see [fpv-reference-model.md](fpv-reference-model.md#62-tuned-gains-vs-betaflight-defaults).
 
 | Parameter | Default |
 |---|---|
@@ -376,5 +376,4 @@ It runs on each new GPS sample, with separate east and north PIDs in the earth f
 
 - The exact receiver message conditions that count as a 3D fix.
 - Whether the 1.5 s stage-1 time includes the 300 ms hold.
-- The Pos Hold output after a mid-hold GPS loss: the last angle may persist in the output filter.
 - `master` has an unreleased Kalman filter position estimator. It is not part of this baseline.

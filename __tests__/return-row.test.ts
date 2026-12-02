@@ -1,5 +1,5 @@
 // The mirrored return row of the ELK layout (src/lib/layout/returnRow.ts,
-// `mirrorReturnPath`), Phase 4 of docs/layout-improvement-plan-pass-2.md.
+// `mirrorReturnPath`).
 
 import * as fs from 'fs'
 import * as path from 'path'

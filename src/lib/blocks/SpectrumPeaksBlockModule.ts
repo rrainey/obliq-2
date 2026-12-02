@@ -2,7 +2,7 @@
 //
 // Spectrum Peaks: tracks the strongest frequencies in a signal, to drive Notch
 // Filter blocks. It re-implements the behaviour of Betaflight's dynamic notch
-// analysis (docs/fpv-hud-gnss-plan.md, "Notch filters"); no firmware code is used.
+// analysis (docs/fpv-reference-model.md, "Control Chain"); no firmware code is used.
 //
 // 1. Average `decimation` input samples, where decimation = max(1, floor(fs / (2·maxHz))).
 // 2. Push the result through a sliding DFT of N samples, damped by r = 0.9999:

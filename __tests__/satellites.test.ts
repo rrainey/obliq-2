@@ -1,5 +1,5 @@
 // Satellite blocks of the ELK layout (src/lib/layout/satellites.ts and
-// elkLayout.ts, Phase 2 of docs/layout-improvement-plan-pass-2.md).
+// elkLayout.ts).
 //
 // The geometry checks use the shapes that the editor draws (layoutMetrics.ts):
 // block rectangles, the 12 px name label above a block, and the wire polylines.

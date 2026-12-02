@@ -1,4 +1,4 @@
-// Mirrored (flipped) blocks, Phase 4 of docs/layout-improvement-plan-pass-2.md.
+// Mirrored (flipped) blocks (see README.md "Flipped blocks").
 //
 // A `scale` block is 80 x 64 px with one port at mid-height. Unflipped, its
 // output end is at (x + 86, y + 32) and its input end at (x - 6, y + 32).

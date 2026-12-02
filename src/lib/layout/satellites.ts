@@ -1,5 +1,4 @@
-// Satellite blocks for the ELK layout (Phase 2 of
-// docs/layout-improvement-plan-pass-2.md).
+// Satellite blocks for the ELK layout (see README.md "Block placement").
 //
 // A satellite is a leaf block with exactly one wire: a Sheet Label Sink or
 // Source, a constant, a data store read or write, a No Connection block, or a

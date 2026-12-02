@@ -1,5 +1,5 @@
 // Return row: the feedback path of a control loop, drawn mirrored on a row
-// below the forward path (Phase 4 of docs/layout-improvement-plan-pass-2.md).
+// below the forward path (see README.md "Return row").
 //
 // The return path (`signalFlowAnalysis().returnPath` in autoLayout.ts: the
 // sensors and compensators of a loop that has subsystem functions, and the

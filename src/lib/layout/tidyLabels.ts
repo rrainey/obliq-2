@@ -1,5 +1,4 @@
-// Tidy signal labels (Phase 5 of docs/layout-improvement-plan-pass-2.md,
-// Goal 2 of docs/layout-improvement-goals-pass-2.md).
+// Tidy signal labels (see README.md "Tidy signal labels").
 //
 // This adjustment edits the model structure. It does not change the
 // behaviour of the model: each edit replaces a drawn wire with a Sheet Label

@@ -403,7 +403,7 @@ Apart from timestamps, the only differences are the model version (a file has no
   - **FPV Vehicle**: a 5-inch quad at Prairie Creek Park, Texas, with motors, battery, ground contact, IMU/magnetometer/barometer models and a Betaflight-style flight controller (acro and angle modes, Mahony estimator). Its inputs are the pilot's sticks, the GNSS conditions and the site's grid convergence; telemetry is its outputs.
   - **FPV Demo Flight** and **FPV Acro Rate Step**: test models that embed the vehicle with a Model Reference, fly it with a Pilot stick profile, plot it, and check it with Assert blocks.
 
-  They are built by `scripts/build-fpv-reference-model.ts`; design and sources are in [docs/fpv-reference-model-plan.md](docs/fpv-reference-model-plan.md).
+  They are built by `scripts/build-fpv-reference-model.ts`; design and sources are in [docs/fpv-reference-model.md](docs/fpv-reference-model.md).
 
 ## Tech Stack
 

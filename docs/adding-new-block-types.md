@@ -1,459 +1,181 @@
-# Adding New Block Types to Obliq
+# Adding New Block Types and Block Modules
 
-This document describes the complete process for adding a new block type to Obliq. It covers all the files that need to be created or modified across the main application, model builder APIs, and MCP server.
+This guide tells you how to write a block module (`IBlockModule`) and register a new block type across the editor, type system, code generator, PDF export and MCP server.
 
-## Overview
+## 1. The `IBlockModule` Interface
 
-Adding a new block type requires modifications to multiple files across three main areas:
+Each block type that takes part in simulation or code generation has a module in `src/lib/blocks/{Name}BlockModule.ts` that implements `IBlockModule` (`src/lib/blocks/BlockModule.ts`). The `comment` block is an annotation and has no module.
 
-1. **Main Application & UI** - Block module, registry, library sidebar, visual rendering
-2. **Code Generation & Validation** - Type propagation, validation, C code generation
-3. **MCP Server** - Block type documentation for AI assistants
+### Required Methods
 
----
+| Method | Purpose |
+|---|---|
+| `generateComputation(block, inputs, inputTypes?, context?)` | Returns C statements that compute the block's output into `model->signals.<name>`. |
+| `getOutputType(block, inputTypes)` | Returns the C output type string (for example `double`, `double[3]`, `double[3][3]`, `bool`). |
+| `generateStructMember(block, outputType)` | Returns the C struct field declaration for `signals_t`, or `null` when no signal storage is needed. |
+| `requiresState(block)` | Returns `true` when the block stores state across steps. |
+| `generateStateStructMembers(block, outputType)` | Returns C struct field declarations for `states_t` (empty array if stateless). |
+| `getInputPortCount(block)` | Returns the number of data input ports (may depend on parameters). |
+| `getOutputPortCount(block)` | Returns the number of data output ports (may depend on parameters). |
 
-## Part 1: Main Application & UI
+### Optional Methods
 
-### 1.1 Create the Block Module 
+| Method | Purpose |
+|---|---|
+| `generateInitialization(block, outputType?, initSignalExpr?)` | C statements for `<model>_init()`. |
+| `generateDeferredStateUpdate(block, inputs, inputTypes?, context?)` | Post-RK4 major-step state update (used by `unit_delay` and memory blocks). |
+| `generatePostIntegrationLimiting(block, outputType)` | Post-integration clamping (used by `integrator` with saturation limits). |
+| `isDirectFeedthrough(block)` | Returns `false` for blocks that break algebraic loops (`integrator`, `unit_delay`, `transfer_function`, `source`, `random_noise`). Defaults to `true`. |
+| `getInputPortLabels(block)` / `getOutputPortLabels(block)` | Custom port labels shown on the canvas and in PDF export. |
+| `employsDataCollection(block)` | Returns `true` for sample collectors (`signal_display`, `signal_logger`). |
+| `getMaxSampleCount(block)` | Circular buffer length for data-collection blocks (default `1000`). |
+| `generateDataCollectionStructMembers(block, inputType)` | Struct fields for sample pointers, write index and sample count. |
+| `generateDataCollectionInit(block, inputType)` | `malloc` and metadata setup in `<model>_init()`. |
+| `generateSampleStorage(block, inputExpression, inputType)` | Circular-buffer write executed once per step. |
+| `generateDataCollectionCleanup(block)` | `free` statements in `<model>_cleanup()`. |
 
-This module in `src/lib/blocks` implements aspects of signal data type propagation and is the principal module defining code generation.
+`CodeGenContext` (passed as the fourth argument to `generateComputation` and `generateDeferredStateUpdate`) provides:
+- `parameterNames`: validated model-parameter identifiers available in expressions.
+- `debugMath`: when `true`, emit safe divide/modulo and finite-value checks (`OBLIQ_DEBUG_MATH`).
+- `enableExpr`: C condition for the enclosing enabled subsystem scope (used by integrators with `showInitPort`).
+- `forIteratorBody`: `true` inside a For Iterator Subsystem body (where `model->iteration_index` exists).
 
-**File:** `src/lib/blocks/{BlockName}BlockModule.ts`
+### `BlockModuleUtils` Helpers
 
-Create a new file implementing the `IBlockModule` interface:
+`BlockModuleUtils` (`src/lib/blocks/BlockModule.ts`) provides shared helpers:
+- `sanitizeIdentifier(name)`: converts a block or signal name into a safe C identifier.
+- `parseType(typeString)`: parses scalar, vector (`double[N]`) and matrix (`double[R][C]`) type strings.
+- `generateStructMember(name, typeString)`: emits an indented C struct member declaration.
+- `generateElementWiseOperation(outputName, inputs, operation, typeInfo, inputTypes?)`: emits scalar, vector or matrix element-wise C loops with scalar broadcasting.
+
+### Minimal Module Example
 
 ```typescript
-// lib/blocks/UnitsConversionBlockModule.ts
-
 import { BlockData } from '@/components/BlockNode'
-import { IBlockModule, BlockModuleUtils } from './BlockModule'
+import { IBlockModule, BlockModuleUtils, CodeGenContext } from './BlockModule'
 
-export class UnitsConversionBlockModule implements IBlockModule {
-
-  generateComputation(block: BlockData, inputs: string[], inputTypes?: string[]): string {
-    const outputName = `model->signals.${BlockModuleUtils.sanitizeIdentifier(block.name)}`
-    // Generate C code for the block's computation
-    return `    ${outputName} = ${inputs[0]} * factor;\n`
+export class ExampleBlockModule implements IBlockModule {
+  generateComputation(
+    block: BlockData,
+    inputs: string[],
+    inputTypes?: string[],
+    _context?: CodeGenContext
+  ): string {
+    const out = `model->signals.${BlockModuleUtils.sanitizeIdentifier(block.name)}`
+    const factor = Number(block.parameters?.factor ?? 1.0)
+    return `    ${out} = (${inputs[0]}) * ${factor};\n`
   }
 
-  getOutputType(block: BlockData, inputTypes: string[]): string {
-    // Return the output type based on input types
-    if (inputTypes.length === 0) {
-      return 'double' // Default type
-    }
-    return inputTypes[0]
+  getOutputType(_block: BlockData, inputTypes: string[]): string {
+    return inputTypes[0] ?? 'double'
   }
 
   generateStructMember(block: BlockData, outputType: string): string | null {
     return BlockModuleUtils.generateStructMember(block.name, outputType)
   }
 
-  requiresState(block: BlockData): boolean {
-    return false // Set true if block needs state variables
-  }
-
-  generateStateStructMembers(block: BlockData, outputType: string): string[] {
-    return [] // Return state struct members in header file if needed
-  }
-
-  generateInitialization(block: BlockData): string {
-    return '' // Return initialization C code if needed
-  }
-
-  getInputPortCount(block: BlockData): number {
-    return 1
-  }
-
-  getOutputPortCount(block: BlockData): number {
-    return 1
-  }
-
-  getInputPortLabels(block: BlockData): string[] | undefined {
-    return ['in']
-  }
-
-  getOutputPortLabels(block: BlockData): string[] | undefined {
-    return ['out']
-  }
+  requiresState(): boolean { return false }
+  generateStateStructMembers(): string[] { return [] }
+  getInputPortCount(): number { return 1 }
+  getOutputPortCount(): number { return 1 }
+  getInputPortLabels(): string[] { return ['in'] }
+  getOutputPortLabels(): string[] { return ['out'] }
 }
 ```
 
-### 1.2 Register in Block Module Factory
+## 2. Registration Steps
 
-**File:** `src/lib/blocks/BlockModuleFactory.ts`
+### 2.1 Block Module Factory (`src/lib/blocks/BlockModuleFactory.ts`)
 
-#### Add import (around line 29):
-```typescript
-import { UnitsConversionBlockModule } from './UnitsConversionBlockModule'
-```
+1. Import the new module class.
+2. Add a `case` in `createInstance()`.
+3. Add the block type string to `getSupportedBlockTypes()`.
 
-#### Add case in createInstance() switch (around line 160):
-```typescript
-case 'units_conversion':
-  return new UnitsConversionBlockModule()
-```
+### 2.2 Block Type Registry (`src/lib/blockTypeRegistry.ts`)
 
-#### Add to getSupportedBlockTypes() array (around line 207):
-```typescript
-static getSupportedBlockTypes(): string[] {
-  return [
-    'sum',
-    'multiply',
-    // ... other types ...
-    'units_conversion'  // Add new type here
-  ]
-}
-```
+1. Add a constant to `BlockTypes`.
+2. Add an entry to `blockTypeRegistry` with `type`, `displayName`, `category`, `defaultParameters`, `inputs`, `outputs` and `description`.
 
-### 1.3 Register in Block Type Registry
+`src/lib/modelSchema.ts` derives `REGULAR_BLOCK_TYPES` from `Object.values(BlockTypes)` automatically, so you do not edit the schema enum for standard blocks.
 
-**File:** `src/lib/blockTypeRegistry.ts`
+If the block needs computed defaults beyond `defaultParameters`, add a case in `getTypeSpecificDefaultParameters()` in `src/lib/blockFactory.ts`.
 
-#### Add to BlockTypes enum (around line 72):
-```typescript
-export const BlockTypes = {
-  // ... existing types ...
+### 2.3 Parameter Validation (`src/lib/blockParameterValidator.ts`)
 
-  // Aerospace blocks
-  ORIENTATION_CONVERSION: 'orientation_conversion',
-  UNITS_CONVERSION: 'units_conversion',  // Add new constant
+Add a `case` for the new block type, even if it has no parameters. Without a case, the Model Builder API rejects requests that create or update the block.
 
-  // ... rest of types ...
-} as const;
-```
+### 2.4 Block Library Sidebar (`src/components/BlockLibrarySidebar.tsx`)
 
-#### Add registry entry (around line 515):
-```typescript
-[BlockTypes.UNITS_CONVERSION]: {
-  type: BlockTypes.UNITS_CONVERSION,
-  displayName: 'Units Conversion',
-  category: 'Aerospace',
-  defaultParameters: {
-    conversionType: 'deg_to_rad',
-    category: 'angle'
-  },
-  inputs: [{ name: 'input' }],
-  outputs: [{ name: 'output' }],
-  description: 'Converts between SI and American/Imperial engineering units'
-},
-```
-
-### 1.4 Add to Block Library Sidebar
-
-**File:** `src/components/BlockLibrarySidebar.tsx`
-
-Add entry to the `BLOCK_LIBRARY` array (around line 271):
+Add an entry to the exported `blockTypes` array:
 
 ```typescript
 {
-  id: 'units_conversion',
-  name: 'Units Conversion',
-  category: 'Aerospace',
-  description: 'Convert between SI and American/Imperial engineering units',
-  icon: 'U',
-  vectorSupport: 'full'  // 'full', 'partial', or 'scalar'
-},
-```
-
-### 1.5 Add Visual Rendering (Optional)
-
-**File:** `src/components/BlockNode.tsx`
-
-If the block needs special visual rendering on its face (like showing the conversion type):
-
-#### Add display logic in getBlockSymbol() (around line 390):
-```typescript
-// Handle units conversion block - display the conversion label
-if (data.type === 'units_conversion') {
-  const convType: string = data.parameters?.conversionType || 'deg_to_rad'
-  const convDisplay: Record<string, string> = {
-    'deg_to_rad': 'deg→rad',
-    'rad_to_deg': 'rad→deg',
-    // ... all conversion display labels ...
-  }
-  return (
-    <div className="text-xs font-mono">
-      { convDisplay[convType] || convType }
-    </div>
-  )
+  id: 'my_block',
+  name: 'My Block',
+  category: 'Math',
+  description: 'Short description for the palette',
+  icon: 'M',
+  vectorSupport: 'full' // 'full' | 'scalar-only' | 'element-wise' | 'partial'
 }
 ```
 
-#### Add fallback symbol (around line 416):
-```typescript
-const symbols: Record<string, string> = {
-  // ... existing symbols ...
-  'units_conversion': 'Units', // Fallback for units conversion
-}
-```
+Existing palette and registry categories:
+- `Sources` (`source`, `clock`, `random_noise`, `iteration_index`)
+- `Ports` (`input_port`, `output_port`)
+- `Math` (`sum`, `multiply`, `divide`, `scale`, `abs`, `uminus`, `square`, `sign`, `limit`, `evaluate`, `trig`)
+- `Dynamic` (`transfer_function`, `discrete_transform`, `integrator`, `unit_delay`, `notch_filter`, `spectrum_peaks`, `derivative`, `variable_transport_delay`)
+- `Discontinuities` (`saturation_dynamic`, `relay`, `rate_limiter`, `quantizer`, `edge_detect`)
+- `Lookup` (`lookup_1d`, `lookup_2d`)
+- `Matrix` (`matrix_multiply`, `transpose`, `mux`, `demux`, `selector`)
+- `Vector` (`cross`, `dot`, `mag`)
+- `Control` (`if`, `condition`)
+- `Data` (`data_store_write`, `data_store_read`)
+- `Hierarchy` / `Hierarchical` (`subsystem`, `for_iterator_subsystem`)
+- `Display` / `Sinks` (`signal_display`, `signal_logger`, `assert`, `no_connection`)
+- `Sheet Labels` (`sheet_label_sink`, `sheet_label_source`)
+- `Aerospace` (`orientation_conversion`, `units_conversion`, `body2quaternion_rates`, `atmosphere`)
+- `Annotation` (`comment`)
 
-### 1.6 Add Configuration Dialog (If Needed)
+### 2.5 Canvas Rendering and Configuration Dialog
 
-If the block has configurable parameters, you need to:
-1. Create the configuration component
-2. Register it in `page.tsx` in **three locations**
+1. **Canvas symbol (`src/components/BlockNode.tsx`):** Add custom face rendering or a fallback symbol in `getBlockSymbol()`.
+2. **Configuration dialog (if the block has parameters):**
+   - Create `src/components/{Name}Config.tsx`.
+   - In `src/app/models/[id]/page.tsx`, import the dialog, add the block type to the double-click condition (`handleBlockDoubleClick`), and render the dialog when `configBlock.type` matches.
 
-#### Step 1: Create the Config Component
+### 2.6 Signal Type Propagation and Validation
 
-**File:** `src/components/{BlockName}Config.tsx`
+Update the editor's type propagator in `src/lib/signalTypePropagation.ts`:
+1. `getBlockOutputType()`: return the output type from parameters or input types.
+2. `determineProcessingBlockOutputType()`: compute output type from `parsedTypes`.
+3. `getBlockInputPortCount()` and `getBlockOutputPortCount()`: return port counts.
+4. `getMultiSheetBlockOutputType()`: handle multi-sheet propagation.
 
-```typescript
-// components/UnitsConversionConfig.tsx
+If the block has special input compatibility rules, add checks in `src/lib/typeCompatibilityValidator.ts` and `src/lib/multiSheetTypeValidator.ts`.
 
-'use client'
+### 2.7 PDF Export Symbols
 
-import { useState } from 'react'
-import { Modal, Select, Button, Stack, Group } from '@mantine/core'
-import { BlockData } from './BlockNode'
+Update `src/lib/export/blockGlyphs.ts` and `src/lib/export/pdfRenderer.ts` to classify or draw the block's PDF symbol. Note: `blockGlyphs.ts` contains a NUL byte; edit it with a byte-safe tool.
 
-interface UnitsConversionConfigProps {
-  block: BlockData
-  onUpdate: (parameters: Record<string, any>) => void
-  onClose: () => void
-}
+### 2.8 MCP Server and Documentation
 
-export default function UnitsConversionConfig({
-  block,
-  onUpdate,
-  onClose
-}: UnitsConversionConfigProps) {
-  const [conversionType, setConversionType] = useState(
-    block?.parameters?.conversionType || 'deg_to_rad'
-  )
+1. Add the block type, parameters and ports to `BLOCK_TYPES` in `mcp-server/src/tools/block-types.ts`.
+2. Add the block entry to [docs/blocks-reference.md](blocks-reference.md).
 
-  const handleSave = () => {
-    onUpdate({ conversionType })
-    onClose()
-  }
+## 3. Verification Checklist
 
-  return (
-    <Modal opened={true} onClose={onClose} title="Configure Block">
-      <Stack gap="md">
-        <Select
-          label="Conversion Type"
-          value={conversionType}
-          onChange={(val) => setConversionType(val || 'deg_to_rad')}
-          data={[/* options */]}
-        />
-        <Group justify="flex-end">
-          <Button variant="default" onClick={onClose}>Cancel</Button>
-          <Button onClick={handleSave}>Save</Button>
-        </Group>
-      </Stack>
-    </Modal>
-  )
-}
-```
-
-#### Step 2: Register in page.tsx
-
-**File:** `src/app/models/[id]/page.tsx`
-
-You must update **three locations** in this file:
-
-**Location 1: Import the component (around line 42):**
-```typescript
-import UnitsConversionConfig from '@/components/UnitsConversionConfig'
-```
-
-**Location 2: Add to configurable block types condition (around line 1320):**
-
-Find the `handleDoubleClick` function which contains a long if-statement listing all configurable block types. Add your new block type to this list:
-
-```typescript
-// Open properties dialog for all block types that have configuration
-if (block && (
-  block.type === 'input_port' ||
-  block.type === 'output_port' ||
-  block.type === 'source' ||
-  // ... other existing types ...
-  block.type === 'units_conversion' ||  // ADD YOUR BLOCK TYPE HERE
-  block.type === 'comment'
-)) {
-  console.log('Setting config block:', block)
-  setConfigBlock(block)
-}
-```
-
-> **Important:** If you forget this step, double-clicking the block will not open the config dialog!
-
-**Location 3: Add rendering logic (around line 2025):**
-
-Find the section where config dialogs are conditionally rendered and add your component:
-
-```typescript
-{configBlock.type === 'units_conversion' && (
-  <UnitsConversionConfig
-    block={configBlock}
-    onUpdate={handleBlockConfigUpdate}
-    onClose={() => setConfigBlock(null)}
-  />
-)}
-```
-
----
-
-## Part 2: Code Generation & Validation
-
-### 2.1 Add to Signal Type Propagation
-
-**File:** `src/lib/signalTypePropagation.ts`
-
-This file requires updates in **5 locations**:
-
-#### Location 1: getBlockInitialOutputType() switch (around line 73):
-```typescript
-case 'sum':
-case 'multiply':
-case 'scale':
-case 'limit':
-case 'integrator':
-case 'units_conversion':  // Add here
-case 'transfer_function':
-  // These blocks output type depends on their inputs
-  return null
-```
-
-#### Location 2: determineProcessingBlockOutputType() switch (around line 191):
-```typescript
-case 'scale':
-case 'limit':
-case 'integrator':
-case 'units_conversion':  // Add here
-  // Output type matches input type
-  return typeToString(parsedTypes[0])
-```
-
-#### Location 3: getBlockOutputPortCount() switch (around line 1516):
-```typescript
-case 'sum':
-case 'multiply':
-case 'scale':
-case 'limit':
-case 'integrator':
-case 'units_conversion':  // Add here
-case 'transfer_function':
-  return 1
-```
-
-#### Location 4: getBlockInputPortCount() switch (around line 1579):
-```typescript
-case 'scale':
-case 'limit':
-case 'units_conversion':  // Add here
-case 'transfer_function':
-  return 1
-```
-
-#### Location 5: getMultiSheetBlockOutputType() switch (around line 1837):
-```typescript
-case 'limit':
-case 'integrator':
-case 'units_conversion':  // Add here
-case 'transfer_function':
-  // Process each element independently
-  return parsedInputs.length > 0 ? typeToString(parsedInputs[0]) : null
-```
-
----
-
-## Part 3: MCP Server
-
-### 3.1 Document Block Type
-
-**File:** `mcp-server/src/tools/block-types.ts`
-
-Add comprehensive documentation in the `BLOCK_TYPES` array (around line 715):
-
-```typescript
-{
-  type: 'units_conversion',
-  displayName: 'Units Conversion',
-  category: 'Aerospace',
-  description: 'Converts between SI and American/Imperial engineering units. Select a category first, then choose the specific conversion.',
-  parameters: {
-    category: {
-      type: 'string',
-      description: 'Unit category',
-      default: 'angle',
-      enum: [
-        'angle',
-        'temperature',
-        'length',
-        'velocity',
-        // ... all categories
-      ]
-    },
-    conversionType: {
-      type: 'string',
-      description: 'Specific conversion to perform. Available conversions depend on category:\n' +
-        '  angle: deg_to_rad, rad_to_deg, rev_to_rad, rev_to_deg\n' +
-        '  temperature: c_to_f, f_to_c, c_to_k, k_to_c\n' +
-        // ... all conversions by category
-      default: 'deg_to_rad',
-      enum: [
-        // All conversion types
-        'deg_to_rad', 'rad_to_deg', 'rev_to_rad', 'rev_to_deg',
-        'c_to_f', 'f_to_c', 'c_to_k', 'k_to_c',
-        // ... etc
-      ]
-    }
-  },
-  inputs: ['input'],
-  outputs: ['output']
-},
-```
-
----
-
-## Summary Checklist
-
-### New Block Implementation Checklist
-
-| Step | File | Action |
-|------|------|--------|
-| 1 | `src/lib/blocks/{Name}BlockModule.ts` | Create block module |
-| 2 | `src/lib/blocks/BlockModuleFactory.ts` | Add import |
-| 3 | `src/lib/blocks/BlockModuleFactory.ts` | Add switch case |
-| 4 | `src/lib/blocks/BlockModuleFactory.ts` | Add to getSupportedBlockTypes() |
-| 5 | `src/lib/blockTypeRegistry.ts` | Add to BlockTypes enum |
-| 6 | `src/lib/blockTypeRegistry.ts` | Add registry entry |
-| 7 | `src/components/BlockLibrarySidebar.tsx` | Add to BLOCK_LIBRARY |
-| 8 | `src/components/BlockNode.tsx` | Add visual rendering (optional) |
-| 9 | `src/components/{Name}Config.tsx` | Create config dialog (optional) |
-| 10a | `src/app/models/[id]/page.tsx` | Import config component (optional) |
-| 10b | `src/app/models/[id]/page.tsx` | Add to handleDoubleClick condition (optional) |
-| 10c | `src/app/models/[id]/page.tsx` | Add config dialog rendering (optional) |
-| 11 | `src/lib/signalTypePropagation.ts` | Location 1: getBlockInitialOutputType() |
-| 12 | `src/lib/signalTypePropagation.ts` | Location 2: determineProcessingBlockOutputType() |
-| 13 | `src/lib/signalTypePropagation.ts` | Location 3: getBlockOutputPortCount() |
-| 14 | `src/lib/signalTypePropagation.ts` | Location 4: getBlockInputPortCount() |
-| 15 | `src/lib/signalTypePropagation.ts` | Location 5: getMultiSheetBlockOutputType() |
-| 16 | `mcp-server/src/tools/block-types.ts` | Add MCP documentation |
-| 17 | `src/lib/blockParameterValidator.ts` | Add a case, also for a block without parameters. Without it, the Model Builder API rejects the block |
-| 18 | `src/lib/blockFactory.ts` | Add default parameters in `getTypeSpecificDefaultParameters()` (optional: the registry defaults apply) |
-| 19 | `src/lib/modelSchema.ts` | Add the type to the block type enum |
-| 20 | `src/lib/typeCompatibilityValidator.ts`, `src/lib/multiSheetTypeValidator.ts` | Add input checks and the number of required inputs (optional) |
-| 21 | `src/lib/export/blockGlyphs.ts`, `src/lib/export/pdfRenderer.ts` | Add the PDF symbol. `blockGlyphs.ts` contains a NUL byte: edit it with a byte-safe tool |
-| 22 | `docs/blocks-reference.md`, `README.md`, `docs/model-builder-api.md` | Document the block |
-| 23 | `__tests__/block-type-consistency.test.ts` | Run it. It finds a type that is missing from the registry, the palette or the MCP list |
-
-### Quick Reference: Block Type Categories
-
-When adding blocks, use one of these existing categories, where possible:
-- `Sources` - Signal generators (source, input_port)
-- `Sinks` - Signal consumers (output_port, signal_display, signal_logger)
-- `Arithmetic` - Math operations (sum, multiply, scale, abs, uminus)
-- `Control` - Control flow (if, condition, limit)
-- `Matrix` - Matrix operations (matrix_multiply, transpose, mux, demux)
-- `Vector` - Vector operations (mag, cross, dot)
-- `Trig` - Trigonometric functions (trig)
-- `Lookup` - Table lookups (lookup_1d, lookup_2d)
-- `Transfer Functions` - Dynamic systems (transfer_function, integrator)
-- `Aerospace` - Domain-specific (orientation_conversion, units_conversion, aircraft simulation modules)
-- `Annotation` - Documentation (comment)
-- `Connectivity` - Signal routing (sheet_label_sink, sheet_label_source, subsystem)
-
----
-
-This highlights the importance of verifying all registration points when troubleshooting block-related issues.
+| Step | File | Check |
+|---|---|---|
+| 1 | `src/lib/blocks/{Name}BlockModule.ts` | Implements `IBlockModule` |
+| 2 | `src/lib/blocks/BlockModuleFactory.ts` | Imported, handled in `createInstance()`, listed in `getSupportedBlockTypes()` |
+| 3 | `src/lib/blockTypeRegistry.ts` | Added to `BlockTypes` and `blockTypeRegistry` |
+| 4 | `src/lib/blockParameterValidator.ts` | Validation case added (also for parameterless blocks) |
+| 5 | `src/components/BlockLibrarySidebar.tsx` | Added to `blockTypes` palette (unless API-only) |
+| 6 | `src/components/BlockNode.tsx` | Canvas symbol added |
+| 7 | `src/components/{Name}Config.tsx`, `src/app/models/[id]/page.tsx` | Dialog created and wired in all 3 places (if configurable) |
+| 8 | `src/lib/signalTypePropagation.ts` | Output type and port counts handled |
+| 9 | `src/lib/export/blockGlyphs.ts`, `src/lib/export/pdfRenderer.ts` | PDF symbol added |
+| 10 | `mcp-server/src/tools/block-types.ts` | MCP block metadata added |
+| 11 | `docs/blocks-reference.md` | Block documented |
+| 12 | `__tests__/block-type-consistency.test.ts` | Run Jest: verifies factory, registry, palette and MCP list agree |
+| 13 | `__tests__/` | Add unit tests; for numeric or stateful blocks, add a native C test with `__tests__/support/nativeCgen.ts` |

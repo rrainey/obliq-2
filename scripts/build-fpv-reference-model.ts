@@ -3,7 +3,7 @@
  * vehicle (fpv-vehicle.json) and test models that embed it with a model
  * reference (fpv-demo-flight.json, fpv-acro-rate-step.json), and a PDF of
  * each (SHIPPED_PDF_OPTIONS). See
- * docs/fpv-reference-model-plan.md for the design, parameters and sources.
+ * docs/fpv-reference-model.md for the design, parameters and sources.
  *
  *   npx tsx --tsconfig tsconfig.json scripts/build-fpv-reference-model.ts [out-dir]
  *
@@ -225,7 +225,7 @@ export const FC = {
     descendRateCmS: 150,
     groundSpeedCmS: 750,
     maxAngleDeg: 45,
-    /** Tuned from 150: bearing noise near home otherwise commands roll (docs/fpv-hud-gnss-plan.md, "Rescue tuning") */
+    /** Tuned from 150: bearing noise near home otherwise commands roll (docs/fpv-reference-model.md, "Tuned Gains") */
     rollMix: 50,
     /** Hz: velocity D cutoff (pitch_cutoff 50; Betaflight's default is 75); the pitch PT3 upsampling runs at 4× */
     pitchCutoffHz: 0.5,
@@ -355,7 +355,7 @@ export const SENSORS = {
   },
   /**
    * Airframe vibration at the IMU (est.), scaled from one 4S 5-inch log; see
-   * docs/fpv-hud-gnss-plan.md, "Notch filters". All amplitudes grow with rotor speed squared.
+   * docs/fpv-reference-model.md, "Airframe Vibration". All amplitudes grow with rotor speed squared.
    */
   vibration: {
     /** Hz: rotor speed at which the amplitudes below apply */
@@ -424,7 +424,7 @@ export const SENSORS = {
     seed: 104,
   },
   /**
-   * GNSS receiver (u-blox M10 class; docs/fpv-hud-gnss-proposal.md §2). Errors
+   * GNSS receiver (u-blox M10 class; docs/fpv-reference-model.md §5.3). Errors
    * are DOP × UERE: a first-order Gauss–Markov part (τ) plus white noise per
    * axis, scaled each sample by the current HDOP/VDOP and UERE scale.
    */
@@ -442,7 +442,7 @@ export const SENSORS = {
      * s: the fast error is the residual of the receiver's navigation filter, not
      * white: unit noise through two poles at this time constant, so successive
      * 10 Hz fixes differ by about 2.4 cm at 0.12 m (a Groves-style code and
-     * range-rate filter gives 1–3 cm; docs/fpv-hud-gnss-plan.md, GNSS error spectrum)
+     * range-rate filter gives 1–3 cm; docs/fpv-reference-model.md §5.3)
      */
     fastTau: 0.5,
     /** m per unit DOP, 1σ per axis: the slow (correlated) and fast (filter residual) errors */
@@ -1574,7 +1574,7 @@ function buildBaroSheet(ideal: boolean, altitude0: number): SheetBuilder {
 }
 
 /**
- * GNSS receiver at 10 Hz (docs/fpv-hud-gnss-plan.md, Phase 3). Truth comes in
+ * GNSS receiver at 10 Hz (docs/fpv-reference-model.md §5.3). Truth comes in
  * on the grid frame; the fix is reported as grid north/east metres and MSL
  * altitude, velocity in true NED, with fix type, satellites, pDOP, and a
  * VTG-style course computed from the receiver's own velocity.
@@ -3976,7 +3976,7 @@ export function buildFpvModel(opts: FpvModelOptions = {}): { name: string; data:
           'Assert blocks on the Tests sheet check the flight: arming, the climb, each manoeuvre, the estimators and the ' +
           'battery (npm run obliq:test -- "FPV Quadcopter"). ' +
           'Parameters from the kingfisher model in uzh-rpg/agile_flight (MIT) and Kaufmann et al. 2022; ' +
-          'equation structure after uzh-rpg/flightmare (MIT). See docs/fpv-reference-model-plan.md.',
+          'equation structure after uzh-rpg/flightmare (MIT). See docs/fpv-reference-model.md.',
       },
       globalSettings: {
         simulationTimeStep: FPV.dt,
@@ -3999,7 +3999,7 @@ export function buildFpvModel(opts: FpvModelOptions = {}): { name: string; data:
       'gnss_env = [satellites, HDOP, VDOP, UERE scale]; grid_convergence_deg; rc_link_valid; failsafe_procedure (0 drop, 1 auto-land, 2 GPS rescue); wind_ned (m/s). ' +
       'Outputs (Output Ports on the Main sheet): the true state, sensor readings, motor commands and speeds, rate setpoints, estimates and battery. ' +
       'Test models such as "FPV Demo Flight" drive it and check it with Assert blocks. Built by scripts/build-fpv-reference-model.ts; ' +
-      'see docs/fpv-reference-model-plan.md.'
+      'see docs/fpv-reference-model.md.'
   }
   return model
 }
