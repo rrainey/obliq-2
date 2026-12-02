@@ -675,11 +675,11 @@ All automatic tests are Jest suites under `__tests__/` (`jest.config.js`, enviro
 | Unit tests of blocks, types, store, layout, PDF | `__tests__/*.test.ts`, `__tests__/lib/` | Node only |
 | Code generation | `__tests__/codegen/` | Node; the `*-native` suites also need a host C compiler |
 | Native numeric tests | `__tests__/support/nativeCgen.ts` and its users | `cmake` and `gcc` |
-| Storage and model API | `__tests__/storage/`, `__tests__/model-reference-api.test.ts` | `better-sqlite3` built for the Node that runs Jest |
+| Storage, middleware and API routes | `__tests__/storage/`, `__tests__/api/`, `__tests__/middleware.test.ts`, `__tests__/model-reference-api.test.ts` | `better-sqlite3` built for the Node that runs Jest |
 | Reference models | `__tests__/reference-models/` | `cmake` and `gcc` for the tests that fly the FPV models (`__tests__/support/nativeCgen.ts`) |
-| WASM | `__tests__/wasm/` (`npm run test:wasm`) | Docker and the `obliq-emscripten:latest` image |
+| WASM | `__tests__/wasm/` (`npm run test:wasm`) | Node for unit, cache and hermetic engine tests; Docker with `obliq-emscripten:latest` for compile tests |
 | Generated C compile | `__tests__/integration/code-generation/` (`npm run test:codegen`) | Docker |
-| HTTP API and MCP | `__tests__/integration/api/`, `__tests__/integration/mcp/` (`npm run test:integration`) | A running server and `TEST_API_TOKEN` |
+| Model Builder API | `__tests__/integration/api/` (`npm run test:integration:api`) | Runs in-process against a temporary `$OBLIQ_HOME` store (no live server) |
 
 Golden files and byte comparisons:
 
@@ -691,7 +691,7 @@ Rules for new tests:
 
 - Test a numeric block or a sensor model against independent numbers, not only against the formula that it implements. Run it through the generated C, natively, with `__tests__/support/nativeCgen.ts` or a model with Asserts.
 - A model with Asserts is also a test. `npm run obliq:test` runs it, and the editor shows its results.
-- `npx tsc --noEmit` reports errors that existed before this document (132 on 13 Nov 2026). `next build` checks only `src/` (`tsconfig.build.json`). Do not add new errors. Compare the count before and after your change.
+- `npx tsc --noEmit` has 0 errors in `src/` and `__tests__/` (only 3 errors remain in `mcp-server/src/` when `mcp-server/node_modules` is not installed). `next build` checks only `src/` (`tsconfig.build.json`). Do not add new errors.
 
 ## 14. Known limits and technical debt
 
@@ -711,7 +711,7 @@ Each item below is true in the code today. Most are kept on purpose until there 
 - **Rate limit store in memory.** `checkRateLimit()` in `src/lib/api-support/auth.ts` keeps counts in a `Map`. A server restart clears them.
 - **The command PDFs have no glyph rasterizer.** Some block symbols use a fallback in `obliq:pdf` output (section 6.7).
 - **Saturn IB compatibility hooks.** `--profile saturn-ib-stack` in `scripts/obliq-cgen.ts`, `src/lib/codegen/igmTerminalChiLatch.ts`, `shouldSameStepRefreshTarget()` in `AlgebraicEvaluator.ts` and `SubsystemCodeGenerator.ts`, and `InertiaDiagPackBlockModule.ts` remain intentionally for external Saturn IB models in the sibling Viper repository.
-- **Pre-existing TypeScript errors** under `tsc --noEmit` (section 13).
+- **MCP typecheck dependency.** `npx tsc --noEmit` reports 3 errors in `mcp-server/src/` when `mcp-server/node_modules` is not installed (`src/` and `__tests__/` report 0 errors).
 
 ## 15. Glossary
 
