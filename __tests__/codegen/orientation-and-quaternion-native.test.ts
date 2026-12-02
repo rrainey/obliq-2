@@ -177,11 +177,12 @@ describe('OrientationConversion & Body2QuaternionRates (native C)', () => {
         expect(q2e[1]).toBeCloseTo(theta, 9)
         expect(q2e[2]).toBeCloseTo(psi, 9)
       } else {
-        // At gimbal lock, dcm_to_euler reconstructs the exact original DCM.
-        // Note: quat_to_euler returns theta=±pi/2, but loses roll±yaw via atan2(0,0) (see issue #15).
+        // At gimbal lock, both dcm_to_euler and quat_to_euler must reconstruct the exact original DCM (issue #15).
         const reconD2E = expectedEulerToDcm(d2e[0], d2e[1], d2e[2]).flat()
+        const reconQ2E = expectedEulerToDcm(q2e[0], q2e[1], q2e[2]).flat()
         for (let k = 0; k < 9; k++) {
           expect(reconD2E[k]).toBeCloseTo(expectedDcm[k], 6)
+          expect(reconQ2E[k]).toBeCloseTo(expectedDcm[k], 6)
         }
         expect(q2e[1]).toBeCloseTo(theta, 6)
       }

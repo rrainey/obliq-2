@@ -272,23 +272,31 @@ export class OrientationConversionBlockModule implements IBlockModule {
         double q2 = ${quat}[2][0];
         double q3 = ${quat}[3][0];
 
-        // Phi (roll)
-        double sinr_cosp = 2.0 * (q0 * q1 + q2 * q3);
-        double cosr_cosp = 1.0 - 2.0 * (q1 * q1 + q2 * q2);
-        ${outputName}[0] = atan2(sinr_cosp, cosr_cosp);
-
         // Theta (pitch)
         double sinp = 2.0 * (q0 * q2 - q3 * q1);
         if (fabs(sinp) >= 1.0) {
-            ${outputName}[1] = copysign(M_PI / 2.0, sinp);  // Gimbal lock
+            ${outputName}[1] = copysign(M_PI / 2.0, sinp);
         } else {
             ${outputName}[1] = asin(sinp);
         }
 
-        // Psi (yaw)
-        double siny_cosp = 2.0 * (q0 * q3 + q1 * q2);
-        double cosy_cosp = 1.0 - 2.0 * (q2 * q2 + q3 * q3);
-        ${outputName}[2] = atan2(siny_cosp, cosy_cosp);
+        if (fabs(sinp) >= 1.0 - 1.0e-12) {
+            // Gimbal lock: set psi = 0 and solve phi from DCM[1][1] and DCM[2][1]
+            double dcm_11 = q0 * q0 - q1 * q1 + q2 * q2 - q3 * q3;
+            double dcm_21 = 2.0 * (q2 * q3 - q0 * q1);
+            ${outputName}[0] = atan2(-dcm_21, dcm_11);
+            ${outputName}[2] = 0.0;
+        } else {
+            // Phi (roll)
+            double sinr_cosp = 2.0 * (q0 * q1 + q2 * q3);
+            double cosr_cosp = 1.0 - 2.0 * (q1 * q1 + q2 * q2);
+            ${outputName}[0] = atan2(sinr_cosp, cosr_cosp);
+
+            // Psi (yaw)
+            double siny_cosp = 2.0 * (q0 * q3 + q1 * q2);
+            double cosy_cosp = 1.0 - 2.0 * (q2 * q2 + q3 * q3);
+            ${outputName}[2] = atan2(siny_cosp, cosy_cosp);
+        }
     }
 `
   }
@@ -529,20 +537,30 @@ export class OrientationConversionBlockModule implements IBlockModule {
     const q2 = quat[2][0]
     const q3 = quat[3][0]
 
-    // Phi (roll)
-    const sinr_cosp = 2 * (q0 * q1 + q2 * q3)
-    const cosr_cosp = 1 - 2 * (q1 * q1 + q2 * q2)
-    const phi = Math.atan2(sinr_cosp, cosr_cosp)
-
     // Theta (pitch)
     let sinp = 2 * (q0 * q2 - q3 * q1)
     sinp = Math.max(-1, Math.min(1, sinp))
     const theta = Math.asin(sinp)
 
-    // Psi (yaw)
-    const siny_cosp = 2 * (q0 * q3 + q1 * q2)
-    const cosy_cosp = 1 - 2 * (q2 * q2 + q3 * q3)
-    const psi = Math.atan2(siny_cosp, cosy_cosp)
+    let phi: number
+    let psi: number
+    if (Math.abs(sinp) >= 1 - 1e-12) {
+      // Gimbal lock: set psi = 0 and solve phi from DCM[1][1] and DCM[2][1]
+      const dcm11 = q0 * q0 - q1 * q1 + q2 * q2 - q3 * q3
+      const dcm21 = 2 * (q2 * q3 - q0 * q1)
+      phi = Math.atan2(-dcm21, dcm11)
+      psi = 0
+    } else {
+      // Phi (roll)
+      const sinr_cosp = 2 * (q0 * q1 + q2 * q3)
+      const cosr_cosp = 1 - 2 * (q1 * q1 + q2 * q2)
+      phi = Math.atan2(sinr_cosp, cosr_cosp)
+
+      // Psi (yaw)
+      const siny_cosp = 2 * (q0 * q3 + q1 * q2)
+      const cosy_cosp = 1 - 2 * (q2 * q2 + q3 * q3)
+      psi = Math.atan2(siny_cosp, cosy_cosp)
+    }
 
     blockState.outputs[0] = [phi, theta, psi]
   }
