@@ -97,7 +97,7 @@ export interface SubsystemCreationResult {
  * created from here get an explicit value.
  */
 export function defaultShowName(blockType: string): boolean {
-  return blockType === BlockTypes.SUBSYSTEM
+  return blockType === BlockTypes.SUBSYSTEM || blockType === BlockTypes.FOR_ITERATOR_SUBSYSTEM
 }
 
 export function getDefaultBlockParameters(blockType: string): Record<string, any> {
@@ -472,6 +472,39 @@ export function createBlock(
   const parameters = options.parameters
     ? { ...defaultParams, ...options.parameters }
     : defaultParams;
+
+  // For Scale blocks, if caller supplies legacy `factor` without `gain`, mirror it into `gain`
+  // so default `gain: 1` does not shadow the caller's value.
+  if (
+    blockType === BlockTypes.SCALE &&
+    options.parameters?.factor !== undefined &&
+    options.parameters?.gain === undefined
+  ) {
+    parameters.gain = options.parameters.factor;
+  }
+
+  // For Input/Output Port blocks, if caller supplies legacy `signalName` without `portName`,
+  // mirror it into `portName` so default portName does not shadow it.
+  if (
+    (blockType === BlockTypes.INPUT_PORT || blockType === BlockTypes.OUTPUT_PORT) &&
+    options.parameters?.signalName !== undefined &&
+    options.parameters?.portName === undefined
+  ) {
+    parameters.portName = options.parameters.signalName;
+  }
+
+  // For Sum blocks, when caller supplies numInputs without signs, derive matching
+  // signs instead of letting the default '++' override numInputs during validation.
+  if (
+    blockType === BlockTypes.SUM &&
+    options.parameters?.numInputs !== undefined &&
+    options.parameters?.signs === undefined
+  ) {
+    const n = Number(options.parameters.numInputs);
+    if (Number.isInteger(n) && n >= 2 && n <= 10) {
+      parameters.signs = '+'.repeat(n);
+    }
+  }
 
   // Get port definitions
   const ports = generateDynamicPorts(blockType as BlockType, parameters);

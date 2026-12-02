@@ -5,7 +5,9 @@ import { NextResponse } from 'next/server';
 import { HandlerContext } from '@/lib/api-support/types';
 import { successResponse, errorResponse, ErrorResponses } from '@/lib/api-support/responses';
 import { getAllSheets } from '@/lib/api-support/sheet-search';
+import { isValidC99Initializer, getC99InitializerError } from '@/lib/c99InitializerValidator';
 import { loadModelData, persistModelData } from '@/lib/api-support/auth';
+import { isSubsystemLike } from '@/lib/subsystemReference';
 
 /**
  * Find a block by ID across all sheets (including nested subsystem sheets)
@@ -80,8 +82,8 @@ export async function handleUpdateBlockParameter(ctx: HandlerContext): Promise<N
 
   const { block } = result;
 
-  // Verify it's a subsystem block
-  if (block.type !== 'subsystem') {
+  // Verify it's a subsystem block (including for_iterator_subsystem)
+  if (!isSubsystemLike(block)) {
     return errorResponse(
       'Only subsystem blocks can have parameters',
       'NOT_A_SUBSYSTEM',
@@ -116,6 +118,25 @@ export async function handleUpdateBlockParameter(ctx: HandlerContext): Promise<N
   // Update the parameter
   const param = parameters[paramIndex];
   const oldParam = { ...param };
+
+  if (defaultValue !== undefined) {
+    if (typeof defaultValue !== 'string') {
+      return errorResponse(
+        `defaultValue must be a C99 initializer string (e.g., "42", "{1, 2, 3}", "{{1, 0}, {0, 1}}")`,
+        'INVALID_DEFAULT_VALUE',
+        400
+      );
+    }
+    const typeStr = param.dataType || param.signalType || 'double';
+    if (!isValidC99Initializer(defaultValue, typeStr)) {
+      const validationError = getC99InitializerError(defaultValue, typeStr);
+      return errorResponse(
+        validationError || `Invalid C99 initializer for type ${typeStr}`,
+        'INVALID_DEFAULT_VALUE',
+        400
+      );
+    }
+  }
 
   if (newName !== undefined) {
     param.name = newName;

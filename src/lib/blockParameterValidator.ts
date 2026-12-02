@@ -2,6 +2,7 @@
 
 import { BlockType, BlockTypes, getBlockType } from './blockTypeRegistry';
 import { isValidType, getTypeValidationError } from './typeValidator';
+import { isValidC99Initializer, getC99InitializerError } from './c99InitializerValidator';
 import { isSubsystemFunction, SUBSYSTEM_FUNCTIONS } from './layout/subsystemRole';
 
 export interface ValidationResult {
@@ -29,14 +30,36 @@ export function validateBlockParameters(
   const defaults = blockDef.defaultParameters;
   
   switch (blockType) {
-    case BlockTypes.SOURCE:
-      // Validate value (C-style constant expression)
+    case BlockTypes.SOURCE: {
+      // Validate signalType
+      const validSignalTypes = [
+        'constant',
+        'step',
+        'ramp',
+        'sine',
+        'square',
+        'triangle',
+        'noise',
+        'chirp',
+        'sample_time'
+      ];
+      if (parameters.signalType !== undefined) {
+        if (typeof parameters.signalType !== 'string' || !validSignalTypes.includes(parameters.signalType)) {
+          errors.push(`signalType must be one of: ${validSignalTypes.join(', ')}`);
+        } else {
+          sanitized.signalType = parameters.signalType;
+        }
+      } else {
+        sanitized.signalType = defaults.signalType || 'constant';
+      }
+
+      // Preserve value (numeric or C-style constant expression)
       if (parameters.value !== undefined) {
-        sanitized.value = String(parameters.value);
+        sanitized.value = parameters.value;
       } else {
         sanitized.value = defaults.value;
       }
-      
+
       // Validate dataType
       if (parameters.dataType !== undefined) {
         if (!isValidType(parameters.dataType)) {
@@ -47,20 +70,66 @@ export function validateBlockParameters(
       } else {
         sanitized.dataType = defaults.dataType;
       }
-      break;
-      
-    case BlockTypes.INPUT_PORT:
-      // Validate signalName (C-style identifier)
-      if (parameters.signalName !== undefined) {
-        if (!isValidIdentifier(parameters.signalName)) {
-          errors.push('signalName must be a valid C-style identifier');
+
+      // Validate and preserve numeric waveform parameters when provided
+      const numericSourceParams = [
+        'stepTime',
+        'stepValue',
+        'slope',
+        'startValue',
+        'startTime',
+        'frequency',
+        'amplitude',
+        'phase',
+        'offset',
+        'f0',
+        'f1',
+        'duration',
+        'mean',
+        'weightValue'
+      ];
+      for (const key of numericSourceParams) {
+        if (parameters[key] !== undefined) {
+          const val = Number(parameters[key]);
+          if (typeof parameters[key] === 'boolean' || isNaN(val)) {
+            errors.push(`${key} must be a number`);
+          } else {
+            sanitized[key] = val;
+          }
+        }
+      }
+
+      // Preserve optional parameter reference settings
+      if (parameters.useParameter !== undefined) {
+        if (typeof parameters.useParameter !== 'boolean') {
+          errors.push('useParameter must be a boolean');
         } else {
-          sanitized.signalName = parameters.signalName;
+          sanitized.useParameter = parameters.useParameter;
+        }
+      }
+      if (parameters.parameterName !== undefined) {
+        if (typeof parameters.parameterName !== 'string') {
+          errors.push('parameterName must be a string');
+        } else {
+          sanitized.parameterName = parameters.parameterName;
+        }
+      }
+      break;
+    }
+
+    case BlockTypes.INPUT_PORT: {
+      // Validate portName (accept legacy signalName alias if portName omitted)
+      const rawPortName = parameters.portName !== undefined ? parameters.portName : parameters.signalName;
+      if (rawPortName !== undefined) {
+        if (typeof rawPortName !== 'string' || !isValidIdentifier(rawPortName)) {
+          errors.push('portName must be a valid C-style identifier');
+        } else {
+          sanitized.portName = rawPortName;
         }
       } else {
-        sanitized.signalName = defaults.signalName;
+        sanitized.portName = defaults.portName;
       }
-      
+
       // Validate dataType
       if (parameters.dataType !== undefined) {
         if (!isValidType(parameters.dataType)) {
@@ -71,7 +140,15 @@ export function validateBlockParameters(
       } else {
         sanitized.dataType = defaults.dataType;
       }
+
+      // Preserve defaultValue if provided
+      if (parameters.defaultValue !== undefined) {
+        sanitized.defaultValue = parameters.defaultValue;
+      } else if (defaults.defaultValue !== undefined) {
+        sanitized.defaultValue = defaults.defaultValue;
+      }
       break;
+    }
       
     case BlockTypes.SUM:
       // Validate signs parameter (new)
@@ -120,19 +197,54 @@ export function validateBlockParameters(
       }
       break;
       
-    case BlockTypes.SCALE:
-      // Validate factor
-      if (parameters.factor !== undefined) {
-        const factor = Number(parameters.factor);
-        if (isNaN(factor)) {
-          errors.push('factor must be a number');
+    case BlockTypes.SCALE: {
+      // Validate gain (accept legacy factor alias if gain omitted; also allow parameter-name string)
+      const rawGain = parameters.gain !== undefined ? parameters.gain : parameters.factor;
+      if (rawGain !== undefined) {
+        if (typeof rawGain === 'string' && rawGain.trim() !== '' && isNaN(Number(rawGain))) {
+          const trimmed = rawGain.trim();
+          const isRecipParam = /^1\s*\/\s*[A-Za-z_][A-Za-z0-9_]*$/.test(trimmed);
+          if (isValidIdentifier(trimmed) || isRecipParam) {
+            sanitized.gain = trimmed;
+          } else {
+            errors.push('gain must be a number or valid parameter identifier');
+          }
         } else {
-          sanitized.factor = factor;
+          const gain = Number(rawGain);
+          if (typeof rawGain === 'boolean' || isNaN(gain)) {
+            errors.push('gain must be a number');
+          } else {
+            sanitized.gain = gain;
+            if (parameters.factor !== undefined) {
+              const factorNum = Number(parameters.factor);
+              if (typeof parameters.factor === 'boolean' || isNaN(factorNum)) {
+                errors.push('factor must be a number');
+              } else {
+                sanitized.factor = factorNum;
+              }
+            }
+          }
         }
       } else {
-        sanitized.factor = defaults.factor;
+        sanitized.gain = defaults.gain;
+      }
+
+      if (parameters.useParameter !== undefined) {
+        if (typeof parameters.useParameter !== 'boolean') {
+          errors.push('useParameter must be a boolean');
+        } else {
+          sanitized.useParameter = parameters.useParameter;
+        }
+      }
+      if (parameters.parameterName !== undefined) {
+        if (typeof parameters.parameterName !== 'string') {
+          errors.push('parameterName must be a string');
+        } else {
+          sanitized.parameterName = parameters.parameterName;
+        }
       }
       break;
+    }
       
     case BlockTypes.TRANSFER_FUNCTION:
       // Validate numerator array
@@ -351,18 +463,20 @@ export function validateBlockParameters(
       break;
     }
       
-    case BlockTypes.OUTPUT_PORT:
-      // Validate signalName
-      if (parameters.signalName !== undefined) {
-        if (!isValidIdentifier(parameters.signalName)) {
-          errors.push('signalName must be a valid C-style identifier');
+    case BlockTypes.OUTPUT_PORT: {
+      // Validate portName (accept legacy signalName alias if portName omitted)
+      const rawPortName = parameters.portName !== undefined ? parameters.portName : parameters.signalName;
+      if (rawPortName !== undefined) {
+        if (typeof rawPortName !== 'string' || !isValidIdentifier(rawPortName)) {
+          errors.push('portName must be a valid C-style identifier');
         } else {
-          sanitized.signalName = parameters.signalName;
+          sanitized.portName = rawPortName;
         }
       } else {
-        sanitized.signalName = defaults.signalName;
+        sanitized.portName = defaults.portName;
       }
       break;
+    }
       
     case BlockTypes.SIGNAL_DISPLAY:
       // Validate maxSamples
@@ -576,26 +690,21 @@ export function validateBlockParameters(
       }
 
       // Validate subsystem parameters array
-      // Parameters are only valid for segregated or segregated_atomic strategies
+      // Supports both schemas used in the codebase:
+      // - C99 initializer schema (from block-parameter handlers): { name, dataType, defaultValue }
+      // - Numeric/typed schema: { name, signalType, value }
       if (parameters.parameters !== undefined) {
-        const effectiveStrategy = sanitized.codeGenStrategy || defaults.codeGenStrategy || 'flatten';
-
-        if (effectiveStrategy === 'flatten') {
-          errors.push('Subsystem parameters can only be defined when codeGenStrategy is "segregated" or "segregated_atomic". ' +
-            'With "flatten" strategy, the subsystem is inlined into the parent model during code generation. ' +
-            'To use subsystem-scoped parameters, first set codeGenStrategy to "segregated" or "segregated_atomic".');
-        } else if (!Array.isArray(parameters.parameters)) {
+        if (!Array.isArray(parameters.parameters)) {
           errors.push('parameters must be an array');
         } else {
-          // Validate each parameter
-          const validatedParams: Array<{ name: string; signalType: string; value: number }> = [];
+          const validatedParams: Array<Record<string, any>> = [];
           const seenNames = new Set<string>();
 
           for (let i = 0; i < parameters.parameters.length; i++) {
             const param = parameters.parameters[i];
 
             if (typeof param !== 'object' || param === null) {
-              errors.push(`parameters[${i}] must be an object with name, signalType, and value`);
+              errors.push(`parameters[${i}] must be an object with name, dataType/signalType, and defaultValue/value`);
               continue;
             }
 
@@ -611,24 +720,47 @@ export function validateBlockParameters(
             }
             seenNames.add(param.name);
 
-            // Validate signalType
-            const validSignalTypes = ['double', 'float', 'long', 'bool'];
-            if (typeof param.signalType !== 'string' || !validSignalTypes.includes(param.signalType)) {
-              errors.push(`parameters[${i}].signalType must be one of: ${validSignalTypes.join(', ')}`);
+            const typeStr = param.dataType !== undefined ? param.dataType : param.signalType;
+            if (typeof typeStr !== 'string' || !isValidType(typeStr)) {
+              errors.push(
+                `parameters[${i}].${param.dataType !== undefined ? 'dataType' : 'signalType'} is invalid: ` +
+                `${typeof typeStr === 'string' ? getTypeValidationError(typeStr) : 'must be a string'}`
+              );
               continue;
             }
 
-            // Validate value
-            if (typeof param.value !== 'number' || isNaN(param.value)) {
-              errors.push(`parameters[${i}].value must be a number`);
+            if (param.defaultValue !== undefined) {
+              if (typeof param.defaultValue !== 'string' || !isValidC99Initializer(param.defaultValue, typeStr)) {
+                errors.push(
+                  `parameters[${i}].defaultValue is invalid: ` +
+                  `${typeof param.defaultValue === 'string' ? getC99InitializerError(param.defaultValue, typeStr) : 'must be a C99 initializer string'}`
+                );
+                continue;
+              }
+              const entry: Record<string, any> = {
+                name: param.name,
+                dataType: typeStr,
+                defaultValue: param.defaultValue
+              };
+              if (param.signalType !== undefined) entry.signalType = typeStr;
+              if (param.value !== undefined) entry.value = param.value;
+              validatedParams.push(entry);
+            } else if (param.value !== undefined) {
+              if (typeof param.value === 'number' && isNaN(param.value)) {
+                errors.push(`parameters[${i}].value must not be NaN`);
+                continue;
+              }
+              const entry: Record<string, any> = {
+                name: param.name,
+                signalType: typeStr,
+                value: param.value
+              };
+              if (param.dataType !== undefined) entry.dataType = typeStr;
+              validatedParams.push(entry);
+            } else {
+              errors.push(`parameters[${i}] must specify defaultValue or value`);
               continue;
             }
-
-            validatedParams.push({
-              name: param.name,
-              signalType: param.signalType,
-              value: param.value
-            });
           }
 
           if (errors.length === 0 || validatedParams.length > 0) {
@@ -775,6 +907,9 @@ export function validateBlockParameters(
     case BlockTypes.CROSS:
     case BlockTypes.DOT:
     case BlockTypes.MAG:
+      // Vector math blocks have no configurable parameters
+      break;
+
     case BlockTypes.RELAY: {
       const onThr = parameters.onThreshold !== undefined
         ? Number(parameters.onThreshold)
