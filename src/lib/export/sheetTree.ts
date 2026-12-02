@@ -79,7 +79,7 @@ export function buildFullPlan(sheets: RawSheet[]): ExportPlan {
     })
 
     for (const block of blocks) {
-      if (block.type !== 'subsystem') continue
+      if (block.type !== 'subsystem' && block.type !== 'for_iterator_subsystem') continue
       const nested: RawSheet[] = Array.isArray(block.parameters?.sheets)
         ? block.parameters!.sheets
         : []

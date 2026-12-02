@@ -62,8 +62,10 @@ import type { ModelParameter } from '@/lib/modelSchema'
  * - v38: Subsystem references whose saved port lists are empty take their
  *        ports from the definition, so their outputs resolve.
  * - v39: Include top-level model.parameters in hashModel() cache keys (issue #9).
+ * - v40: Fix MatrixMultiply flat 3x3 DCM indexing (#16), quat_to_euler gimbal lock (#15),
+ *        and nested segregated modules + Integrator resetStates initialValue (#5).
  */
-const CODEGEN_VERSION = 'v39'
+const CODEGEN_VERSION = 'v40'
 
 export interface ModelStructure {
   sheets: Sheet[]

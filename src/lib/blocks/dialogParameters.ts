@@ -24,7 +24,7 @@ export function mergeDialogParameters(
   next: Record<string, any>,
 ): Record<string, any> {
   const out: Record<string, any> = { ...next }
-  const keep: readonly string[] = blockType === 'subsystem'
+  const keep: readonly string[] = (blockType === 'subsystem' || blockType === 'for_iterator_subsystem')
     ? [...CANVAS_PARAMETERS, ...SUBSYSTEM_PARAMETERS]
     : CANVAS_PARAMETERS
   for (const key of keep) {

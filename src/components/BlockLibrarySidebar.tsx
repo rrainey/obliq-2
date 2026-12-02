@@ -227,6 +227,22 @@ export const blockTypes: BlockType[] = [
     icon: 'z⁻¹',
     vectorSupport: 'element-wise'
   },
+  {
+    id: 'derivative',
+    name: 'Derivative',
+    category: 'Dynamic',
+    description: 'Backward-difference time derivative du/dt',
+    icon: 'du/dt',
+    vectorSupport: 'element-wise'
+  },
+  {
+    id: 'variable_transport_delay',
+    name: 'Variable Transport Delay',
+    category: 'Dynamic',
+    description: 'Delay signal by time-varying delay input',
+    icon: 'u(t-d)',
+    vectorSupport: 'scalar-only'
+  },
 
   // Sources & Sinks
   {
@@ -268,6 +284,14 @@ export const blockTypes: BlockType[] = [
     description: 'Seeded Gaussian or uniform noise',
     icon: '〰',
     vectorSupport: 'full'
+  },
+  {
+    id: 'iteration_index',
+    name: 'Iteration Index',
+    category: 'Sources',
+    description: 'Current loop index inside a For Iterator Subsystem',
+    icon: 'i',
+    vectorSupport: 'scalar-only'
   },
 
   // Display & Logging
@@ -329,6 +353,14 @@ export const blockTypes: BlockType[] = [
     category: 'Hierarchy',
     description: 'Nested model block',
     icon: '📦',
+    vectorSupport: 'full'
+  },
+  {
+    id: 'for_iterator_subsystem',
+    name: 'For Iterator Subsystem',
+    category: 'Hierarchy',
+    description: 'Execute nested body N times per step',
+    icon: 'For',
     vectorSupport: 'full'
   },
   {

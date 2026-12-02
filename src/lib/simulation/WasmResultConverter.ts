@@ -8,6 +8,7 @@
 import { SimulationResults } from '@/lib/simulationTypes'
 import type { SignalValue } from '@/lib/modelSchema'
 import { Sheet } from '@/components/SheetTabs'
+import { isSubsystemLike } from '@/lib/subsystemReference'
 
 /**
  * Convert WASM logger/display outputs to UI SimulationResults format (new internal storage API)
@@ -283,7 +284,7 @@ function buildLoggerToBlockMap(
       }
 
       // Check for subsystems with embedded sheets
-      if (block.type === 'subsystem' && block.parameters?.sheets) {
+      if (isSubsystemLike(block) && block.parameters?.sheets) {
         for (const subSheet of block.parameters.sheets) {
           searchSheet(subSheet)
         }

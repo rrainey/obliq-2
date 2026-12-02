@@ -278,7 +278,7 @@ function findGoto(sheets: Sheet[], signalName: string): { sheet: Sheet; block: B
       ) {
         return { sheet, block: b }
       }
-      if (b.type === 'subsystem' && b.parameters?.sheets) {
+      if (isSubsystemLike(b) && b.parameters?.sheets) {
         const nested = findGoto(b.parameters.sheets as Sheet[], signalName)
         if (nested) return nested
       }

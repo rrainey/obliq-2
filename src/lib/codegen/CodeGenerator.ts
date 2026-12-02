@@ -15,6 +15,7 @@ import { TypePropagator } from './TypePropagator'
 import { ModelParameter } from '@/lib/modelSchema'
 import { DataStoreDeclaration, refineDataStoreTypes } from '@/lib/dataStoreUtils'
 import { SubsystemCodeGenerator, SubsystemCodeResult } from './SubsystemCodeGenerator'
+import type { SubsystemInfo } from './SubsystemInfo'
 import { generateDebugMathPreamble } from './DebugMathRuntime'
 import { generateAssertFunctions, reportedAssertBlocks, unsupportedAssertBlocks } from './AssertResults'
 import { hasModelReferences, ModelReferenceError } from '@/lib/modelReferences'
@@ -182,21 +183,28 @@ export class CodeGenerator {
     }
     const subsystemFiles: SubsystemCodeResult[] = []
     if (model.segregatedSubsystems && model.segregatedSubsystems.length > 0) {
+      // Collect all segregated subsystems recursively (nested children before parents)
       // Shared modules (definition + references): emit one .c/.h per moduleTypeName
       const emittedModules = new Set<string>()
-      for (const subInfo of model.segregatedSubsystems) {
-        const modKey = subInfo.moduleTypeName || subInfo.sanitizedName
-        if (subInfo.sharedModule && emittedModules.has(modKey)) {
-          continue
-        }
-        emittedModules.add(modKey)
-        const subGenerator = new SubsystemCodeGenerator(subInfo)
-        const subResult = subGenerator.generate()
-        subsystemFiles.push(subResult)
+      const emitSubsystems = (subs: SubsystemInfo[]) => {
+        for (const subInfo of subs) {
+          if (subInfo.flattenedModel?.segregatedSubsystems?.length) {
+            emitSubsystems(subInfo.flattenedModel.segregatedSubsystems)
+          }
+          const modKey = subInfo.moduleTypeName || subInfo.sanitizedName
+          if (emittedModules.has(modKey)) {
+            continue
+          }
+          emittedModules.add(modKey)
+          const subGenerator = new SubsystemCodeGenerator(subInfo)
+          const subResult = subGenerator.generate()
+          subsystemFiles.push(subResult)
 
-        // Collect any warnings from subsystem generation
-        allWarnings.push(...subResult.warnings.map(w => `[${subInfo.subsystemName}] ${w}`))
+          // Collect any warnings from subsystem generation
+          allWarnings.push(...subResult.warnings.map(w => `[${subInfo.subsystemName}] ${w}`))
+        }
       }
+      emitSubsystems(model.segregatedSubsystems)
     }
 
     for (const { subsystem, block } of unsupportedAssertBlocks(model)) {
@@ -530,7 +538,11 @@ export class CodeGenerator {
       // Re-propagate so demux/sum/product inside see upgraded input types
       if (sub.flattenedModel) {
         const innerProp = new TypePropagator(sub.flattenedModel)
-        const innerMap = innerProp.propagate()
+        let innerMap = innerProp.propagate()
+        if (sub.flattenedModel.segregatedSubsystems?.length) {
+          this.refineSegregatedPortTypes(sub.flattenedModel, innerMap)
+          innerMap = new TypePropagator(sub.flattenedModel).propagate()
+        }
         sub.typeMap = innerMap
         for (const port of sub.outputPorts || []) {
           const portBlock = sub.flattenedModel.blocks?.find(

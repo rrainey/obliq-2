@@ -7,6 +7,7 @@ import { BlockData } from './BlockNode'
 import { Sheet } from '@/lib/modelStore'
 import { isResizable } from '@/lib/blocks/resizableBlocks'
 import { modelRefOf } from '@/lib/modelReferences'
+import { isSubsystemLike } from '@/lib/subsystemReference'
 import { modelEditorUrl } from './ModelReferenceConfig'
 
 interface BlockContextMenuProps {
@@ -68,8 +69,8 @@ export default function BlockContextMenu({
     }
   }, [onClose])
 
-  // Check if this is a subsystem block with sheets
-  const isSubsystem = block.type === 'subsystem'
+  // Check if this is a subsystem block (including for_iterator_subsystem) with sheets
+  const isSubsystem = isSubsystemLike(block)
   const subsystemSheets = isSubsystem && block.parameters?.sheets 
     ? block.parameters.sheets
     : []

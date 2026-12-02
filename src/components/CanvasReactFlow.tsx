@@ -390,7 +390,7 @@ function CanvasReactFlowInner({
         // (a source has no separate port identity).
         const sourceBlock = blockById.get(wire.sourceBlockId)
         if (sourceBlock) {
-          if (sourceBlock.type === 'subsystem') {
+          if (sourceBlock.type === 'subsystem' || sourceBlock.type === 'for_iterator_subsystem') {
             const ports = sourceBlock.parameters?.outputPorts
             const idx = Math.max(0, wire.sourcePortIndex)
             edgeData.signalName = (Array.isArray(ports) && ports[idx]) || sourceBlock.name
@@ -949,7 +949,7 @@ const handleEdgesChange = useCallback((changes: any[]) => {
 
   // Get available sheets for the current block
   const getAvailableSheets = useCallback((block: BlockData) => {
-    if (block.type !== 'subsystem') {
+    if (block.type !== 'subsystem' && block.type !== 'for_iterator_subsystem') {
       return []
     }
     

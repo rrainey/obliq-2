@@ -15,6 +15,7 @@ import { ModelFlattener } from '@/lib/codegen/ModelFlattener'
 import { TypePropagator } from '@/lib/codegen/TypePropagator'
 import { getSignalMemberName } from '@/lib/codegen/signalMemberName'
 import { BlockModuleFactory } from '@/lib/blocks/BlockModuleFactory'
+import { isSubsystemLike } from '@/lib/subsystemReference'
 
 export interface WasmCodeGenerationOptions extends CodeGenerationOptions {
   /** Whether to include Emscripten-specific exports (default: true) */
@@ -255,7 +256,7 @@ export class WasmCodeGenerator extends CodeGenerator {
         const subsystemName = CCodeBuilder.sanitizeIdentifier(subsystemBlock.name)
 
         // Nested subsystem: recurse so path reaches a leaf signal member
-        if (sourceBlock.type === 'subsystem') {
+        if (isSubsystemLike(sourceBlock)) {
           const nested = resolveSubsystemOutput(sourceBlock, feedingConn.sourcePortIndex)
           return {
             path: nested.path ? `${subsystemName}_${nested.path}` : undefined,
@@ -334,7 +335,7 @@ export class WasmCodeGenerator extends CodeGenerator {
       sourceBlock: any,
       sourcePortIndex: number
     ): string => {
-      if (sourceBlock.type === 'subsystem') {
+      if (isSubsystemLike(sourceBlock)) {
         return resolveSubsystemOutput(sourceBlock, sourcePortIndex).type
       }
       // Multi-output blocks: all scalar ports unless known otherwise
@@ -364,7 +365,7 @@ export class WasmCodeGenerator extends CodeGenerator {
       const feeder = conn && flattenedModel.blocks.find((b: any) => b.originalId === conn.sourceBlockId)
       // The type map has one type per block: only trust it for single-output feeders
       const multiOutput = (b: any) => {
-        if (b.isSegregated || b.block.type === 'subsystem') return true
+        if (b.isSegregated || isSubsystemLike(b.block)) return true
         try {
           return BlockModuleFactory.getBlockModule(b.block.type).getOutputPortCount(b.block) > 1
         } catch {
@@ -402,7 +403,7 @@ export class WasmCodeGenerator extends CodeGenerator {
             }
 
             if (sourceBlock) {
-              const isSubsystem = sourceBlock.type === 'subsystem'
+              const isSubsystem = isSubsystemLike(sourceBlock)
               // For subsystems, find the output port name from the subsystem's outputPorts parameter
               let outputPortName: string | undefined
               let isFlattened = false
@@ -412,9 +413,9 @@ export class WasmCodeGenerator extends CodeGenerator {
                 if (outputPorts) {
                   outputPortName = outputPorts[sourcePortIndex] || outputPorts[0]
                 }
-                // Check if subsystem is flattened and get the signal path
+                // Check if subsystem is flattened and get the signal path (for_iterator_subsystem is always segregated)
                 const codeGenStrategy = sourceBlock.parameters?.codeGenStrategy || 'flatten'
-                isFlattened = codeGenStrategy === 'flatten'
+                isFlattened = sourceBlock.type !== 'for_iterator_subsystem' && codeGenStrategy === 'flatten'
                 if (isFlattened) {
                   flattenedSignalPath = getFlattenedSignalPath(sourceBlock, sourcePortIndex)
                 }
@@ -453,7 +454,7 @@ export class WasmCodeGenerator extends CodeGenerator {
           if (feedingConnection) {
             const sourceBlock = sheet.blocks.find(b => b.id === feedingConnection.sourceBlockId)
             if (sourceBlock) {
-              const isSubsystem = sourceBlock.type === 'subsystem'
+              const isSubsystem = isSubsystemLike(sourceBlock)
               let outputPortName: string | undefined
               let isFlattened = false
               let flattenedSignalPath: string | undefined
@@ -463,7 +464,7 @@ export class WasmCodeGenerator extends CodeGenerator {
                   outputPortName = outputPorts[feedingConnection.sourcePortIndex] || outputPorts[0]
                 }
                 const codeGenStrategy = sourceBlock.parameters?.codeGenStrategy || 'flatten'
-                isFlattened = codeGenStrategy === 'flatten'
+                isFlattened = sourceBlock.type !== 'for_iterator_subsystem' && codeGenStrategy === 'flatten'
                 if (isFlattened) {
                   flattenedSignalPath = getFlattenedSignalPath(sourceBlock, feedingConnection.sourcePortIndex)
                 }
@@ -500,7 +501,7 @@ export class WasmCodeGenerator extends CodeGenerator {
           if (feedingConnection) {
             const sourceBlock = sheet.blocks.find(b => b.id === feedingConnection.sourceBlockId)
             if (sourceBlock) {
-              const isSubsystem = sourceBlock.type === 'subsystem'
+              const isSubsystem = isSubsystemLike(sourceBlock)
               let outputPortName: string | undefined
               let isFlattened = false
               let flattenedSignalPath: string | undefined
@@ -510,7 +511,7 @@ export class WasmCodeGenerator extends CodeGenerator {
                   outputPortName = outputPorts[feedingConnection.sourcePortIndex] || outputPorts[0]
                 }
                 const codeGenStrategy = sourceBlock.parameters?.codeGenStrategy || 'flatten'
-                isFlattened = codeGenStrategy === 'flatten'
+                isFlattened = sourceBlock.type !== 'for_iterator_subsystem' && codeGenStrategy === 'flatten'
                 if (isFlattened) {
                   flattenedSignalPath = getFlattenedSignalPath(sourceBlock, feedingConnection.sourcePortIndex)
                 }

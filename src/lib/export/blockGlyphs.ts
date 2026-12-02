@@ -101,6 +101,10 @@ const SYMBOLS: Record<string, string> = {
   units_conversion: 'Units',
   body2quaternion_rates: 'ω→q̇',
   unit_delay: 'z⁻¹',
+  derivative: 'du/dt',
+  variable_transport_delay: 'u(t-d)',
+  iteration_index: 'i',
+  for_iterator_subsystem: 'For',
   relay: 'Relay',
   rate_limiter: 'd/dt⊏',
   quantizer: 'Q',
@@ -159,6 +163,11 @@ export function getGlyphSpec(block: BlockData): GlyphSpec {
   }
 
   if (type === 'scale') return textGlyph(String(params.gain ?? 'K'), 11)
+
+  if (type === 'for_iterator_subsystem') {
+    const n = params.iterationLimit ?? 1
+    return textGlyph(`For ${n}`, 9, true)
+  }
 
   if (type === 'mux' || type === 'demux') {
     const rows = params.rows ?? 2

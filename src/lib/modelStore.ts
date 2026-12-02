@@ -259,7 +259,7 @@ export type ModelStore = ModelState & ModelActions
  * based on the input_port and output_port blocks within its sheets.
  */
 function syncSubsystemPortsFromSheets(subsystemBlock: BlockData): void {
-  if (subsystemBlock.type !== 'subsystem' || !subsystemBlock.parameters?.sheets) {
+  if (!isSubsystemLike(subsystemBlock) || !subsystemBlock.parameters?.sheets) {
     return
   }
   // A reference has no sheets of its own; its ports come from its definition
@@ -313,7 +313,7 @@ function findParentSubsystemForSheet(
     if (!sheet.blocks) continue
 
     for (const block of sheet.blocks) {
-      if (block.type === 'subsystem' && block.parameters?.sheets) {
+      if (isSubsystemLike(block) && block.parameters?.sheets) {
         // Check if the target sheet is directly in this subsystem
         const foundSheet = block.parameters.sheets.find((s: Sheet) => s.id === sheetId)
         if (foundSheet) {
@@ -873,7 +873,7 @@ export const useModelStore = create<ModelStore>()(
       const currentSheet = state.sheets.find(s => s.id === state.activeSheetId)
       const isTopLevel = currentSheet && !state.sheets.some(
         sheet => sheet.blocks?.some(
-          b => b.type === 'subsystem' && b.parameters?.sheets?.some((ss: Sheet) => ss.id === state.activeSheetId)
+          b => isSubsystemLike(b) && b.parameters?.sheets?.some((ss: Sheet) => ss.id === state.activeSheetId)
         )
       )
 
@@ -1157,7 +1157,7 @@ export const useModelStore = create<ModelStore>()(
       // Find subsystem sheet dependencies
       const subsystemSheets: Sheet[] = []
       for (const block of selectedBlocks) {
-        if (block.type === 'subsystem' && block.parameters?.sheets) {
+        if (isSubsystemLike(block) && block.parameters?.sheets) {
           subsystemSheets.push(...(block.parameters.sheets as Sheet[]))
         }
       }
@@ -1504,7 +1504,7 @@ export const useModelStore = create<ModelStore>()(
         
         // Search in subsystem blocks
         for (const block of sheet.blocks) {
-          if (block.type === 'subsystem' && block.parameters?.sheets) {
+          if (isSubsystemLike(block) && block.parameters?.sheets) {
             const found = findSheetRecursively(block.parameters.sheets)
             if (found) return found
           }
@@ -1725,7 +1725,7 @@ export const useModelStore = create<ModelStore>()(
 
           // Check subsystem blocks
           const updatedBlocks = sheet.blocks.map(block => {
-            if (block.type === 'subsystem' && block.parameters?.sheets) {
+            if (isSubsystemLike(block) && block.parameters?.sheets) {
               // Recursively update sheets in subsystem
               const updatedSubsheets = updateSheetRecursively(block.parameters.sheets)
 
@@ -1768,7 +1768,7 @@ export const useModelStore = create<ModelStore>()(
         return currentSheets.map(sheet => {
           const updatedBlocks = sheet.blocks.map(block => {
             // Found the target subsystem
-            if (block.id === subsystemId && block.type === 'subsystem') {
+            if (block.id === subsystemId && isSubsystemLike(block)) {
               return {
                 ...block,
                 parameters: {
@@ -1779,7 +1779,7 @@ export const useModelStore = create<ModelStore>()(
             }
             
             // Recursively check nested subsystems
-            if (block.type === 'subsystem' && block.parameters?.sheets) {
+            if (isSubsystemLike(block) && block.parameters?.sheets) {
               return {
                 ...block,
                 parameters: {
@@ -1960,7 +1960,7 @@ function getParentSheet(sheets: Sheet[], targetSheetId: string): Sheet | null {
   for (const sheet of sheets) {
     // Check if any subsystem in this sheet contains the target sheet
     for (const block of sheet.blocks) {
-      if (block.type === 'subsystem' && block.parameters?.sheets) {
+      if (isSubsystemLike(block) && block.parameters?.sheets) {
         // Check if target sheet is directly in this subsystem
         const hasTargetSheet = block.parameters.sheets.some((s: Sheet) => s.id === targetSheetId)
         if (hasTargetSheet) {
@@ -1986,7 +1986,7 @@ function updateSubsystemSheetData(
 ): Sheet[] | null {
   for (const sheet of sheets) {
     for (const block of sheet.blocks) {
-      if (block.type === 'subsystem' && block.parameters?.sheets) {
+      if (isSubsystemLike(block) && block.parameters?.sheets) {
         const subsystemSheets = block.parameters.sheets as Sheet[]
         
         // Check if the target sheet is directly in this subsystem
@@ -2054,7 +2054,7 @@ function updateSubsystemSheetData(
 function findSheetInSubsystems(sheets: Sheet[], sheetId: string): Sheet | null {
   for (const sheet of sheets) {
     for (const block of sheet.blocks) {
-      if (block.type === 'subsystem' && block.parameters?.sheets) {
+      if (isSubsystemLike(block) && block.parameters?.sheets) {
         const found = block.parameters.sheets.find((s: Sheet) => s.id === sheetId)  // Added type annotation
         if (found) return found
         
@@ -2107,7 +2107,7 @@ function normalizeAllConnections(sheets: Sheet[]): void {
 
     // Also normalize connections in subsystem embedded sheets
     for (const block of sheet.blocks) {
-      if (block.type === 'subsystem' && block.parameters?.sheets) {
+      if (isSubsystemLike(block) && block.parameters?.sheets) {
         normalizeAllConnections(block.parameters.sheets)
       }
     }
@@ -2148,7 +2148,7 @@ export function migrateToHierarchicalSheets(modelData: any) {
   function attachSubsystemSheets(sheets: Sheet[]) {
     for (const sheet of sheets) {
       for (const block of sheet.blocks) {
-        if (block.type === 'subsystem') {
+        if (isSubsystemLike(block)) {
           const subsystemId = block.id
           const subsystemOwnSheets = subsystemSheets.get(subsystemId) || []
           

@@ -245,6 +245,16 @@ const getBlockSymbol = (data: BlockNodeData) => {
     return <IconCube size={24} stroke={1.5} />
   }
 
+  // Handle For Iterator Subsystem
+  if (data.type === 'for_iterator_subsystem') {
+    const n = data.parameters?.iterationLimit ?? 1
+    return (
+      <div className="text-xs font-mono font-semibold">
+        For {n}
+      </div>
+    )
+  }
+
   // Handle 1D lookup block
   if (data.type === 'lookup_1d') {
     return render1DLookupCurve(data.parameters)
@@ -590,6 +600,10 @@ const getBlockSymbol = (data: BlockNodeData) => {
     'body2quaternion_rates': 'ω→q̇', // Body rates to quaternion rates
     'integrator': '∫',
     'unit_delay': 'z⁻¹',
+    'derivative': 'du/dt',
+    'variable_transport_delay': 'u(t-d)',
+    'iteration_index': 'i',
+    'for_iterator_subsystem': 'For',
     'relay': 'Relay',
     'rate_limiter': 'd/dt⊏',
     'quantizer': 'Q',
@@ -811,7 +825,7 @@ export const BlockNode: React.FC<BlockNodeProps> = ({ data, selected }) => {
   const { inputCount, outputCount } = getPortCounts()
   const portLabels = getPortLabels()
   const isTerminator = data.type === 'input_port' || data.type === 'output_port'
-  const isSubsystem = data.type === 'subsystem'
+  const isSubsystem = data.type === 'subsystem' || data.type === 'for_iterator_subsystem'
 
   // Stored dimensions for resized subsystems are handled inside getBlockWidth.
   const blockWidth = getBlockWidth(data)
@@ -1088,7 +1102,7 @@ export const BlockNode: React.FC<BlockNodeProps> = ({ data, selected }) => {
 
   // Special handling for subsystem enable port
   const renderEnablePort = () => {
-    if (data.type === 'subsystem' && data.parameters?.showEnableInput) {
+    if ((data.type === 'subsystem' || data.type === 'for_iterator_subsystem') && data.parameters?.showEnableInput) {
       return (
         <Handle
           type="target"
@@ -1162,7 +1176,7 @@ export const BlockNode: React.FC<BlockNodeProps> = ({ data, selected }) => {
         )}
 
         {/* Enable port indicator for blocks with showEnableInput (subsystem, integrator) */}
-        {(data.type === 'subsystem' || data.type === 'integrator') && data.parameters?.showEnableInput && (
+        {(data.type === 'subsystem' || data.type === 'for_iterator_subsystem' || data.type === 'integrator') && data.parameters?.showEnableInput && (
           <div
             className="absolute text-purple-700 font-bold pointer-events-none"
             style={{
@@ -1379,7 +1393,7 @@ export const BlockNode: React.FC<BlockNodeProps> = ({ data, selected }) => {
         )}
 
         {/* Enable Handle - Special port at top center for blocks with showEnableInput (subsystem, integrator) */}
-        {(data.type === 'subsystem' || data.type === 'integrator') && data.parameters?.showEnableInput && (
+        {(data.type === 'subsystem' || data.type === 'for_iterator_subsystem' || data.type === 'integrator') && data.parameters?.showEnableInput && (
           <Handle
             type="target"
             position={Position.Top}

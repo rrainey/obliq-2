@@ -6,6 +6,7 @@ import { WireData } from '@/components/Wire'
 import { parseType, ParsedType, areTypesCompatible } from './typeValidator'
 import { propagateSignalTypes, TypePropagationResult, propagateSignalTypesMultiSheet } from './signalTypePropagation'
 import { validateSheetLabels } from './sheetLabelUtils'
+import { isSubsystemLike } from './subsystemReference'
 
 /**
  * Type compatibility validation error
@@ -261,7 +262,7 @@ export function validateModelTypeCompatibilityMultiSheet(
       for (const w of connections) wireSheet.set(w.id, sid)
     }
     for (const b of blocks) {
-      if (b.type === 'subsystem' && Array.isArray(b.parameters?.sheets)) {
+      if (isSubsystemLike(b) && Array.isArray(b.parameters?.sheets)) {
         for (const nested of b.parameters.sheets) visitSheet(nested)
       }
     }
@@ -1059,7 +1060,7 @@ export function saturationDynamicErrorsMultiSheet(
         checked.add(b.id)
         errors.push(...validateSaturationDynamicBlock(b, sh.connections || [], signalTypes))
       }
-      if (b.type === 'subsystem' && Array.isArray(b.parameters?.sheets)) {
+      if (isSubsystemLike(b) && Array.isArray(b.parameters?.sheets)) {
         for (const nested of b.parameters.sheets) visit(nested)
       }
     }

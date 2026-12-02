@@ -11,6 +11,7 @@
 import { BlockData } from '@/components/BlockNode'
 import { WireData } from '@/components/Wire'
 import type { Sheet } from '@/lib/modelStore'
+import { isSubsystemLike } from '@/lib/subsystemReference'
 
 export interface RemapContext {
   /** All ids already used in the target model (and reserved by this paste). */
@@ -27,7 +28,7 @@ export function collectIdsFromSheets(sheets: Sheet[]): Set<string> {
   const walkBlocks = (blocks: BlockData[]) => {
     for (const b of blocks) {
       ids.add(b.id)
-      if (b.type === 'subsystem' && Array.isArray(b.parameters?.sheets)) {
+      if (isSubsystemLike(b) && Array.isArray(b.parameters?.sheets)) {
         for (const sh of b.parameters.sheets as Sheet[]) {
           ids.add(sh.id)
           walkBlocks(sh.blocks || [])
@@ -132,7 +133,7 @@ export function remapBlockDeep(
   cloned.id = newId
   cloned.name = uniquifyName(block.name, nameScope)
 
-  if (cloned.type === 'subsystem' && Array.isArray(cloned.parameters?.sheets)) {
+  if (isSubsystemLike(cloned) && Array.isArray(cloned.parameters?.sheets)) {
     cloned.parameters = {
       ...cloned.parameters,
       sheets: (cloned.parameters.sheets as Sheet[]).map(sh =>

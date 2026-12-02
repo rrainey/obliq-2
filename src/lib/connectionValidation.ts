@@ -2,6 +2,7 @@
 import { BlockData, PortInfo } from '@/components/BlockNode'
 import { WireData } from '@/components/Wire'
 import { PortCountAdapter } from './validation/PortCountAdapter'
+import { isSubsystemLike } from './subsystemReference'
 
 export interface ValidationResult {
   isValid: boolean
@@ -91,8 +92,8 @@ export function validateConnection(
   
   // Special handling for enable port (port index -1)
   if (targetPort.portIndex === -1) {
-    // Verify this is a subsystem or integrator with enable input
-    const hasEnablePort = (targetBlock.type === 'subsystem' || targetBlock.type === 'integrator') &&
+    // Verify this is a subsystem, For Iterator subsystem, or integrator with enable input
+    const hasEnablePort = (isSubsystemLike(targetBlock) || targetBlock.type === 'integrator') &&
                           targetBlock.parameters?.showEnableInput
     if (!hasEnablePort) {
       return {

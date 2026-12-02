@@ -75,9 +75,14 @@ export function subsystemNameTextWidth(text: string): number {
   return (units / 1000) * SUBSYSTEM_NAME_LABEL.fontPx * SUBSYSTEM_NAME_LABEL.widthMargin
 }
 
+/** True when a block type is a subsystem container (including For Iterator Subsystem). */
+function isSubsystemType(type: string): boolean {
+  return type === 'subsystem' || type === 'for_iterator_subsystem'
+}
+
 /** True when a subsystem draws its name inside the block. */
 export function hasSubsystemName(data: GeomBlock): boolean {
-  return data.type === 'subsystem' && data.parameters?.showName !== false && !!data.name
+  return isSubsystemType(data.type) && data.parameters?.showName !== false && !!data.name
 }
 
 /** Estimated number of lines the name wraps to inside a block of this width. */
@@ -109,7 +114,7 @@ export function subsystemNameContentHeight(data: GeomBlock, blockWidth: number):
 
 export function getBlockWidth(data: GeomBlock): number {
   // Resized subsystems carry an explicit width.
-  if (data.type === 'subsystem' && typeof data.parameters?.width === 'number') {
+  if (isSubsystemType(data.type) && typeof data.parameters?.width === 'number') {
     return data.parameters.width
   }
   // Otherwise wide enough for the name on one line, within limits
@@ -194,7 +199,7 @@ export function getBlockHeight(
   inputCount: number,
   outputCount: number,
 ): number {
-  if (data.type === 'subsystem' && typeof data.parameters?.height === 'number') {
+  if (isSubsystemType(data.type) && typeof data.parameters?.height === 'number') {
     return data.parameters.height
   }
   return getIntrinsicBlockHeight(data, inputCount, outputCount)

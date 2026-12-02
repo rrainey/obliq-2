@@ -357,7 +357,7 @@ export function tuneModelLayoutSync(
  */
 function withDisplayOptions(block: BlockData, options: TuneLayoutOptions, summary: TuneLayoutSummary): BlockData {
   let next = block
-  if (options.subsystemPortLabels !== 'asis' && block.type === 'subsystem') {
+  if (options.subsystemPortLabels !== 'asis' && (block.type === 'subsystem' || block.type === 'for_iterator_subsystem')) {
     // Unlike showName, showPortNames is opt-in on the canvas: absent means
     // hidden. Writing it explicitly makes the result independent of that.
     const wanted = options.subsystemPortLabels === 'show'
@@ -370,7 +370,7 @@ function withDisplayOptions(block: BlockData, options: TuneLayoutOptions, summar
     // "All but Subsystem blocks": subsystems keep their names, everything
     // else is hidden. Written explicitly so the result does not depend on
     // whether the block predates the showName setting.
-    const wanted = block.type === 'subsystem'
+    const wanted = block.type === 'subsystem' || block.type === 'for_iterator_subsystem'
     if (next.parameters?.showName !== wanted) {
       next = { ...next, parameters: { ...(next.parameters || {}), showName: wanted } }
       if (!wanted) summary.namesHidden++
@@ -485,7 +485,7 @@ function tuneWith(
     let changed = false
 
     const recursed = blocks.map(block => {
-      if (block.type !== 'subsystem' || !Array.isArray(block.parameters?.sheets)) return block
+      if ((block.type !== 'subsystem' && block.type !== 'for_iterator_subsystem') || !Array.isArray(block.parameters?.sheets)) return block
       const original: Sheet[] = block.parameters!.sheets
       const nested = original.map(transformSheet)
       if (nested.every((n, i) => n === original[i])) return block

@@ -2,6 +2,7 @@
 
 import { Sheet } from '@/lib/modelStore'
 import { Breadcrumb, SheetPath } from '@/lib/types'
+import { isSubsystemLike } from '@/lib/subsystemReference'
 
 export function getSheetPath(sheets: Sheet[], targetSheetId: string): Breadcrumb[] {
   const breadcrumbs: Breadcrumb[] = []
@@ -32,7 +33,7 @@ export function getSheetPath(sheets: Sheet[], targetSheetId: string): Breadcrumb
       
       // Search in subsystems
       for (const block of sheet.blocks) {
-        if (block.type === 'subsystem' && block.parameters?.sheets) {
+        if (isSubsystemLike(block) && block.parameters?.sheets) {
           if (buildPath(block.parameters.sheets, newPath, sheet.id)) {
             return true
           }
@@ -54,7 +55,7 @@ export function getSheetPath(sheets: Sheet[], targetSheetId: string): Breadcrumb
         if (i < path.length - 1) {
           // Look for subsystem containing next level
           for (const block of sheet.blocks) {
-            if (block.type === 'subsystem' && block.parameters?.sheets) {
+            if (isSubsystemLike(block) && block.parameters?.sheets) {
               current = block.parameters.sheets
               break
             }

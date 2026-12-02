@@ -43,6 +43,16 @@ export interface SubsystemCodeResult {
   warnings: string[]
 }
 
+/** True when a segregated subsystem (or any nested segregated subsystem inside it) contains a unit_delay / Memory block. */
+export function subsystemHasMemoryDelay(sub: SubsystemInfo): boolean {
+  if ((sub.flattenedModel?.blocks || []).some(b => b.block.type === 'unit_delay')) {
+    return true
+  }
+  return (sub.flattenedModel?.segregatedSubsystems || []).some(child =>
+    subsystemHasMemoryDelay(child)
+  )
+}
+
 /**
  * Generates independent C code modules for segregated subsystems.
  *
@@ -101,6 +111,10 @@ export class SubsystemCodeGenerator {
 
   private hasNestedEnables(): boolean {
     return this.enableInfos.some(e => e.hasEnableInput)
+  }
+
+  private nestedSubsystems(): SubsystemInfo[] {
+    return this.info.flattenedModel.segregatedSubsystems || []
   }
 
   /** Shared C module type / file stem (not the parent instance field). */
@@ -168,6 +182,19 @@ export class SubsystemCodeGenerator {
     header += '#include <stdbool.h>\n'
     header += '#include <math.h>\n\n'
     header += '#ifndef M_PI\n#define M_PI 3.14159265358979323846\n#endif\n\n'
+
+    // Includes for any nested segregated subsystems
+    const nestedSubs = this.nestedSubsystems()
+    if (nestedSubs.length > 0) {
+      const seenHeaders = new Set<string>()
+      for (const sub of nestedSubs) {
+        const mod = sub.moduleTypeName || sub.sanitizedName
+        if (seenHeaders.has(mod)) continue
+        seenHeaders.add(mod)
+        header += `#include "${mod}.h"\n`
+      }
+      header += '\n'
+    }
 
     // Subsystem parameters as #define statements
     header += this.generateParameters()
@@ -483,8 +510,8 @@ export class SubsystemCodeGenerator {
 
     // Add signals for each block that produces output
     for (const block of this.info.flattenedModel.blocks) {
-      // Skip port blocks
-      if (block.block.type === 'input_port' || block.block.type === 'output_port') {
+      // Skip port blocks and nested segregated subsystems (embedded on outer struct)
+      if (block.block.type === 'input_port' || block.block.type === 'output_port' || block.isSegregated) {
         continue
       }
 
@@ -520,6 +547,7 @@ export class SubsystemCodeGenerator {
 
     // Add state variables for each stateful block
     for (const block of this.info.flattenedModel.blocks) {
+      if (block.isSegregated) continue
       try {
         const generator = BlockModuleFactory.getBlockModule(block.block.type)
         const named = this.asNamedBlock(block)
@@ -531,6 +559,13 @@ export class SubsystemCodeGenerator {
       } catch {
         continue
       }
+    }
+
+    // Embed states structs of stateful nested segregated subsystems
+    for (const sub of this.nestedSubsystems()) {
+      if (!sub.hasState) continue
+      const mod = sub.moduleTypeName || sub.sanitizedName
+      members.push(`    ${mod}_states_t ${sub.sanitizedName}; /* Nested segregated subsystem states */`)
     }
 
     if (members.length === 0) {
@@ -621,6 +656,12 @@ export class SubsystemCodeGenerator {
       members.push(
         `    int iteration_index; /* Set by parent each for-iterator pass */`
       )
+    }
+
+    // Embed nested segregated subsystem instances
+    for (const sub of this.nestedSubsystems()) {
+      const mod = sub.moduleTypeName || sub.sanitizedName
+      members.push(`    ${mod}_t ${sub.sanitizedName}; /* Nested segregated subsystem: ${sub.subsystemName} */`)
     }
 
     return CCodeBuilder.generateStruct(name, members, `Main subsystem structure for ${this.info.subsystemName}`)
@@ -738,9 +779,34 @@ export class SubsystemCodeGenerator {
     // Block-specific initialization (unit_delay ICs, etc.)
     code += '    /* Block-specific initialization */\n'
     for (const block of this.info.flattenedModel.blocks) {
+      if (block.isSegregated) continue
       const initCode = this.generateBlockInit(block)
       if (initCode) {
         code += initCode
+      }
+    }
+
+    // Initialize nested segregated subsystems
+    const nestedSubs = this.nestedSubsystems()
+    if (nestedSubs.length > 0) {
+      code += '\n    /* Initialize nested segregated subsystems */\n'
+      for (const sub of nestedSubs) {
+        const mod = sub.moduleTypeName || sub.sanitizedName
+        const field = sub.sanitizedName
+        if (sub.sharedModule && (sub.instanceParameters || []).length > 0) {
+          code += this.generateInstanceParamsLiteral(sub, mod, field)
+          code += `    ${mod}_init(&model->${field}, &__params_${field});\n`
+        } else if (sub.sharedModule) {
+          code += `    ${mod}_init(&model->${field}, NULL);\n`
+        } else {
+          code += `    ${mod}_init(&model->${field});\n`
+        }
+        code += `    model->${field}.dt = model->dt;\n`
+        code += `    model->${field}.time = model->time;\n`
+        code += `    model->${field}.sample_tick = model->sample_tick;\n`
+        if (sub.hasState) {
+          code += `    memcpy(&model->states.${field}, &model->${field}.states, sizeof(model->states.${field}));\n`
+        }
       }
     }
 
@@ -749,6 +815,38 @@ export class SubsystemCodeGenerator {
     }
 
     code += '}\n'
+    return code
+  }
+
+  /** Emit `Type_params_t __params_field = { .name = value, ... };` for nested shared modules. */
+  private generateInstanceParamsLiteral(
+    sub: SubsystemInfo,
+    mod: string,
+    field: string
+  ): string {
+    const params = sub.instanceParameters || []
+    const parts: string[] = []
+    for (const p of params) {
+      const safe = CCodeBuilder.sanitizeIdentifier(p.name)
+      const v = p.value
+      let formatted: string
+      if (typeof v === 'number') formatted = String(v)
+      else if (typeof v === 'boolean') formatted = v ? '1' : '0'
+      else if (Array.isArray(v) && v.length > 0 && Array.isArray(v[0])) {
+        formatted = `{${(v as number[][]).map(row => `{${row.map(n => String(n)).join(', ')}}`).join(', ')}}`
+      } else if (Array.isArray(v)) {
+        formatted = `{${(v as number[]).map(n => String(n)).join(', ')}}`
+      } else if (p.defaultValue) {
+        formatted = p.defaultValue
+      } else {
+        formatted = '0'
+      }
+      parts.push(`        .${safe} = ${formatted}`)
+    }
+    let code = `    ${mod}_params_t __params_${field} = {\n`
+    code += parts.join(',\n')
+    if (parts.length) code += '\n'
+    code += `    };\n`
     return code
   }
 
@@ -843,6 +941,15 @@ export class SubsystemCodeGenerator {
     for (const block of executionOrder) {
       // Skip port blocks
       if (block.block.type === 'input_port' || block.block.type === 'output_port') {
+        continue
+      }
+
+      // Nested segregated subsystem / For Iterator Subsystem call
+      if (block.isSegregated) {
+        const nestedCode = this.generateNestedSegregatedCall(block)
+        if (nestedCode) {
+          code += this.wrapWithExecutionGates(block, nestedCode)
+        }
         continue
       }
 
@@ -1009,23 +1116,168 @@ export class SubsystemCodeGenerator {
     const name = this.typeName()
     const executionOrder = this.calculateExecutionOrder()
     const body = this.generateDeferredStateUpdates(executionOrder, 'post_integration')
+    let subCalls = ''
+    for (const sub of this.nestedSubsystems()) {
+      if (subsystemHasMemoryDelay(sub)) {
+        const mod = sub.moduleTypeName || sub.sanitizedName
+        if (sub.hasState) {
+          subCalls += `    memcpy(&model->${sub.sanitizedName}.states, &model->states.${sub.sanitizedName}, sizeof(model->${sub.sanitizedName}.states));\n`
+        }
+        subCalls += `    ${mod}_update_memory_states(&model->${sub.sanitizedName});\n`
+        if (sub.hasState) {
+          subCalls += `    memcpy(&model->states.${sub.sanitizedName}, &model->${sub.sanitizedName}.states, sizeof(model->states.${sub.sanitizedName}));\n`
+        }
+      }
+    }
     let code = CCodeBuilder.generateCommentBlock([
       'Deferred discrete state updates (unit_delay and Memory): state = u',
       'Called by the parent after RK4 / Euler, once per major step.'
     ])
     code += `void ${name}_update_memory_states(${name}_t* model) {\n`
-    if (!body.trim()) {
+    if (!body.trim() && !subCalls) {
       code += '    (void)model;\n'
     } else {
-      code += body
+      if (body.trim()) code += body
+      if (subCalls) code += subCalls
     }
     code += '}\n'
     return code
   }
 
-  /** True when this subsystem has a unit_delay block (every delayMode). */
+  /** True when this subsystem (or a nested segregated subsystem) has a unit_delay block. */
   private hasMemoryDelayBlocks(): boolean {
-    return this.info.flattenedModel.blocks.some(b => b.block.type === 'unit_delay')
+    return subsystemHasMemoryDelay(this.info)
+  }
+
+  private generateNestedSegregatedCall(block: FlattenedBlock): string {
+    const subInfo = this.nestedSubsystems().find(s => s.subsystemId === block.originalId)
+    if (!subInfo) {
+      return `    /* Error: Nested segregated subsystem info not found for ${block.block.name} */\n`
+    }
+
+    const field = subInfo.sanitizedName
+    const mod = subInfo.moduleTypeName || subInfo.sanitizedName
+    let code = `\n    /* Nested segregated subsystem: ${block.block.name} */\n`
+
+    if (subInfo.hasState) {
+      code += `    memcpy(&model->${field}.states, &model->states.${field}, sizeof(model->${field}.states));\n`
+    }
+
+    // Sync timebase
+    code += `    model->${field}.time = model->time;\n`
+    code += `    model->${field}.dt = model->dt;\n`
+    code += `    model->${field}.sample_tick = model->sample_tick;\n`
+
+    // Sync shared data stores parent -> child
+    const parentStoreNames = new Set(this.dataStores.map(s => s.name))
+    const sharedStores = (subInfo.flattenedModel.dataStores || []).filter(s =>
+      parentStoreNames.has(s.name)
+    )
+    for (const store of sharedStores) {
+      const sn = CCodeBuilder.sanitizeIdentifier(store.name)
+      if ((store.dataType || '').includes('[')) {
+        code += `    memcpy(&model->${field}.data_stores.${sn}, &model->data_stores.${sn}, sizeof(model->${field}.data_stores.${sn}));\n`
+      } else {
+        code += `    model->${field}.data_stores.${sn} = model->data_stores.${sn};\n`
+      }
+    }
+
+    // Copy inputs from enclosing subsystem to nested child
+    for (const port of subInfo.inputPorts) {
+      const inputExpr = this.getInputExpressionForPort(block, port.index)
+      if (inputExpr) {
+        if (port.dataType.includes('[')) {
+          code += `    memcpy(&model->${field}.inputs.${port.sanitizedName}, &${inputExpr}, sizeof(model->${field}.inputs.${port.sanitizedName}));\n`
+        } else {
+          code += `    model->${field}.inputs.${port.sanitizedName} = ${inputExpr};\n`
+        }
+      }
+    }
+
+    const enableExpr = subInfo.hasEnableInput
+      ? (this.getInputExpressionForPort(block, -1) || '1')
+      : null
+
+    const fi = subInfo.forIterator
+    if (fi) {
+      const lim = fi.iterationLimit
+      const base = fi.indexBase
+      const end = base === 0 ? lim : lim + 1
+      code += `    /* For Iterator: ${lim} pass(es), indexBase=${base}, resetStates=${fi.resetStates}, accumulate=${fi.accumulateOutputs} */\n`
+      code += `    {\n`
+      const accDecl = (port: { dataType: string; sanitizedName: string }): string => {
+        const m = port.dataType.match(/^(\w+)((?:\[\d+\])+)$/)
+        return m ? `${m[1]} __fi_acc_${port.sanitizedName}${m[2]}` : `double __fi_acc_${port.sanitizedName}[1]`
+      }
+      if (fi.accumulateOutputs) {
+        for (const port of subInfo.outputPorts) {
+          if (port.dataType.includes('[')) {
+            code += `    ${accDecl(port)};\n`
+            code += `    memset(&__fi_acc_${port.sanitizedName}, 0, sizeof(__fi_acc_${port.sanitizedName}));\n`
+          } else {
+            code += `    double __fi_acc_${port.sanitizedName} = 0.0;\n`
+          }
+        }
+      }
+      code += `    for (int __fi = ${base}; __fi < ${end}; ++__fi) {\n`
+      code += `        model->${field}.iteration_index = __fi;\n`
+      if (fi.resetStates === 'reset') {
+        code += `        ${mod}_reset_states(&model->${field});\n`
+      }
+      if (enableExpr !== null) {
+        code += `        model->${field}.enabled = (${enableExpr}) > 0.5 ? 1 : 0;\n`
+        code += `        if (model->${field}.enabled) {\n`
+        code += `            ${mod}_compute_outputs(&model->${field});\n`
+        code += `        }\n`
+      } else {
+        code += `        ${mod}_compute_outputs(&model->${field});\n`
+      }
+      if (fi.accumulateOutputs) {
+        for (const port of subInfo.outputPorts) {
+          if (!port.dataType.includes('[')) {
+            code += `        __fi_acc_${port.sanitizedName} += model->${field}.outputs.${port.sanitizedName};\n`
+          } else {
+            const acc = `__fi_acc_${port.sanitizedName}`
+            const bt = port.dataType.match(/^(\w+)/)?.[1] || 'double'
+            code += `        {\n`
+            code += `            ${bt} *__a = (${bt} *)&${acc};\n`
+            code += `            const ${bt} *__o = (const ${bt} *)&model->${field}.outputs.${port.sanitizedName};\n`
+            code += `            for (size_t __k = 0; __k < sizeof(${acc}) / sizeof(${bt}); ++__k) __a[__k] += __o[__k];\n`
+            code += `        }\n`
+          }
+        }
+      }
+      code += `    }\n`
+      if (fi.accumulateOutputs) {
+        for (const port of subInfo.outputPorts) {
+          if (!port.dataType.includes('[')) {
+            code += `    model->${field}.outputs.${port.sanitizedName} = __fi_acc_${port.sanitizedName};\n`
+          } else {
+            code += `    memcpy(&model->${field}.outputs.${port.sanitizedName}, &__fi_acc_${port.sanitizedName}, sizeof(__fi_acc_${port.sanitizedName}));\n`
+          }
+        }
+      }
+      code += `    }\n`
+    } else if (enableExpr !== null) {
+      code += `    model->${field}.enabled = (${enableExpr}) > 0.5 ? 1 : 0;\n`
+      code += `    if (model->${field}.enabled) {\n`
+      code += `        ${mod}_compute_outputs(&model->${field});\n`
+      code += `    }\n`
+    } else {
+      code += `    ${mod}_compute_outputs(&model->${field});\n`
+    }
+
+    // Sync shared data stores child -> parent
+    for (const store of sharedStores) {
+      const sn = CCodeBuilder.sanitizeIdentifier(store.name)
+      if ((store.dataType || '').includes('[')) {
+        code += `    memcpy(&model->data_stores.${sn}, &model->${field}.data_stores.${sn}, sizeof(model->data_stores.${sn}));\n`
+      } else {
+        code += `    model->data_stores.${sn} = model->${field}.data_stores.${sn};\n`
+      }
+    }
+
+    return code
   }
 
   private generateBlockComputation(block: FlattenedBlock): string {
@@ -1098,6 +1350,7 @@ export class SubsystemCodeGenerator {
 
     // Generate derivative computation for each stateful block
     for (const block of this.info.flattenedModel.blocks) {
+      if (block.isSegregated) continue
       try {
         const generator = BlockModuleFactory.getBlockModule(block.block.type) as any
         const named = this.asNamedBlock(block)
@@ -1120,6 +1373,15 @@ export class SubsystemCodeGenerator {
       }
     }
 
+    // Delegate derivative computation to stateful nested segregated subsystems
+    for (const sub of this.nestedSubsystems()) {
+      if (!sub.hasState) continue
+      const mod = sub.moduleTypeName || sub.sanitizedName
+      const field = sub.sanitizedName
+      code += `    /* Nested segregated subsystem derivatives: ${sub.subsystemName} */\n`
+      code += `    ${mod}_compute_derivatives(&model->${field}, &current_states->${field}, &derivatives->${field});\n`
+    }
+
     code += '}\n'
     return code
   }
@@ -1136,11 +1398,26 @@ export class SubsystemCodeGenerator {
     // Reset integrators and unit delays / Memory (For Iterator ResetStates=reset)
     for (const block of this.info.flattenedModel.blocks) {
       if (block.block.type === 'integrator') {
-        const safeName = this.signalName(block)
-        const initialCondition = block.block.parameters?.initialCondition ?? 0
+        const named = this.asNamedBlock(block)
+        const outputType = this.getBlockOutputType(block)
+        const generator = BlockModuleFactory.getBlockModule('integrator')
+        // Prefer initialValue (standard Integrator parameter), fall back to legacy initialCondition
+        const blockForReset =
+          named.parameters?.initialValue === undefined &&
+          named.parameters?.initialCondition !== undefined
+            ? {
+                ...named,
+                parameters: {
+                  ...named.parameters,
+                  initialValue: named.parameters.initialCondition
+                }
+              }
+            : named
 
         code += `    /* Reset ${block.flattenedName || block.block.name} */\n`
-        code += `    model->states.${safeName}_states[0] = ${initialCondition};\n`
+        if (generator.generateInitialization) {
+          code += generator.generateInitialization(blockForReset, outputType)
+        }
       } else if (block.block.type === 'unit_delay') {
         const safeName = this.signalName(block)
         const x0 =
@@ -1158,6 +1435,18 @@ export class SubsystemCodeGenerator {
         } else {
           code += `    model->states.${safeName}_state = 0;\n`
         }
+      }
+    }
+
+    // Reset nested segregated subsystems that expose a reset function
+    for (const sub of this.nestedSubsystems()) {
+      if (!sub.hasResetInput) continue
+      const mod = sub.moduleTypeName || sub.sanitizedName
+      const field = sub.sanitizedName
+      code += `    /* Reset nested segregated subsystem: ${sub.subsystemName} */\n`
+      code += `    ${mod}_reset_states(&model->${field});\n`
+      if (sub.hasState) {
+        code += `    memcpy(&model->states.${field}, &model->${field}.states, sizeof(model->states.${field}));\n`
       }
     }
 
@@ -1223,6 +1512,16 @@ export class SubsystemCodeGenerator {
         return `model->inputs.${inputPort.sanitizedName}`
       }
       return `model->inputs.${CCodeBuilder.sanitizeIdentifier(portName)}`
+    }
+
+    if (sourceBlock.isSegregated) {
+      const subInfo = this.nestedSubsystems().find(s => s.subsystemId === sourceBlock.originalId)
+      if (subInfo) {
+        const port = subInfo.outputPorts.find(p => p.index === sourcePortIndex) || subInfo.outputPorts[0]
+        if (port) {
+          return `model->${subInfo.sanitizedName}.outputs.${port.sanitizedName}`
+        }
+      }
     }
 
     const memberName = getSignalMemberName(

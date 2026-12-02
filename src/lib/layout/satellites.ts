@@ -501,7 +501,7 @@ export function arrangeSide(
 export function portLabelWidth(block: BlockData, side: SatelliteSide, port: number): number {
   const shows = block.type !== 'multiply' && (block.parameters?.showPortNames || block.type === 'body2quaternion_rates')
   if (!shows) return 0
-  if (block.type === 'subsystem') {
+  if (block.type === 'subsystem' || block.type === 'for_iterator_subsystem') {
     const names = (side === 'east' ? block.parameters?.outputPorts : block.parameters?.inputPorts) ?? []
     const name = names[port]
     return name ? Math.ceil(subsystemNameTextWidth(String(name)) * NAME_FONT_SCALE) : 0

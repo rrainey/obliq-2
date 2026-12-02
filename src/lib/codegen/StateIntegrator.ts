@@ -112,30 +112,28 @@ export class StateIntegrator {
   }
 
   /**
-   * Generate Euler state update for segregated subsystems
+   * Generate Euler state update for segregated subsystems (including nested segregated subsystems)
    */
   private generateSubsystemEulerUpdate(): string {
     let code = ''
-    const statefulSubs = this.getStatefulSubsystems()
+    const entries = this.getStatefulSubsystemEntries()
 
-    for (const sub of statefulSubs) {
-      const subName = sub.sanitizedName
+    for (const { sub, statePath, enableGuards } of entries) {
       const statefulBlocks = this.getSubsystemStatefulBlocks(sub)
 
       if (statefulBlocks.length === 0) continue
 
-      code += `    /* Subsystem: ${sub.subsystemName} */\n`
+      code += `    /* Subsystem: ${sub.subsystemName} (${statePath}) */\n`
 
-      // Check enable state if subsystem has enable input
-      if (sub.hasEnableInput) {
-        code += `    if (model->${subName}.enabled) {\n`
+      if (enableGuards.length > 0) {
+        code += `    if (${enableGuards.join(' && ')}) {\n`
         for (const block of statefulBlocks) {
-          code += this.generateSubsystemEulerBlockUpdate(block, sub, 2)
+          code += this.generateSubsystemEulerBlockUpdate(block, sub, 2, statePath)
         }
         code += '    }\n'
       } else {
         for (const block of statefulBlocks) {
-          code += this.generateSubsystemEulerBlockUpdate(block, sub, 1)
+          code += this.generateSubsystemEulerBlockUpdate(block, sub, 1, statePath)
         }
       }
     }
@@ -149,10 +147,11 @@ export class StateIntegrator {
   private generateSubsystemEulerBlockUpdate(
     block: FlattenedBlock,
     sub: SubsystemInfo,
-    indentLevel: number = 1
+    indentLevel: number = 1,
+    statePath: string = sub.sanitizedName
   ): string {
     const indent = '    '.repeat(indentLevel)
-    const subName = sub.sanitizedName
+    const subName = statePath
     let code = ''
 
     // Prefer flattened name for uniqueness; segregated subsystem states nest under subName
@@ -409,11 +408,11 @@ export class StateIntegrator {
         code += update
       }
     }
-    for (const sub of this.getStatefulSubsystems()) {
-      const update = this.generateSubsystemStateUpdateFor(sub, 'model->states', 'rk4_major.states', derivative, factor)
+    for (const { sub, statePath, enableGuards } of this.getStatefulSubsystemEntries()) {
+      const update = this.generateSubsystemStateUpdateFor(sub, 'model->states', 'rk4_major.states', derivative, factor, statePath)
       if (!update) continue
-      if (sub.hasEnableInput) {
-        code += `    if (model->${sub.sanitizedName}.enabled) {\n`
+      if (enableGuards.length > 0) {
+        code += `    if (${enableGuards.join(' && ')}) {\n`
         code += CCodeBuilder.indent(update, 1)
         if (!code.endsWith('\n')) code += '\n'
         code += '    }\n'
@@ -496,9 +495,9 @@ export class StateIntegrator {
       }
     }
 
-    // Segregated subsystem derivative fields live under s->SubName.*
-    for (const sub of this.getStatefulSubsystems()) {
-      const subName = sub.sanitizedName
+    // Segregated subsystem derivative fields live under s->SubName.* (and nested paths)
+    for (const { sub, statePath } of this.getStatefulSubsystemEntries()) {
+      const subName = statePath
       for (const block of this.getSubsystemStatefulBlocks(sub)) {
         const safeName = CCodeBuilder.sanitizeIdentifier(block.flattenedName || block.block.name)
         const typeInfo = this.getSubsystemBlockTypeInfo(sub, block)
@@ -611,11 +610,12 @@ export class StateIntegrator {
     dest: string,
     source: string,
     derivative: string,
-    factor: string
+    factor: string,
+    statePath: string = sub.sanitizedName
   ): string {
     let code = ''
     {
-      const subName = sub.sanitizedName
+      const subName = statePath
       const statefulBlocks = this.getSubsystemStatefulBlocks(sub)
 
       if (statefulBlocks.length === 0) return ''
@@ -694,30 +694,28 @@ export class StateIntegrator {
   }
 
   /**
-   * Generate RK4 final state update for segregated subsystems
+   * Generate RK4 final state update for segregated subsystems (including nested segregated subsystems)
    */
   private generateSubsystemRK4FinalUpdate(): string {
     let code = ''
-    const statefulSubs = this.getStatefulSubsystems()
+    const entries = this.getStatefulSubsystemEntries()
 
-    for (const sub of statefulSubs) {
-      const subName = sub.sanitizedName
+    for (const { sub, statePath, enableGuards } of entries) {
       const statefulBlocks = this.getSubsystemStatefulBlocks(sub)
 
       if (statefulBlocks.length === 0) continue
 
-      code += `    /* Subsystem: ${sub.subsystemName} */\n`
+      code += `    /* Subsystem: ${sub.subsystemName} (${statePath}) */\n`
 
-      // Check enable state if subsystem has enable input
-      if (sub.hasEnableInput) {
-        code += `    if (model->${subName}.enabled) {\n`
+      if (enableGuards.length > 0) {
+        code += `    if (${enableGuards.join(' && ')}) {\n`
         for (const block of statefulBlocks) {
-          code += this.generateSubsystemRK4BlockUpdate(block, sub, 2)
+          code += this.generateSubsystemRK4BlockUpdate(block, sub, 2, statePath)
         }
         code += '    }\n'
       } else {
         for (const block of statefulBlocks) {
-          code += this.generateSubsystemRK4BlockUpdate(block, sub, 1)
+          code += this.generateSubsystemRK4BlockUpdate(block, sub, 1, statePath)
         }
       }
     }
@@ -733,10 +731,11 @@ export class StateIntegrator {
   private generateSubsystemRK4BlockUpdate(
     block: FlattenedBlock,
     sub: SubsystemInfo,
-    indentLevel: number = 1
+    indentLevel: number = 1,
+    statePath: string = sub.sanitizedName
   ): string {
     const indent = '    '.repeat(indentLevel)
-    const subName = sub.sanitizedName
+    const subName = statePath
     let code = ''
 
     const safeName = CCodeBuilder.sanitizeIdentifier(block.flattenedName || block.block.name)
@@ -1126,6 +1125,31 @@ export class StateIntegrator {
   private getStatefulSubsystems(): SubsystemInfo[] {
     if (!this.model.segregatedSubsystems) return []
     return this.model.segregatedSubsystems.filter(sub => sub.hasState)
+  }
+
+  /**
+   * Recursively collect stateful segregated subsystems with their dotted struct
+   * path (e.g. `Outer.Inner`) and accumulated enable guards.
+   */
+  private getStatefulSubsystemEntries(
+    subs: SubsystemInfo[] = this.model.segregatedSubsystems || [],
+    prefix: string = '',
+    enableGuards: string[] = []
+  ): Array<{ sub: SubsystemInfo; statePath: string; enableGuards: string[] }> {
+    const out: Array<{ sub: SubsystemInfo; statePath: string; enableGuards: string[] }> = []
+    for (const sub of subs) {
+      if (!sub.hasState) continue
+      const statePath = prefix ? `${prefix}.${sub.sanitizedName}` : sub.sanitizedName
+      const guards = sub.hasEnableInput
+        ? [...enableGuards, `model->${statePath}.enabled`]
+        : enableGuards
+      out.push({ sub, statePath, enableGuards: guards })
+      const nested = sub.flattenedModel?.segregatedSubsystems || []
+      if (nested.length > 0) {
+        out.push(...this.getStatefulSubsystemEntries(nested, statePath, guards))
+      }
+    }
+    return out
   }
 
   /**

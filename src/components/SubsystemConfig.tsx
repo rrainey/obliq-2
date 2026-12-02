@@ -2,7 +2,7 @@
 'use client'
 
 import { useMemo, useState } from 'react'
-import { Modal, TextInput, Select, Button, Stack, Group, Alert, Text, Table, ActionIcon, Checkbox, Divider, Collapse, Paper } from '@mantine/core'
+import { Modal, TextInput, NumberInput, Select, Button, Stack, Group, Alert, Text, Table, ActionIcon, Checkbox, Divider, Collapse, Paper } from '@mantine/core'
 import { IconInfoCircle, IconPlus, IconPencil, IconTrash, IconExternalLink, IconCheck, IconX, IconChevronDown } from '@tabler/icons-react'
 import { BlockData } from './BlockNode'
 import type { WireData } from './Wire'
@@ -62,6 +62,7 @@ export default function SubsystemConfig({
   onSyncReferences,
   onOpenDefinition
 }: SubsystemConfigProps) {
+  const isForIterator = block.type === 'for_iterator_subsystem'
   const isReference = isSubsystemReference(block)
   const definition = isReference
     ? resolveSubsystemDefinition(block, allBlocks.length ? allBlocks : [block])
@@ -75,8 +76,24 @@ export default function SubsystemConfig({
   const [editingSheetName, setEditingSheetName] = useState('')
   const [showEnableInput, setShowEnableInput] = useState(block.parameters?.showEnableInput || false)
   const [showPortNames, setShowPortNames] = useState(block.parameters?.showPortNames || false)
-  const [codeGenStrategy, setCodeGenStrategy] = useState<CodeGenStrategy>(
-    (block.parameters?.codeGenStrategy as CodeGenStrategy) || 'flatten'
+  const [codeGenStrategy, setCodeGenStrategy] = useState<CodeGenStrategy>(() => {
+    const raw = block.parameters?.codeGenStrategy as CodeGenStrategy | undefined
+    if (isForIterator) {
+      return raw === 'segregated' || raw === 'segregated_atomic' ? raw : 'segregated_atomic'
+    }
+    return raw || 'flatten'
+  })
+  const [iterationLimit, setIterationLimit] = useState<number>(
+    Math.max(1, Math.trunc(Number(block.parameters?.iterationLimit ?? 1)) || 1)
+  )
+  const [indexBase, setIndexBase] = useState<string>(
+    block.parameters?.indexBase === 0 ? '0' : '1'
+  )
+  const [resetStates, setResetStates] = useState<'held' | 'reset'>(
+    block.parameters?.resetStates === 'reset' ? 'reset' : 'held'
+  )
+  const [accumulateOutputs, setAccumulateOutputs] = useState<boolean>(
+    !!block.parameters?.accumulateOutputs
   )
   const [parameters, setParameters] = useState<ModelParameter[]>(block.parameters?.parameters || [])
   const [editingParamIndex, setEditingParamIndex] = useState<number | null>(null)
@@ -299,10 +316,18 @@ export default function SubsystemConfig({
       outputPorts: cleanedOutputs,
       showEnableInput,
       showPortNames,
-      codeGenStrategy,
-      parameters: (codeGenStrategy === 'segregated' || codeGenStrategy === 'segregated_atomic') ? parameters : [],
+      codeGenStrategy: isForIterator && codeGenStrategy === 'flatten' ? 'segregated_atomic' : codeGenStrategy,
+      parameters: (isForIterator || codeGenStrategy === 'segregated' || codeGenStrategy === 'segregated_atomic') ? parameters : [],
       isReference: false,
       subsystemFunction: subsystemFunction ?? undefined,
+      ...(isForIterator
+        ? {
+            iterationLimit: Math.max(1, Math.trunc(Number(iterationLimit) || 1)),
+            indexBase: indexBase === '0' ? 0 : 1,
+            resetStates,
+            accumulateOutputs,
+          }
+        : {}),
     })
     onUpdate(blockParams)
 
@@ -497,7 +522,7 @@ export default function SubsystemConfig({
     <Modal
       opened={true}
       onClose={onClose}
-      title={`Configure Subsystem: ${block.name}`}
+      title={isForIterator ? `Configure For Iterator Subsystem: ${block.name}` : `Configure Subsystem: ${block.name}`}
       size="xl"
       centered
     >
@@ -649,10 +674,54 @@ export default function SubsystemConfig({
             <Select
               label="Code Generation Strategy"
               value={codeGenStrategy}
-              onChange={(val) => setCodeGenStrategy((val || 'flatten') as CodeGenStrategy)}
-              data={CODE_GEN_STRATEGY_OPTIONS.map(o => ({ value: o.value, label: o.label }))}
+              onChange={(val) => setCodeGenStrategy((val || (isForIterator ? 'segregated_atomic' : 'flatten')) as CodeGenStrategy)}
+              data={(isForIterator
+                ? CODE_GEN_STRATEGY_OPTIONS.filter(o => o.value !== 'flatten')
+                : CODE_GEN_STRATEGY_OPTIONS
+              ).map(o => ({ value: o.value, label: o.label }))}
               description={CODE_GEN_STRATEGY_OPTIONS.find(o => o.value === codeGenStrategy)?.description}
             />
+
+            {isForIterator && (
+              <>
+                <Divider label="For Iterator Settings" labelPosition="left" />
+                <Group grow>
+                  <NumberInput
+                    label="Iteration Limit"
+                    value={iterationLimit}
+                    onChange={(v) => setIterationLimit(typeof v === 'number' ? Math.max(1, Math.trunc(v)) : 1)}
+                    min={1}
+                    allowDecimal={false}
+                    description="Number of passes per time step (>= 1)"
+                  />
+                  <Select
+                    label="Index Base"
+                    value={indexBase}
+                    onChange={(v) => setIndexBase(v === '0' ? '0' : '1')}
+                    data={[
+                      { value: '1', label: '1-based (1 .. N)' },
+                      { value: '0', label: '0-based (0 .. N-1)' },
+                    ]}
+                    description="Starting value of Iteration Index blocks"
+                  />
+                </Group>
+                <Select
+                  label="Reset States"
+                  value={resetStates}
+                  onChange={(v) => setResetStates(v === 'reset' ? 'reset' : 'held')}
+                  data={[
+                    { value: 'held', label: 'Held (keep states across passes)' },
+                    { value: 'reset', label: 'Reset (reset states before each pass)' },
+                  ]}
+                />
+                <Checkbox
+                  label="Accumulate Outputs"
+                  description="Sum the outputs across all passes instead of keeping only the last pass"
+                  checked={accumulateOutputs}
+                  onChange={(e) => setAccumulateOutputs(e.currentTarget.checked)}
+                />
+              </>
+            )}
           </>
         )}
 

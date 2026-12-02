@@ -8,6 +8,7 @@ import { getAllSheets } from '@/lib/api-support/sheet-search';
 import { isValidType, getTypeValidationError } from '@/lib/typeValidator';
 import { isValidC99Initializer, getC99InitializerError } from '@/lib/c99InitializerValidator';
 import { loadModelData, persistModelData } from '@/lib/api-support/auth';
+import { isSubsystemLike } from '@/lib/subsystemReference';
 
 /**
  * Find a block by ID across all sheets (including nested subsystem sheets)
@@ -105,8 +106,8 @@ export async function handleAddBlockParameter(ctx: HandlerContext): Promise<Next
 
   const { block } = result;
 
-  // Verify it's a subsystem block
-  if (block.type !== 'subsystem') {
+  // Verify it's a subsystem block (including for_iterator_subsystem)
+  if (!isSubsystemLike(block)) {
     return errorResponse(
       'Only subsystem blocks can have parameters',
       'NOT_A_SUBSYSTEM',
@@ -114,7 +115,10 @@ export async function handleAddBlockParameter(ctx: HandlerContext): Promise<Next
     );
   }
 
-  // Initialize parameters array if it doesn't exist
+  // Initialize parameters object and array if they don't exist
+  if (!block.parameters) {
+    block.parameters = {};
+  }
   if (!block.parameters.parameters) {
     block.parameters.parameters = [];
   }

@@ -1114,14 +1114,10 @@ Outputs start evenly spaced across the search range, and stay in place while no 
 
 **Enable**: When the enable input is 0.5 or less, no pass of the body runs, and the outputs hold their last values.
 
-**Nesting**: A flattened Subsystem in the body is permitted. A For Iterator Subsystem or a segregated Subsystem in the body is not supported. The generated C does not compile. This limit applies to each segregated module in a segregated module.
+**Nesting**: A flattened Subsystem, a segregated Subsystem, or another For Iterator Subsystem is permitted in the body. Each nested segregated module compiles into its own C module and is called by the parent module.
 
 **Code generation**: The body is a separate C module `<Name>.c`. The parent calls `<Name>_compute_outputs()` in a C `for` loop:
 `for (int __fi = 1; __fi < 6; ++__fi) { model->Loop.iteration_index = __fi; Loop_compute_outputs(&model->Loop); }`
-
-**Limits**:
-- The editor does not show the block on the palette. The canvas cannot open the body sheet. Create the block through the Model Builder API or the MCP server, or import a model JSON file.
-- The editor type propagation does not look into the body. **Validate Model** shows a warning for each wire from the block, and for the wires after it: "Unable to determine signal type". Code generation finds the types, and the check before a simulation run shows no warning.
 
 **Example**: Sum of `u * i` for `i = 1, 2, 3`. In the body, connect the Input Port `u` and an Iteration Index to a Multiply block, and the Multiply block to the Output Port `y`. Set `iterationLimit` to `3`, `indexBase` to `1` and `accumulateOutputs` to `true`. For `u = 2` the output is `12`. With `accumulateOutputs` set to `false`, the output is `6` (the last pass).
 

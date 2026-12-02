@@ -6,6 +6,7 @@ import { HandlerContext } from '@/lib/api-support/types';
 import { successResponse, errorResponse, ErrorResponses } from '@/lib/api-support/responses';
 import { findSheetRecursively, getAllSheets } from '@/lib/api-support/sheet-search';
 import { loadModelData } from '@/lib/api-support/auth';
+import { isSubsystemLike } from '@/lib/subsystemReference';
 
 /**
  * Find a block by ID across all sheets (including nested subsystem sheets)
@@ -55,8 +56,8 @@ export async function handleListBlockParameters(ctx: HandlerContext): Promise<Ne
 
   const { block } = result;
 
-  // Verify it's a subsystem block
-  if (block.type !== 'subsystem') {
+  // Verify it's a subsystem block (including for_iterator_subsystem)
+  if (!isSubsystemLike(block)) {
     return errorResponse(
       'Only subsystem blocks can have parameters',
       'NOT_A_SUBSYSTEM',
@@ -117,8 +118,8 @@ export async function handleGetBlockParameter(ctx: HandlerContext): Promise<Next
 
   const { block } = result;
 
-  // Verify it's a subsystem block
-  if (block.type !== 'subsystem') {
+  // Verify it's a subsystem block (including for_iterator_subsystem)
+  if (!isSubsystemLike(block)) {
     return errorResponse(
       'Only subsystem blocks can have parameters',
       'NOT_A_SUBSYSTEM',

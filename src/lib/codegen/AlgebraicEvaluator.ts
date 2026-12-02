@@ -4,6 +4,7 @@ import { FlattenedModel, FlattenedBlock, withFlattenedSampleParams } from './Mod
 import { CCodeBuilder } from './CCodeBuilder'
 import { BlockModuleFactory } from '../blocks/BlockModuleFactory'
 import { SubsystemInfo } from './SubsystemInfo'
+import { subsystemHasMemoryDelay } from './SubsystemCodeGenerator'
 import { CodeGenContext } from '../blocks/BlockModule'
 import { getSignalMemberName } from './signalMemberName'
 import { EnableEvaluator } from './EnableEvaluator'
@@ -423,11 +424,11 @@ export class AlgebraicEvaluator {
     // RK4, so the inner state transitions also fire once per major step.
     let subCalls = ''
     for (const sub of this.model.segregatedSubsystems || []) {
-      const hasDeferred = (sub.flattenedModel?.blocks || []).some(
-        b => b.block.type === 'unit_delay'
-      )
-      if (hasDeferred) {
+      if (subsystemHasMemoryDelay(sub)) {
         subCalls += `    ${(sub.moduleTypeName || sub.sanitizedName)}_update_memory_states(&model->${sub.sanitizedName});\n`
+        if (sub.hasState) {
+          subCalls += `    memcpy(&model->states.${sub.sanitizedName}, &model->${sub.sanitizedName}.states, sizeof(model->states.${sub.sanitizedName}));\n`
+        }
       }
     }
     if (!body.trim() && !subCalls) {

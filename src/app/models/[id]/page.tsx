@@ -71,6 +71,8 @@ import EdgeDetectConfig from '@/components/EdgeDetectConfig'
 import AtmosphereConfig from '@/components/AtmosphereConfig'
 import IntegratorConfig from '@/components/IntegratorConfig'
 import UnitDelayConfig from '@/components/UnitDelayConfig'
+import DerivativeConfig from '@/components/DerivativeConfig'
+import VariableTransportDelayConfig from '@/components/VariableTransportDelayConfig'
 import OrientationConversionConfig from '@/components/OrientationConversionConfig'
 import UnitsConversionConfig from '@/components/UnitsConversionConfig'
 import CommentConfig from '@/components/CommentConfig'
@@ -1681,9 +1683,12 @@ export default function ModelEditorPage({ params }: ModelEditorPageProps) {
       block.type === 'atmosphere' ||
       block.type === 'integrator' ||
       block.type === 'unit_delay' ||
+      block.type === 'derivative' ||
+      block.type === 'variable_transport_delay' ||
       block.type === 'transfer_function' ||
       block.type === 'discrete_transform' ||
       block.type === 'subsystem' ||
+      block.type === 'for_iterator_subsystem' ||
       block.type === 'lookup_1d' ||
       block.type === 'lookup_2d' ||
       block.type === 'sheet_label_sink' ||
@@ -1881,7 +1886,7 @@ export default function ModelEditorPage({ params }: ModelEditorPageProps) {
       for (const sheet of list) {
         if (sheet.id === store.activeSheetId) return sheet
         for (const block of sheet.blocks || []) {
-          if (block.type === 'subsystem' && Array.isArray(block.parameters?.sheets)) {
+          if (isSubsystemLike(block) && Array.isArray(block.parameters?.sheets)) {
             const found = findSheet(block.parameters.sheets)
             if (found) return found
           }
@@ -2781,7 +2786,7 @@ export default function ModelEditorPage({ params }: ModelEditorPageProps) {
               onClose={() => setConfigBlock(null)}
             />
           )}
-          {configBlock.type === 'subsystem' && !isModelReference(configBlock) && (
+          {isSubsystemLike(configBlock) && !isModelReference(configBlock) && (
             <SubsystemConfig
               block={configBlock}
               availableSheets={sheets.filter(s => s.id !== activeSheetId)}
@@ -2799,6 +2804,20 @@ export default function ModelEditorPage({ params }: ModelEditorPageProps) {
                 switchToSheet(sheetId)
                 setConfigBlock(null)
               }}
+            />
+          )}
+          {configBlock.type === 'derivative' && (
+            <DerivativeConfig
+              block={configBlock}
+              onUpdate={handleBlockConfigUpdate}
+              onClose={() => setConfigBlock(null)}
+            />
+          )}
+          {configBlock.type === 'variable_transport_delay' && (
+            <VariableTransportDelayConfig
+              block={configBlock}
+              onUpdate={handleBlockConfigUpdate}
+              onClose={() => setConfigBlock(null)}
             />
           )}
           {configBlock.type === 'lookup_1d' && (

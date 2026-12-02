@@ -497,7 +497,7 @@ export function portLabel(
   blocks: BlockData[],
   wires: WireData[],
 ): string | null {
-  if (block.type === 'subsystem') {
+  if (block.type === 'subsystem' || block.type === 'for_iterator_subsystem') {
     const names = isInput ? block.parameters?.inputPorts : block.parameters?.outputPorts
     return Array.isArray(names) ? (names[index] ?? null) : null
   }
@@ -1133,7 +1133,7 @@ export async function renderModelToPdf(
       }
 
       // Subsystems draw the canvas' cube icon as vector paths rather than the
-      // "Subsys" text stand-in.
+      // "Subsys" text stand-in. For Iterator Subsystems draw their "For N" glyph instead.
       if (block.type === 'subsystem') {
         const iconScale = scale // the 24-unit icon is drawn at 24 px, like the canvas
         for (const d of CUBE_ICON_PATHS) {

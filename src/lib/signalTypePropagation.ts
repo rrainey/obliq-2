@@ -5,7 +5,7 @@ import { WireData } from '@/components/Wire'
 import { areTypesCompatible, getTypeCompatibilityError, parseType, ParsedType, typeToString, isMatrixType, getMatrixDimensions } from './typeValidator'
 import { BlockModuleFactory } from '@/lib/blocks/BlockModuleFactory'
 import { collectSheetsRecursive } from './sheetLabelUtils'
-import { collectAllBlocksFromSheets, isSubsystemReference, resolveSubsystemSheets } from './subsystemReference'
+import { collectAllBlocksFromSheets, isSubsystemLike, isSubsystemReference, resolveSubsystemSheets } from './subsystemReference'
 import { isModelReference } from './modelReferences'
 import { expandedInnerBlocks, expandedReferenceSheets } from './referencedModels'
 
@@ -232,7 +232,8 @@ function getBlockOutputType(block: BlockData): string | null {
       return block.parameters?.dataType || 'double'
 
     case 'clock':
-      // Clock always outputs simulation time as double
+    case 'iteration_index':
+      // Clock and Iteration Index always output double
       return 'double'
     
     case 'sum':
@@ -243,6 +244,7 @@ function getBlockOutputType(block: BlockData): string | null {
     case 'saturation_dynamic':
     case 'integrator':
     case 'unit_delay':
+    case 'derivative':
     case 'units_conversion':
     case 'transfer_function':
     case 'discrete_transform':
@@ -259,6 +261,7 @@ function getBlockOutputType(block: BlockData): string | null {
     case 'relay':
     case 'rate_limiter':
     case 'edge_detect':
+    case 'variable_transport_delay':
       // Scalar double outputs (v1)
       return 'double'
 
@@ -318,6 +321,7 @@ function getBlockOutputType(block: BlockData): string | null {
       return null
     
     case 'subsystem':
+    case 'for_iterator_subsystem':
       // Subsystem outputs depend on internal implementation
       return null
 
@@ -518,6 +522,7 @@ function determineProcessingBlockOutputType(
     case 'saturation_dynamic':
     case 'integrator':
     case 'unit_delay':
+    case 'derivative':
     case 'units_conversion':
     case 'sign':
     case 'quantizer':
@@ -544,6 +549,7 @@ function determineProcessingBlockOutputType(
 
     case 'relay':
     case 'rate_limiter':
+    case 'variable_transport_delay':
       // Scalar double (v1)
       return 'double'
 
@@ -745,7 +751,7 @@ function propagateSignalTypesInSheet(
   // Add subsystems to the initial queue - they can be processed independently
   // because their internal input_port blocks have explicit dataType parameters
   for (const block of blocks) {
-    if (block.type === 'subsystem' && !processedBlocks.has(block.id)) {
+    if (isSubsystemLike(block) && !processedBlocks.has(block.id)) {
       processingQueue.push(block.id)
       processedBlocks.add(block.id)
     }
@@ -850,7 +856,7 @@ function propagateSignalTypesInSheet(
       continue
     }
 
-    if (currentBlock.type === 'subsystem') {
+    if (isSubsystemLike(currentBlock)) {
       const outputPorts = currentBlock.parameters?.outputPorts || []
       
       for (let portIndex = 0; portIndex < outputPorts.length; portIndex++) {
@@ -1057,7 +1063,7 @@ function propagateSignalTypesInSheet(
             if (wire.targetPortIndex === -1) {
               // This is an enable port connection
               const targetBlock = blockMap.get(wire.targetBlockId)
-              if (targetBlock && targetBlock.type === 'subsystem' && targetBlock.parameters?.showEnableInput) {
+              if (targetBlock && isSubsystemLike(targetBlock) && targetBlock.parameters?.showEnableInput) {
                 // Validate that the signal is boolean
                 if (parsedType.baseType !== 'bool') {
                   errors.push({
@@ -1620,7 +1626,7 @@ function propagateAllSheets(
     for (const wire of sheet.connections) {
       if ((wire.targetPortIndex ?? 0) < 0) continue
       const sub = sheet.blocks.find(b => b.id === wire.targetBlockId)
-      if (!sub || sub.type !== 'subsystem') continue
+      if (!sub || !isSubsystemLike(sub)) continue
       const srcType = blockOutputTypes.get(
         `${wire.sourceBlockId}:${wire.sourcePortIndex ?? 0}`
       )
@@ -1643,6 +1649,16 @@ function propagateAllSheets(
             blockOutputTypes.set(key, srcType)
             if (srcType.includes('[') && !declared.includes('[')) {
               ip.parameters = { ...(ip.parameters || {}), dataType: srcType }
+              // Invalidate Pass-1 scalar types on this nested sheet and the subsystem itself so Pass 3 recomputes them
+              for (const k of Array.from(blockOutputTypes.keys())) {
+                if (k.startsWith(`${sub.id}:`)) blockOutputTypes.delete(k)
+              }
+              for (const b of nested.blocks || []) {
+                if (b.type === 'input_port') continue
+                for (const k of Array.from(blockOutputTypes.keys())) {
+                  if (k.startsWith(`${b.id}:`)) blockOutputTypes.delete(k)
+                }
+              }
             }
             debugLog(
               `  Seeded ${sub.name}.${portName} (${ip.id}) = ${srcType}`
@@ -1656,9 +1672,10 @@ function propagateAllSheets(
   debugLog('\n--- PASS 3: Re-run propagation with preset types ---')
   debugLog(`BlockOutputTypes before pass 3: ${blockOutputTypes.size} entries`)
 
-  // Third pass: Re-run propagation with sheet label source types now set
-  // This allows downstream blocks to get their types resolved
-  for (let sheetIdx = 0; sheetIdx < expandedSheets.length; sheetIdx++) {
+  // Third pass: Re-run propagation bottom-up (nested sheets before parents) with
+  // preset sheet-label and seeded input_port types so parent subsystem outputs see
+  // freshly propagated inner driver types.
+  for (let sheetIdx = expandedSheets.length - 1; sheetIdx >= 0; sheetIdx--) {
     const sheet = expandedSheets[sheetIdx]
     debugLog(`\nSheet ${sheetIdx} pass 3:`)
 
@@ -1947,7 +1964,7 @@ function propagateSignalTypesWithPreset(
   // Add subsystems to the initial queue - they can be processed independently
   // because their internal input_port blocks have explicit dataType parameters
   for (const block of blocks) {
-    if (block.type === 'subsystem' && !processedBlocks.has(block.id)) {
+    if (isSubsystemLike(block) && !processedBlocks.has(block.id)) {
       processingQueue.push(block.id)
       processedBlocks.add(block.id)
     }
@@ -2050,7 +2067,7 @@ function propagateSignalTypesWithPreset(
     }
 
     // Special handling for segregated subsystems - use declared output port types
-    if (currentBlock.type === 'subsystem') {
+    if (isSubsystemLike(currentBlock)) {
       const outputPorts = currentBlock.parameters?.outputPorts || []
       debugLog(`      Subsystem with ${outputPorts.length} output ports`)
 
@@ -2233,6 +2250,8 @@ function getBlockOutputPortCount(block: BlockData): number {
     case 'saturation_dynamic':
     case 'integrator':
     case 'unit_delay':
+    case 'derivative':
+    case 'variable_transport_delay':
     case 'units_conversion':
     case 'transfer_function':
     case 'discrete_transform':
@@ -2243,6 +2262,7 @@ function getBlockOutputPortCount(block: BlockData): number {
     case 'input_port':
     case 'source':
     case 'clock':
+    case 'iteration_index':
     case 'random_noise':
     case 'matrix_multiply':
     case 'evaluate':
@@ -2280,6 +2300,7 @@ function getBlockOutputPortCount(block: BlockData): number {
     case 'data_store_write':
       return 0
     case 'subsystem':
+    case 'for_iterator_subsystem':
       return block.parameters?.outputPorts?.length || 1
     case 'sheet_label_sink':
       return 0
@@ -2337,12 +2358,14 @@ function getBlockInputPortCount(block: BlockData): number {
       return block.parameters?.showInitPort ? 2 : 1
     }
     case 'unit_delay':
+    case 'derivative':
       return 1
     case 'lookup_2d':
     case 'matrix_multiply':
     case 'cross':  // Cross product takes 2 vectors
     case 'dot':    // Dot product takes 2 vectors
     case 'divide':
+    case 'variable_transport_delay':
       return 2
     case 'if':
       // If block takes 3 inputs: input1, control, input2
@@ -2372,9 +2395,11 @@ function getBlockInputPortCount(block: BlockData): number {
     case 'input_port':
     case 'source':
     case 'clock':
+    case 'iteration_index':
     case 'random_noise':
       return 0
     case 'subsystem':
+    case 'for_iterator_subsystem':
       // Don't count enable port in regular input count
       // A subsystem may have no inputs (e.g. a signal generator)
       return Array.isArray(block.parameters?.inputPorts) ? block.parameters.inputPorts.length : 1
@@ -2422,7 +2447,7 @@ function getBlockInputTypes(
   }
   
   // Handle enable port separately if it exists
-  if (block.type === 'subsystem' && block.parameters?.showEnableInput) {
+  if (isSubsystemLike(block) && block.parameters?.showEnableInput) {
     const enableKey = `${block.id}:-1`
     const enableWires = wiresByTarget.get(enableKey) || []
     
@@ -2622,6 +2647,8 @@ export function getMatrixBlockOutputType(
     case 'saturation_dynamic':
     case 'integrator':
     case 'unit_delay':
+    case 'derivative':
+    case 'variable_transport_delay':
     case 'units_conversion':
     case 'transfer_function':
     case 'discrete_transform':

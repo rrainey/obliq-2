@@ -33,15 +33,8 @@ const KNOWN_GAPS = {
   // Has a module, but no registry entry: createBlock() and the Model Builder
   // API reject it. Used only by imported models.
   factoryNotInRegistry: ['inertia_diag_pack'],
-  // Has a module, but is not on the palette. The four other types are in the
-  // registry and the MCP list; the owner has not decided on the palette.
-  factoryNotInPalette: [
-    'derivative',
-    'for_iterator_subsystem',
-    'inertia_diag_pack',
-    'iteration_index',
-    'variable_transport_delay',
-  ],
+  // Has a module, but is not on the palette.
+  factoryNotInPalette: ['inertia_diag_pack'],
   // Has a module, but the MCP server does not list it
   factoryNotInMcp: ['inertia_diag_pack'],
   // On the palette, but not in the registry. model_reference is a subsystem

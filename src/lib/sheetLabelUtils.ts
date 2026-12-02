@@ -1,6 +1,7 @@
 // lib/sheetLabelUtils.ts
 import { BlockData } from '@/components/BlockNode'
 import { WireData } from '@/components/Wire'
+import { isSubsystemLike } from '@/lib/subsystemReference'
 
 // WireData used by collectSheetsRecursive
 
@@ -211,7 +212,7 @@ export function collectBlocksRecursive(blocks: BlockData[]): BlockData[] {
   const visit = (list: BlockData[]) => {
     for (const b of list) {
       out.push(b)
-      if (b.type === 'subsystem' && Array.isArray(b.parameters?.sheets)) {
+      if (isSubsystemLike(b) && Array.isArray(b.parameters?.sheets)) {
         for (const sh of b.parameters.sheets) {
           if (Array.isArray(sh?.blocks)) visit(sh.blocks)
         }
@@ -232,7 +233,7 @@ export function collectSheetsRecursive(
     const connections = sh.connections || []
     out.push({ blocks, connections })
     for (const b of blocks) {
-      if (b.type === 'subsystem' && Array.isArray(b.parameters?.sheets)) {
+      if (isSubsystemLike(b) && Array.isArray(b.parameters?.sheets)) {
         for (const nested of b.parameters.sheets) {
           visit(nested)
         }

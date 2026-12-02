@@ -56,10 +56,10 @@ export class TypePropagator {
           continue // Already handled
         }
 
-        // Special handling for segregated subsystems — per-port types live on
-        // SubsystemInfo.outputPorts; keep a port-0 fallback on the block map for
-        // legacy single-output lookups. Multi-out consumers use resolveSourceType.
-        if (block.isSegregated && block.block.type === 'subsystem') {
+        // Special handling for segregated subsystems (including for_iterator_subsystem) —
+        // per-port types live on SubsystemInfo.outputPorts; keep a port-0 fallback on the
+        // block map for legacy single-output lookups. Multi-out consumers use resolveSourceType.
+        if (block.isSegregated) {
           const subInfo = this.model.segregatedSubsystems?.find(
             sub => sub.subsystemId === block.originalId
           )

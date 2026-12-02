@@ -478,17 +478,21 @@ export class ModelFlattener {
       block.parameters?.outputPorts as string[] || []
     )
 
-    // Check for stateful blocks (integrator, transfer_function)
+    // Check for stateful blocks (integrator, transfer_function) and stateful nested segregated subsystems
     const statefulBlocks = subResult.model.blocks.filter(b =>
       b.block.type === 'transfer_function' || b.block.type === 'integrator'
     )
-    const hasState = statefulBlocks.length > 0
-    const stateCount = this.countStateVariables(statefulBlocks)
+    const nestedSegregated = subResult.model.segregatedSubsystems || []
+    const hasState = statefulBlocks.length > 0 || nestedSegregated.some(s => s.hasState)
+    const stateCount =
+      this.countStateVariables(statefulBlocks) +
+      nestedSegregated.reduce((sum, s) => sum + s.stateCount, 0)
 
-    // Check for integrators with reset ports
-    const hasResetInput = subResult.model.blocks.some(b =>
-      b.block.type === 'integrator' && b.block.parameters?.showResetInput === true
-    )
+    // Check for integrators with reset ports (or nested segregated subsystems with reset)
+    const hasResetInput =
+      subResult.model.blocks.some(b =>
+        b.block.type === 'integrator' && b.block.parameters?.showResetInput === true
+      ) || nestedSegregated.some(s => s.hasResetInput)
 
     // Propagate types through the subsystem's internal model
     const typePropagator = new TypePropagator(subResult.model)

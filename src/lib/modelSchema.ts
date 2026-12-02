@@ -394,7 +394,7 @@ export function extractTypeInformation(modelData: ModelData): Map<string, string
         }
         
         // Recursively extract from subsystem sheets
-        if (block.type === 'subsystem' && block.parameters.sheets) {
+        if ((block.type === 'subsystem' || block.type === 'for_iterator_subsystem') && block.parameters.sheets) {
           extractFromSheets(block.parameters.sheets)
         }
       }
@@ -424,7 +424,7 @@ export function getAllSheets(modelData: ModelData): Sheet[] {
       
       // Collect sheets from subsystems
       for (const block of sheet.blocks) {
-        if (block.type === 'subsystem' && block.parameters.sheets) {
+        if ((block.type === 'subsystem' || block.type === 'for_iterator_subsystem') && block.parameters.sheets) {
           collectSheets(block.parameters.sheets)
         }
       }
@@ -445,7 +445,7 @@ export function findSheetById(modelData: ModelData, sheetId: string): Sheet | nu
       
       // Search in subsystem sheets
       for (const block of sheet.blocks) {
-        if (block.type === 'subsystem' && block.parameters.sheets) {
+        if ((block.type === 'subsystem' || block.type === 'for_iterator_subsystem') && block.parameters.sheets) {
           const found = searchSheets(block.parameters.sheets)
           if (found) return found
         }
