@@ -1,5 +1,19 @@
 # obliq-2 Change Log
 
+## What's New in 3.8.6
+
+This release cleans up and consolidates the repository documentation against the current code, fixes four defects found during that audit, and removes dormant broken example and harness folders. **The simulation behaviour and generated C of the shipped FPV models do not change.**
+
+- **Fixed: WASM cache key ignored top-level model parameters.** `hashModel()` in `src/lib/wasm/cache/cacheKey.ts` now includes top-level `model.parameters` (sorted by name) so changing a model parameter invalidates the cache. Both compile routes now pass `{ sheets, parameters }` when recording `modelHash`. `CODEGEN_VERSION` is bumped to `v39`. GitHub issue [#9](https://github.com/rrainey/obliq-2/issues/9).
+- **Fixed: PDF `glyphWorkList()` disagreed with `pdfRenderer.ts`.** Moved `subsystem`, `transfer_function`, `discrete_transform`, `lookup_1d` and `lookup_2d` into `VECTOR_DRAW_BLOCKS` in `src/lib/export/blockGlyphs.ts` so `glyphWorkList()` reports only blocks without vector PDF drawing. Replaced the stray raw NUL byte in `NON_WINANSI` with `\x00`. Shipped FPV PDFs are unchanged byte for byte. GitHub issue [#10](https://github.com/rrainey/obliq-2/issues/10).
+- **Fixed: stale Saturn IB UI strings.** Removed references to removed Saturn sample slices and `npm run as205:compare` from the My Models import dialog (`src/app/models/page.tsx`) and CSV export toast (`src/app/models/[id]/page.tsx`), removed a dead document citation in `src/lib/codegen/igmTerminalChiLatch.ts`, and documented the remaining Viper Saturn IB compatibility hooks in `design/00-architecture.md` §14. GitHub issue [#11](https://github.com/rrainey/obliq-2/issues/11).
+- **Fixed: MCP server token hint path.** Updated startup warnings in `mcp-server/src/index.ts` and `mcp-server/src/modelBuilderClient.ts` from `/settings/tokens` to `/tokens`. GitHub issue [#12](https://github.com/rrainey/obliq-2/issues/12).
+- **Documentation clean-up and consolidation.** GitHub issue [#6](https://github.com/rrainey/obliq-2/issues/6).
+  - Removed 37 stale planning documents, task summaries, obsolete WASM and JavaScript-engine design notes, and mockups across `docs/`, `design/`, `__tests__/wasm/` and the repository root, after migrating still-true facts to active docs.
+  - Consolidated `docs/block-modules.md` into `docs/adding-new-block-types.md`, rewrote `docs/code-generation-architecture.md` (absorbing segregated C ABI and embedding notes), trimmed `docs/layout-engine-comparison.md` to the 3.8.1 baseline, and consolidated the FPV planning documents into `docs/fpv-reference-model.md` (regenerating the FPV vehicle metadata via `scripts/build-fpv-reference-model.ts`).
+  - Repaired active references: `docs/automation-api.md` and `docs/model-builder-api.md` (correct endpoints, Bearer/session auth, 1000/min rate limit, missing actions and error codes), `mcp-server/README.md` (updated to v2.0.0 with 26 tools and `--http` mode), `docs/wasm-compilation-api.md` (added `/api/compile-wasm-stream` SSE contract and fixed module-loading example), `docs/blocks-reference.md` (fixed wrong parameter names, added missing blocks, fixed section grouping), and `README.md` (replaced duplicate 56-row block table and ASCII file tree with concise summaries and links).
+  - Removed dormant broken `examples/model-builder-api/` and `__tests__/harness/` directories.
+
 ## What's New in 3.8.5
 
 - **Fixed: discrete state advanced four times per step under RK4.** A `unit_delay` or Memory block in a model that runs with RK4 wrote its state during each stage of the integrator, not once per major step. The first write (before the stage snapshot) stuck; stages `k2..k4` then read the just-written state through the delayed signal. A derivative that depended on it integrated the wrong value. GitHub issues [#7](https://github.com/rrainey/obliq-2/issues/7) and [#8](https://github.com/rrainey/obliq-2/issues/8).
