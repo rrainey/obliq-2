@@ -129,11 +129,13 @@ describe('glyph classification', () => {
   })
 
   test('icon-backed blocks are classified separately', () => {
-    expect(getGlyphSpec(block('b', 'subsystem')).kind).toBe('icon')
+    expect(getGlyphSpec(block('b', 'signal_display')).kind).toBe('icon')
   })
 
-  test('custom-SVG blocks are classified as draw', () => {
-    expect(getGlyphSpec(block('b', 'transfer_function')).kind).toBe('draw')
+  test('vector-drawn blocks are classified as draw', () => {
+    for (const type of ['subsystem', 'transfer_function', 'discrete_transform', 'lookup_1d', 'lookup_2d', 'saturation_dynamic']) {
+      expect(getGlyphSpec(block('b', type)).kind).toBe('draw')
+    }
   })
 
   test('port blocks show their port name', () => {
@@ -146,14 +148,17 @@ describe('glyph classification', () => {
     expect(needsRaster('∑')).toBe(true)
   })
 
-  test('work list covers icons, custom SVG, and non-WinAnsi glyphs', () => {
+  test('work list covers remaining icons and non-WinAnsi glyphs and omits vector-drawn blocks', () => {
     const items = glyphWorkList()
     const reasons = new Set(items.map(i => i.reason))
+    const listed = new Set(items.map(i => i.blockType))
     expect(reasons).toContain('icon')
-    expect(reasons).toContain('custom-svg')
     expect(reasons).toContain('non-winansi')
     expect(reasons).toContain('dynamic-label')
     expect(items.find(i => i.blockType === 'sum')?.detail).toContain('U+2211')
+    for (const vectorType of ['subsystem', 'transfer_function', 'discrete_transform', 'lookup_1d', 'lookup_2d', 'saturation_dynamic']) {
+      expect(listed.has(vectorType)).toBe(false)
+    }
   })
 })
 

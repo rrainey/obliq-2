@@ -710,6 +710,7 @@ Each item below is true in the code today. Most are kept on purpose until there 
 - **Old compatibility layers.** `src/lib/codeGeneration.ts` is deprecated, and `src/lib/codeGenerationNew.ts` wraps `CodeGenerator`. One test still uses the old function.
 - **Rate limit store in memory.** `checkRateLimit()` in `src/lib/api-support/auth.ts` keeps counts in a `Map`. A server restart clears them.
 - **The command PDFs have no glyph rasterizer.** Some block symbols use a fallback in `obliq:pdf` output (section 6.7).
+- **Saturn IB compatibility hooks.** `--profile saturn-ib-stack` in `scripts/obliq-cgen.ts`, `src/lib/codegen/igmTerminalChiLatch.ts`, `shouldSameStepRefreshTarget()` in `AlgebraicEvaluator.ts` and `SubsystemCodeGenerator.ts`, and `InertiaDiagPackBlockModule.ts` remain intentionally for external Saturn IB models in the sibling Viper repository.
 - **Pre-existing TypeScript errors** under `tsc --noEmit` (section 13).
 
 ## 15. Glossary

@@ -220,7 +220,7 @@ async function runStdioMode() {
 
   if (!config.apiToken) {
     console.error('WARNING: MCP_API_TOKEN not set - API calls will fail');
-    console.error('Please set a user-specific API token. Generate one at: /settings/tokens');
+    console.error('Please set a user-specific API token. Generate one at: /tokens');
   }
 
   const transport = new StdioServerTransport();
@@ -243,7 +243,7 @@ async function runHttpMode() {
 
   if (!config.apiToken) {
     console.error('WARNING: MCP_API_TOKEN not set - API calls will fail');
-    console.error('Please set a user-specific API token. Generate one at: /settings/tokens');
+    console.error('Please set a user-specific API token. Generate one at: /tokens');
   }
 
   // Create Express app for HTTP transport

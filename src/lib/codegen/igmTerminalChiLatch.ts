@@ -5,7 +5,7 @@
  * atan(vigained) cannot slew Chi as vigained_y collapses.
  *
  * Shared by parent AlgebraicEvaluator (flatten) and SubsystemCodeGenerator
- * (segregated_atomic / native-bound modules). See RTW_VS_OBLIQ_CODEGEN_DISPARITY §1h.
+ * (segregated_atomic modules). Kept intentionally for external Viper Saturn IB models.
  */
 
 import { FlattenedBlock } from './ModelFlattener'
@@ -33,7 +33,7 @@ export function generateIgmTerminalChiLatchStatics(): string {
   return (
     '/* IGM terminal Chi latch: hold Add12/Add14 after first terminal major\n' +
     ' * (Add8<=15 / Position_Correction Compare) so atan(vigained) cannot\n' +
-    ' * slew Chi_Z as vigained_y collapses. See RTW_VS_OBLIQ_CODEGEN_DISPARITY §1h. */\n' +
+    ' * slew Chi_Z as vigained_y collapses. */\n' +
     'static int s_obliq_chi_term_hits = 0;\n' +
     'static int s_obliq_chi_ang_latched = 0;\n' +
     'static double s_obliq_chi_add12_latched = 0.0;\n' +

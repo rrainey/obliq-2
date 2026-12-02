@@ -61,8 +61,9 @@ import type { ModelParameter } from '@/lib/modelSchema'
  *        (e.g. Orientation Conversion quaternion-to-Euler).
  * - v38: Subsystem references whose saved port lists are empty take their
  *        ports from the definition, so their outputs resolve.
+ * - v39: Include top-level model.parameters in hashModel() cache keys (issue #9).
  */
-const CODEGEN_VERSION = 'v38'
+const CODEGEN_VERSION = 'v39'
 
 export interface ModelStructure {
   sheets: Sheet[]
@@ -137,7 +138,16 @@ export function hashModel(model: ModelStructure): string {
         targetBlockId: conn.targetBlockId,
         targetPortIndex: conn.targetPortIndex
       }))
-    )
+    ),
+    parameters: (model.parameters || [])
+      .map(param => ({
+        name: param.name,
+        signalType: param.signalType,
+        value: param.value,
+        dataType: param.dataType,
+        defaultValue: param.defaultValue
+      }))
+      .sort((a, b) => a.name.localeCompare(b.name))
   }
 
   // Sort object keys to ensure deterministic JSON stringification

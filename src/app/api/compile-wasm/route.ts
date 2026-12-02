@@ -312,7 +312,7 @@ async function compileWasmHandler(request: NextRequest): Promise<NextResponse> {
 
     // Store in cache
     const compilationTime = Date.now() - startTime
-    const modelHash = hashModel({ sheets })
+    const modelHash = hashModel({ sheets, parameters })
 
     await cacheManager.store(
       cacheKey,

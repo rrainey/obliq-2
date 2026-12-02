@@ -56,7 +56,7 @@ if (!hit) {
 
 `cacheKey.ts` provides `generateCacheKey`, `hashModel`, `isValidCacheKey`,
 `parseCacheKey`, and `shortCacheKey`. Keys hash the model structure (sheets,
-blocks, block parameters, connections) plus compile options. Cosmetic changes
+blocks, block parameters, model parameters, connections) plus compile options. Cosmetic changes
 such as block positions do not invalidate the cache.
 
 ## Tests

@@ -155,7 +155,7 @@ If the block has special input compatibility rules, add checks in `src/lib/typeC
 
 ### 2.7 PDF Export Symbols
 
-Update `src/lib/export/blockGlyphs.ts` and `src/lib/export/pdfRenderer.ts` to classify or draw the block's PDF symbol. Note: `blockGlyphs.ts` contains a NUL byte; edit it with a byte-safe tool.
+Update `src/lib/export/blockGlyphs.ts` and `src/lib/export/pdfRenderer.ts` to classify or draw the block's PDF symbol.
 
 ### 2.8 MCP Server and Documentation
 

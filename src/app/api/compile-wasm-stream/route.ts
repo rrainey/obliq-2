@@ -438,7 +438,7 @@ export async function POST(request: NextRequest) {
           })
 
           const compilationTime = Date.now() - startTime
-          const modelHash = hashModel({ sheets })
+          const modelHash = hashModel({ sheets, parameters })
 
           await cacheManager.store(
             cacheKey,

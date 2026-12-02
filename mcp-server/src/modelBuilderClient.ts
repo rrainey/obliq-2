@@ -62,7 +62,7 @@ export class ModelBuilderAPIClient {
     if (!this.token) {
       console.error('[ModelBuilderAPI:INIT] WARNING: No API token configured!');
       console.error('[ModelBuilderAPI:INIT] Set MCP_API_TOKEN environment variable with a user-specific API token.');
-      console.error('[ModelBuilderAPI:INIT] Generate a token at: /settings/tokens in the web application.');
+      console.error('[ModelBuilderAPI:INIT] Generate a token at: /tokens in the web application.');
     }
   }
 

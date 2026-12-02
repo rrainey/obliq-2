@@ -1569,7 +1569,7 @@ export default function ModelEditorPage({ params }: ModelEditorPageProps) {
 
       notifications.show({
         title: 'CSV exported',
-        message: 'Logger/display time series saved. Use npm run as205:compare for TN residuals.',
+        message: 'Logger and display time series saved as CSV.',
         color: 'green',
         icon: <IconCircleCheck size={20} />,
         autoClose: 4000

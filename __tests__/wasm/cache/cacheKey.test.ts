@@ -214,6 +214,49 @@ describe('Cache Key Generation', () => {
 
       expect(hash1).toEqual(hash2)
     })
+
+    it('should generate different hashes when top-level model parameters change', () => {
+      const sheets = createSimpleModel()
+      const hashNoParams = hashModel({ sheets })
+      const hashEmptyParams = hashModel({ sheets, parameters: [] })
+      const hashParam1 = hashModel({
+        sheets,
+        parameters: [{ name: 'GAIN', signalType: 'double', value: 2.0 }]
+      })
+      const hashParam2 = hashModel({
+        sheets,
+        parameters: [{ name: 'GAIN', signalType: 'double', value: 3.0 }]
+      })
+      const hashParamType = hashModel({
+        sheets,
+        parameters: [{ name: 'GAIN', signalType: 'float', value: 2.0 }]
+      })
+
+      expect(hashNoParams).toEqual(hashEmptyParams)
+      expect(hashParam1).not.toEqual(hashNoParams)
+      expect(hashParam1).not.toEqual(hashParam2)
+      expect(hashParam1).not.toEqual(hashParamType)
+    })
+
+    it('should be insensitive to top-level parameter ordering', () => {
+      const sheets = createSimpleModel()
+      const hashA = hashModel({
+        sheets,
+        parameters: [
+          { name: 'ALPHA', signalType: 'double', value: 1.0 },
+          { name: 'BETA', signalType: 'double', value: 2.0 }
+        ]
+      })
+      const hashB = hashModel({
+        sheets,
+        parameters: [
+          { name: 'BETA', signalType: 'double', value: 2.0 },
+          { name: 'ALPHA', signalType: 'double', value: 1.0 }
+        ]
+      })
+
+      expect(hashA).toEqual(hashB)
+    })
   })
 
   describe('isValidCacheKey', () => {

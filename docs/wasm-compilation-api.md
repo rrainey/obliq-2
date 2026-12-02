@@ -85,7 +85,7 @@ From the cache (`cacheHit: true`), `metadata` contains the stored cache metadata
   "metadata": {
     "modelName": "SimpleModel",
     "version": 1,
-    "cacheKey": "v38-550e8400-e29b-41d4-a716-446655440000-a1b2c3d4e5f67890-O2",
+    "cacheKey": "v39-550e8400-e29b-41d4-a716-446655440000-a1b2c3d4e5f67890-O2",
     "cacheHit": false,
     "compilationTime": 2450,
     "wasmSize": 25600,
@@ -214,7 +214,7 @@ When a cache miss occurs:
 ### Cache Invalidation
 
 A different cache key, and thus a new compilation, occurs when:
-- The model structure changes (blocks, block names, block parameters, connections).
+- The model structure changes (blocks, block names, block parameters, model parameters, connections).
 - A different optimization level or SIMD setting is requested.
 - The integration algorithm or the `debugMath` setting changes.
 - `CODEGEN_VERSION` in `cacheKey.ts` changes.

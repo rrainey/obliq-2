@@ -785,7 +785,7 @@ export default function ModelsPage() {
         <Stack>
           <Text size="sm" c="dimmed">
             Import creates a <strong>new</strong> model from an obliq-2 export or a sample
-            fixture under <code>docs/sample-models/</code> (e.g. Saturn slices). It does not
+            fixture under <code>docs/sample-models/</code> (e.g. <code>Subs01.json</code>). It does not
             replace an existing model.
           </Text>
 
