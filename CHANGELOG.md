@@ -1,5 +1,14 @@
 # obliq-2 Change Log
 
+## What's New in 3.9.1
+
+This patch release fixes four defects affecting repeat WASM simulations, production builds, and Model Builder API workflows. **The generated C and simulation results of shipped models do not change.**
+
+- **Fixed: WASM cache hits omitted `inputMap`, `outputMap`, and `version` metadata.** Added SQLite migration 3 (`input_map`, `output_map` columns on `wasm_cache`) and updated `FileCacheManager` to store and return port maps alongside cached modules. Both `/api/compile-wasm` and `/api/compile-wasm-stream` now return `version`, `inputMap`, and `outputMap` on cache hits (and derive port maps on the fly for pre-existing cache entries stored without them). GitHub issue [#13](https://github.com/rrainey/obliq-2/issues/13).
+- **Fixed: ESLint error in `AtmosphereConfig.tsx` broke `npm run build`.** Escaped the apostrophe in JSX text so `npm run lint` and `npm run build` succeed cleanly. GitHub issue [#19](https://github.com/rrainey/obliq-2/issues/19).
+- **Fixed: Model Builder API handlers failed with `SHEET_NOT_FOUND` on nested subsystem sheets.** Updated `getBlock`, `getBlockPorts`, `getConnection`, `exportSheet`, `renameSheet`, `cloneSheet`, `clearSheet`, and `deleteSheet` to use `findSheetRecursively()`, keeping parent subsystem port lists synchronized on `clearSheet` and `deleteSheet`. GitHub issue [#18](https://github.com/rrainey/obliq-2/issues/18).
+- **Fixed: `DELETE /api/model-builder?action=deleteModel` returned `400 MISSING_PARAMETER`.** Added `DELETE_MODEL` (`deleteModel`) to `ModelBuilderActions` and `DELETE_HANDLERS` so both `?modelId=<id>` and `?action=deleteModel&modelId=<id>` delete models through one shared path and record API metrics consistently. GitHub issue [#17](https://github.com/rrainey/obliq-2/issues/17).
+
 ## What's New in 3.9.0
 
 This release adds full editor, palette, API, type propagation, and nested segregated C module support for the **For Iterator Subsystem** (and puts **For Iterator Subsystem**, **Iteration Index**, **Derivative**, and **Variable Transport Delay** on the block palette), fixes three codegen and validator defects found during test coverage expansion, and modernizes the Jest test suite. **The simulation results and reference PDFs of the shipped FPV models do not change.**
