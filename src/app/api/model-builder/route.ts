@@ -102,7 +102,34 @@ const PUT_HANDLERS: Record<string, ActionHandler> = {
   [ModelBuilderActions.UPDATE_BLOCK_PARAMETER]: handleUpdateBlockParameter
 };
 
+async function handleDeleteModel(ctx: HandlerContext): Promise<NextResponse> {
+  const { storage, searchParams, body } = ctx;
+  const modelId = searchParams?.get('modelId') || body?.modelId;
+
+  if (!modelId) {
+    return ErrorResponses.missingParameter('modelId');
+  }
+
+  const authResult = loadModel(storage, modelId);
+  if (!authResult.authorized) {
+    return authResult.errorResponse!;
+  }
+
+  try {
+    storage.models.delete(modelId);
+  } catch (error) {
+    console.error('Error deleting model:', error);
+    return storageErrorResponse(error) ?? errorResponse('Failed to delete model', 'DELETE_FAILED', 500);
+  }
+
+  return successResponse({
+    message: 'Model deleted successfully',
+    modelId
+  });
+}
+
 const DELETE_HANDLERS: Record<string, ActionHandler> = {
+  [ModelBuilderActions.DELETE_MODEL]: handleDeleteModel,
   [ModelBuilderActions.DELETE_SHEET]: handleDeleteSheet,
   [ModelBuilderActions.CLEAR_SHEET]: handleClearSheet,
   [ModelBuilderActions.DELETE_CONNECTION]: handleDeleteConnection,
@@ -606,29 +633,14 @@ export async function DELETE(request: NextRequest) {
 
   try {
     // For backward compatibility, if no action is specified but modelId is present,
-    // assume it's a model deletion
+    // treat it as deleteModel and record metrics consistently.
     if (modelId && !action) {
-      const storage = getStorage();
-
-      // First, check if the model exists
-      const authResult = loadModel(storage, modelId);
-      if (!authResult.authorized) {
-        return authResult.errorResponse!;
-      }
-
-      // Delete the model, its versions, and (for managed models) its files
-      try {
-        storage.models.delete(modelId);
-      } catch (error) {
-        console.error('Error deleting model:', error);
-        return storageErrorResponse(error) ?? errorResponse('Failed to delete model', 'DELETE_FAILED', 500);
-      }
-
-      // Return success response
-      return successResponse({
-        message: 'Model deleted successfully',
-        modelId: modelId
-      });
+      return recordCall(
+        'DELETE',
+        ModelBuilderActions.DELETE_MODEL,
+        startTime,
+        await handleDeleteModel(buildContext(request, auth, startTime, searchParams))
+      );
     }
 
     const handler = findHandler(DELETE_HANDLERS, action);

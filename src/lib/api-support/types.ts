@@ -13,6 +13,7 @@ export const ModelBuilderActions = {
   GET_MODEL_METADATA: 'getModelMetadata',
   CREATE_MODEL: 'createModel',
   UPDATE_MODEL_NAME: 'updateModelName',
+  DELETE_MODEL: 'deleteModel',
   VALIDATE_MODEL: 'validateModel',
 
   // Sheet operations

@@ -184,6 +184,20 @@ describe('Model API Integration Tests', () => {
       expect(getResult.code).toBe('MODEL_NOT_FOUND');
     });
 
+    it('should delete an existing model when action=deleteModel is passed (issue #17)', async () => {
+      const createResult = await client.createModel(uniqueModelName('DeleteActionTest'));
+      const modelId = createResult.data.id;
+
+      const deleteResult = await client.delete('deleteModel', { modelId });
+
+      expect(deleteResult.success).toBe(true);
+      expect(deleteResult.data.modelId).toBe(modelId);
+
+      const getResult = await client.getModel(modelId);
+      expect(getResult.success).toBe(false);
+      expect(getResult.code).toBe('MODEL_NOT_FOUND');
+    });
+
     it('should return 404 for non-existent model', async () => {
       const result = await client.delete('', { modelId: 'non-existent-id' });
 
