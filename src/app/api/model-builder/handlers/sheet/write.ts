@@ -4,6 +4,7 @@
 import { NextResponse } from 'next/server';
 import { HandlerContext } from '@/lib/api-support/types';
 import { successResponse, errorResponse, ErrorResponses } from '@/lib/api-support/responses';
+import { findSheetRecursively } from '@/lib/api-support/sheet-search';
 import { loadModelData, persistModelData } from '@/lib/api-support/auth';
 
 /**
@@ -286,12 +287,14 @@ export async function handleCloneSheet(ctx: HandlerContext): Promise<NextRespons
   const modelData = versionData.data;
   const sheets = modelData.sheets || [];
 
-  // Find the sheet to clone
-  const sourceSheet = sheets.find((sheet: any) => sheet.id === effectiveSheetId);
+  // Find the sheet to clone (searching both top-level and subsystem sheets)
+  const sheetResult = findSheetRecursively(sheets, effectiveSheetId);
 
-  if (!sourceSheet) {
+  if (!sheetResult) {
     return ErrorResponses.sheetNotFound(effectiveSheetId);
   }
+
+  const sourceSheet = sheetResult.sheet;
 
   // Generate new sheet ID
   const newSheetId = `sheet_${Date.now()}_${Math.random().toString(36).substr(2, 9)}`;
@@ -335,8 +338,8 @@ export async function handleCloneSheet(ctx: HandlerContext): Promise<NextRespons
     extents: sourceSheet.extents || { width: 2000, height: 2000 }
   };
 
-  // Add cloned sheet to model
-  modelData.sheets.push(clonedSheet);
+  // Add cloned sheet to the same parent container (top-level or subsystem)
+  sheetResult.parentArray.push(clonedSheet);
 
   // Persist in place (a version snapshot is recorded only on checkpoint)
   const saved = persistModelData(ctx, modelId, modelData, versionData.hash);

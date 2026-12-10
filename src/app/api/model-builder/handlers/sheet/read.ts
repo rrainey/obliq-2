@@ -4,6 +4,7 @@
 import { NextResponse } from 'next/server';
 import { HandlerContext } from '@/lib/api-support/types';
 import { successResponse, ErrorResponses } from '@/lib/api-support/responses';
+import { findSheetRecursively } from '@/lib/api-support/sheet-search';
 import { loadModelData } from '@/lib/api-support/auth';
 
 /**
@@ -105,13 +106,15 @@ export async function handleExportSheet(ctx: HandlerContext): Promise<NextRespon
     return authResult.errorResponse!;
   }
 
-  // Find the specific sheet
+  // Find the specific sheet (searching both top-level and subsystem sheets)
   const sheets = authResult.versionData!.data?.sheets || [];
-  const sheet = sheets.find((s: any) => s.id === sheetId);
+  const sheetResult = findSheetRecursively(sheets, sheetId);
 
-  if (!sheet) {
+  if (!sheetResult) {
     return ErrorResponses.sheetNotFound(sheetId);
   }
+
+  const sheet = sheetResult.sheet;
 
   // Create standalone sheet JSON with metadata
   const exportData = {

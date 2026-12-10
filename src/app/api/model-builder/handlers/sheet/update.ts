@@ -4,6 +4,7 @@
 import { NextResponse } from 'next/server';
 import { HandlerContext } from '@/lib/api-support/types';
 import { successResponse, errorResponse, ErrorResponses } from '@/lib/api-support/responses';
+import { findSheetRecursively } from '@/lib/api-support/sheet-search';
 import { loadModelData, persistModelData } from '@/lib/api-support/auth';
 
 /**
@@ -36,18 +37,20 @@ export async function handleRenameSheet(ctx: HandlerContext): Promise<NextRespon
   const modelData = versionData.data;
   const sheets = modelData.sheets || [];
 
-  // Find the sheet to rename
-  const sheetIndex = sheets.findIndex((sheet: any) => sheet.id === sheetId);
+  // Find the sheet to rename (searching both top-level and subsystem sheets)
+  const sheetResult = findSheetRecursively(sheets, sheetId);
 
-  if (sheetIndex === -1) {
+  if (!sheetResult) {
     return ErrorResponses.sheetNotFound(sheetId);
   }
 
+  const targetSheet = sheetResult.sheet;
+
   // Store previous name
-  const previousName = sheets[sheetIndex].name;
+  const previousName = targetSheet.name;
 
   // Update the sheet name
-  sheets[sheetIndex].name = newName;
+  targetSheet.name = newName;
 
   // Persist in place (a version snapshot is recorded only on checkpoint)
   const saved = persistModelData(ctx, modelId, modelData, versionData.hash);
@@ -64,8 +67,8 @@ export async function handleRenameSheet(ctx: HandlerContext): Promise<NextRespon
       id: sheetId,
       name: newName,
       previousName,
-      blockCount: sheets[sheetIndex].blocks?.length || 0,
-      connectionCount: sheets[sheetIndex].connections?.length || 0
+      blockCount: targetSheet.blocks?.length || 0,
+      connectionCount: targetSheet.connections?.length || 0
     }
   });
 }

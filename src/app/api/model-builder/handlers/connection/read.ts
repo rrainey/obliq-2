@@ -94,13 +94,15 @@ export async function handleGetConnection(ctx: HandlerContext): Promise<NextResp
     return authResult.errorResponse!;
   }
 
-  // Find the specific sheet
+  // Find the specific sheet (searching both top-level and subsystem sheets)
   const sheets = authResult.versionData!.data?.sheets || [];
-  const sheet = sheets.find((s: any) => s.id === sheetId);
+  const sheetResult = findSheetRecursively(sheets, sheetId);
 
-  if (!sheet) {
+  if (!sheetResult) {
     return ErrorResponses.sheetNotFound(sheetId);
   }
+
+  const sheet = sheetResult.sheet;
 
   // Find the specific connection
   const connections = sheet.connections || [];

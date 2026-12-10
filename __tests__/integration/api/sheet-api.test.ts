@@ -257,4 +257,86 @@ describe('Sheet API Integration Tests', () => {
       expect(['MAIN_SHEET_ERROR', 'LAST_SHEET_ERROR']).toContain(result.code);
     });
   });
+
+  describe('nested subsystem sheets (issue #18)', () => {
+    it('supports getBlock, getBlockPorts, getConnection, exportSheet, renameSheet, cloneSheet, clearSheet, and deleteSheet on nested subsystem sheets', async () => {
+      const modelRes = await client.createModel(uniqueModelName('NestedSheetOps'));
+      const nestedModelId = modelRes.data.id;
+
+      // Create a subsystem (auto-creates its embedded sheet with Input1 and Output1)
+      const subRes = await client.addBlock(nestedModelId, 'main', 'subsystem', { name: 'InnerSub' });
+      expect(subRes.success).toBe(true);
+      const subSheetId = subRes.data.subsystemSheet.id;
+      const inBlockId = subRes.data.subsystemSheet.inputPort.id;
+      const outBlockId = subRes.data.subsystemSheet.outputPort.id;
+
+      // Add a scale block and wire Input1 -> Scale -> Output1 inside the nested sheet
+      const scaleRes = await client.addBlock(nestedModelId, subSheetId, 'scale', {
+        name: 'InnerGain',
+        parameters: { gain: 3 }
+      });
+      expect(scaleRes.success).toBe(true);
+      const scaleId = scaleRes.data.block.id;
+
+      const connRes = await client.addConnection(nestedModelId, subSheetId, inBlockId, scaleId, {
+        sourcePortIndex: 0,
+        targetPortIndex: 0
+      });
+      expect(connRes.success).toBe(true);
+      const connId = connRes.data.connection.id;
+
+      // getBlock on nested sheet
+      const getBlockRes = await client.getBlock(nestedModelId, subSheetId, scaleId);
+      expect(getBlockRes.success).toBe(true);
+      expect(getBlockRes.data.block.name).toBe('InnerGain');
+
+      // getBlockPorts on nested sheet
+      const portsRes = await client.getBlockPorts(nestedModelId, subSheetId, scaleId);
+      expect(portsRes.success).toBe(true);
+      expect(portsRes.data.ports.summary.connectedInputs).toBe(1);
+
+      // getConnection on nested sheet
+      const getConnRes = await client.getConnection(nestedModelId, subSheetId, connId);
+      expect(getConnRes.success).toBe(true);
+      expect(getConnRes.data.connection.source.blockId).toBe(inBlockId);
+      expect(getConnRes.data.connection.target.blockId).toBe(scaleId);
+
+      // exportSheet on nested sheet
+      const exportRes = await client.exportSheet(nestedModelId, subSheetId);
+      expect(exportRes.success).toBe(true);
+      expect(exportRes.data.exportData.sheet.id).toBe(subSheetId);
+      expect(exportRes.data.statistics.blockCount).toBe(3);
+
+      // renameSheet on nested sheet
+      const renameRes = await client.renameSheet(nestedModelId, subSheetId, 'RenamedSubSheet');
+      expect(renameRes.success).toBe(true);
+      expect(renameRes.data.sheet.name).toBe('RenamedSubSheet');
+
+      // Cannot delete the only sheet inside a subsystem
+      const failDelLast = await client.deleteSheet(nestedModelId, subSheetId);
+      expect(failDelLast.success).toBe(false);
+      expect(failDelLast.code).toBe('LAST_SHEET_ERROR');
+
+      // cloneSheet on nested sheet adds a sibling nested sheet inside the subsystem
+      const cloneRes = await client.cloneSheet(nestedModelId, subSheetId, 'ClonedSubSheet');
+      expect(cloneRes.success).toBe(true);
+      const clonedSheetId = cloneRes.data.clonedSheet.id;
+
+      // clearSheet on the cloned nested sheet
+      const clearRes = await client.clearSheet(nestedModelId, clonedSheetId);
+      expect(clearRes.success).toBe(true);
+      expect(clearRes.data.removedBlockCount).toBe(3);
+      expect(clearRes.data.removedConnectionCount).toBe(1);
+
+      // deleteSheet removes the cloned nested sheet while keeping the original
+      const delRes = await client.deleteSheet(nestedModelId, clonedSheetId);
+      expect(delRes.success).toBe(true);
+      expect(delRes.data.deletedSheet.id).toBe(clonedSheetId);
+      expect(delRes.data.remainingSheets).toBe(1);
+
+      // Original nested sheet and outBlockId are still intact
+      const stillThere = await client.getBlock(nestedModelId, subSheetId, outBlockId);
+      expect(stillThere.success).toBe(true);
+    });
+  });
 });

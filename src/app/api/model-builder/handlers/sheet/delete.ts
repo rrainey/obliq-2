@@ -4,6 +4,8 @@
 import { NextResponse } from 'next/server';
 import { HandlerContext } from '@/lib/api-support/types';
 import { successResponse, errorResponse, ErrorResponses } from '@/lib/api-support/responses';
+import { findSheetRecursively } from '@/lib/api-support/sheet-search';
+import { syncSubsystemPortsFromSheets } from '@/lib/blockFactory';
 import { loadModelData, persistModelData } from '@/lib/api-support/auth';
 
 /**
@@ -34,25 +36,38 @@ export async function handleDeleteSheet(ctx: HandlerContext): Promise<NextRespon
   const modelData = versionData.data;
   const sheets = modelData.sheets || [];
 
-  // Find the sheet to delete
-  const sheetIndex = sheets.findIndex((sheet: any) => sheet.id === sheetId);
+  // Find the sheet to delete (searching both top-level and subsystem sheets)
+  const sheetResult = findSheetRecursively(sheets, sheetId);
 
-  if (sheetIndex === -1) {
+  if (!sheetResult) {
     return ErrorResponses.sheetNotFound(sheetId);
   }
 
-  // Prevent deletion of the last sheet
-  if (sheets.length <= 1) {
-    return errorResponse('Cannot delete the last sheet in a model', 'LAST_SHEET_ERROR', 400);
+  const { sheetIndex, parentArray, parentBlock } = sheetResult;
+
+  // Prevent deletion of the last sheet in the model or subsystem
+  if (parentArray.length <= 1) {
+    return errorResponse(
+      parentBlock
+        ? 'Cannot delete the last sheet in a subsystem'
+        : 'Cannot delete the last sheet in a model',
+      'LAST_SHEET_ERROR',
+      400
+    );
   }
 
   // Prevent deletion of main sheet
-  if (sheetId === 'main' || sheetId.endsWith('_main')) {
+  if (!parentBlock && (sheetId === 'main' || sheetId.endsWith('_main'))) {
     return errorResponse('Cannot delete the main sheet', 'MAIN_SHEET_ERROR', 400);
   }
 
   // Remove the sheet
-  const deletedSheet = sheets.splice(sheetIndex, 1)[0];
+  const deletedSheet = parentArray.splice(sheetIndex, 1)[0];
+
+  // If deleting a nested subsystem sheet, keep parent ports in sync
+  if (parentBlock) {
+    syncSubsystemPortsFromSheets(parentBlock);
+  }
 
   // Persist in place (a version snapshot is recorded only on checkpoint)
   const saved = persistModelData(ctx, modelId, modelData, versionData.hash);
@@ -71,7 +86,7 @@ export async function handleDeleteSheet(ctx: HandlerContext): Promise<NextRespon
       blockCount: deletedSheet.blocks?.length || 0,
       connectionCount: deletedSheet.connections?.length || 0
     },
-    remainingSheets: sheets.length
+    remainingSheets: parentArray.length
   });
 }
 
@@ -103,20 +118,27 @@ export async function handleClearSheet(ctx: HandlerContext): Promise<NextRespons
   const modelData = versionData.data;
   const sheets = modelData.sheets || [];
 
-  // Find the sheet to clear
-  const sheetIndex = sheets.findIndex((sheet: any) => sheet.id === sheetId);
+  // Find the sheet to clear (searching both top-level and subsystem sheets)
+  const sheetResult = findSheetRecursively(sheets, sheetId);
 
-  if (sheetIndex === -1) {
+  if (!sheetResult) {
     return ErrorResponses.sheetNotFound(sheetId);
   }
 
+  const targetSheet = sheetResult.sheet;
+
   // Store counts before clearing
-  const removedBlockCount = sheets[sheetIndex].blocks?.length || 0;
-  const removedConnectionCount = sheets[sheetIndex].connections?.length || 0;
+  const removedBlockCount = targetSheet.blocks?.length || 0;
+  const removedConnectionCount = targetSheet.connections?.length || 0;
 
   // Clear blocks and connections
-  sheets[sheetIndex].blocks = [];
-  sheets[sheetIndex].connections = [];
+  targetSheet.blocks = [];
+  targetSheet.connections = [];
+
+  // If clearing a nested subsystem sheet, keep parent ports in sync
+  if (sheetResult.parentBlock) {
+    syncSubsystemPortsFromSheets(sheetResult.parentBlock);
+  }
 
   // Persist in place (a version snapshot is recorded only on checkpoint)
   const saved = persistModelData(ctx, modelId, modelData, versionData.hash);
@@ -132,7 +154,7 @@ export async function handleClearSheet(ctx: HandlerContext): Promise<NextRespons
     hash: saved.hash,
     clearedSheet: {
       id: sheetId,
-      name: sheets[sheetIndex].name
+      name: targetSheet.name
     },
     removedBlockCount,
     removedConnectionCount
