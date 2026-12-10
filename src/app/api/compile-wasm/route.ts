@@ -146,6 +146,22 @@ async function compileWasmHandler(request: NextRequest): Promise<NextResponse> {
     if (cachedResult) {
       console.log(`[compile-wasm] Cache HIT (${Date.now() - startTime}ms)`)
 
+      let inputMap = cachedResult.metadata.inputMap
+      let outputMap = cachedResult.metadata.outputMap
+      if (inputMap === undefined || outputMap === undefined) {
+        // Backfill port maps for legacy cache entries stored without them
+        const generator = new WasmCodeGenerator({
+          modelName: sanitizeModelName(model.name),
+          includeEmscriptenExports: true,
+          includeDebugFunctions: false,
+          debugMath,
+          integrationAlgorithm
+        })
+        const generated = generator.generateWasm(sheets, parameters)
+        inputMap = Array.from(generated.inputMap.entries())
+        outputMap = Array.from(generated.outputMap.entries())
+      }
+
       // Log cache hit metric
       await cacheManager.logCompilationMetric({
         modelId,
@@ -160,10 +176,13 @@ async function compileWasmHandler(request: NextRequest): Promise<NextResponse> {
         jsData: cachedResult.jsData.toString('base64'),
         metadata: {
           ...cachedResult.metadata,
+          version: versionToUse,
           cacheHit: true,
           retrievalTime: Date.now() - startTime,
           modelName: model.name,
-          cacheKey
+          cacheKey,
+          inputMap,
+          outputMap
         }
       })
     }
@@ -314,6 +333,9 @@ async function compileWasmHandler(request: NextRequest): Promise<NextResponse> {
     const compilationTime = Date.now() - startTime
     const modelHash = hashModel({ sheets, parameters })
 
+    const inputMapEntries = Array.from(generatedCode.inputMap.entries())
+    const outputMapEntries = Array.from(generatedCode.outputMap.entries())
+
     await cacheManager.store(
       cacheKey,
       modelId,
@@ -325,7 +347,9 @@ async function compileWasmHandler(request: NextRequest): Promise<NextResponse> {
         optimizationLevel,
         wasmSize: wasmData.length,
         jsSize: jsData.length,
-        blockCount: sheets.flatMap((s: any) => s.blocks).length
+        blockCount: sheets.flatMap((s: any) => s.blocks).length,
+        inputMap: inputMapEntries,
+        outputMap: outputMapEntries
       }
     )
 

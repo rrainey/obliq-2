@@ -19,6 +19,8 @@ export interface CacheMetadata {
   wasmSize: number
   jsSize: number
   blockCount: number
+  inputMap?: Array<[string, number]>
+  outputMap?: Array<[string, number]>
 }
 
 export interface CachedWasmModule {
@@ -46,9 +48,23 @@ interface CacheRow {
   created_at: string
   last_accessed_at: string
   access_count: number
+  input_map?: string | null
+  output_map?: string | null
+}
+
+function parsePortMap(raw?: string | null): Array<[string, number]> | undefined {
+  if (raw == null) return undefined
+  try {
+    const parsed = JSON.parse(raw)
+    return Array.isArray(parsed) ? parsed : undefined
+  } catch {
+    return undefined
+  }
 }
 
 function toMetadata(row: CacheRow): CacheMetadata {
+  const inputMap = parsePortMap(row.input_map)
+  const outputMap = parsePortMap(row.output_map)
   return {
     modelHash: row.model_hash,
     compilationTime: row.compilation_time_ms,
@@ -56,6 +72,8 @@ function toMetadata(row: CacheRow): CacheMetadata {
     wasmSize: row.wasm_size_bytes,
     jsSize: row.js_size_bytes,
     blockCount: row.block_count,
+    ...(inputMap !== undefined ? { inputMap } : {}),
+    ...(outputMap !== undefined ? { outputMap } : {}),
   }
 }
 
@@ -111,21 +129,26 @@ export class FileCacheManager {
     writeFileAtomic(files.wasm, wasmData)
     writeFileAtomic(files.js, jsData)
     const timestamp = new Date().toISOString()
+    const inputMapJson = metadata.inputMap !== undefined ? JSON.stringify(metadata.inputMap) : null
+    const outputMapJson = metadata.outputMap !== undefined ? JSON.stringify(metadata.outputMap) : null
     this.db
       .prepare(
         `INSERT INTO wasm_cache (cache_key, model_id, model_hash, optimization_level, compilation_time_ms,
-                                 wasm_size_bytes, js_size_bytes, block_count, created_at, last_accessed_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                                 wasm_size_bytes, js_size_bytes, block_count, created_at, last_accessed_at,
+                                 input_map, output_map)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
          ON CONFLICT(cache_key) DO UPDATE SET
            model_id = excluded.model_id, model_hash = excluded.model_hash,
            optimization_level = excluded.optimization_level,
            compilation_time_ms = excluded.compilation_time_ms,
            wasm_size_bytes = excluded.wasm_size_bytes, js_size_bytes = excluded.js_size_bytes,
            block_count = excluded.block_count, created_at = excluded.created_at,
-           last_accessed_at = excluded.last_accessed_at`
+           last_accessed_at = excluded.last_accessed_at,
+           input_map = excluded.input_map, output_map = excluded.output_map`
       )
       .run(cacheKey, modelId, metadata.modelHash, metadata.optimizationLevel, metadata.compilationTime,
-           metadata.wasmSize, metadata.jsSize, metadata.blockCount, timestamp, timestamp)
+           metadata.wasmSize, metadata.jsSize, metadata.blockCount, timestamp, timestamp,
+           inputMapJson, outputMapJson)
   }
 
   async exists(cacheKey: string): Promise<boolean> {

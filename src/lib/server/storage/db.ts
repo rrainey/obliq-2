@@ -93,6 +93,11 @@ const MIGRATIONS: string[] = [
     value  TEXT NOT NULL
   );
   `,
+  // 3: persist WASM input/output port maps alongside cached modules (issue #13)
+  `
+  ALTER TABLE wasm_cache ADD COLUMN input_map TEXT;
+  ALTER TABLE wasm_cache ADD COLUMN output_map TEXT;
+  `,
 ]
 
 export function openDatabase(dbPath: string): Db {

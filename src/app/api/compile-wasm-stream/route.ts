@@ -231,6 +231,22 @@ export async function POST(request: NextRequest) {
           console.log(`[compile-wasm-stream] Cache lookup result: ${cachedResult ? 'HIT' : 'MISS'}`)
 
           if (cachedResult) {
+            let inputMap = cachedResult.metadata.inputMap
+            let outputMap = cachedResult.metadata.outputMap
+            if (inputMap === undefined || outputMap === undefined) {
+              // Backfill port maps for legacy cache entries stored without them
+              const generator = new WasmCodeGenerator({
+                modelName: sanitizeModelName(model.name),
+                includeEmscriptenExports: true,
+                includeDebugFunctions: false,
+                debugMath,
+                integrationAlgorithm
+              })
+              const generated = generator.generateWasm(sheets, parameters)
+              inputMap = Array.from(generated.inputMap.entries())
+              outputMap = Array.from(generated.outputMap.entries())
+            }
+
             // Cache hit - return immediately
             sendEvent(controller, 'progress', {
               step: 'cache-hit',
@@ -251,10 +267,13 @@ export async function POST(request: NextRequest) {
               jsData: cachedResult.jsData.toString('base64'),
               metadata: {
                 ...cachedResult.metadata,
+                version: versionToUse,
                 cacheHit: true,
                 retrievalTime: Date.now() - startTime,
                 modelName: model.name,
-                cacheKey
+                cacheKey,
+                inputMap,
+                outputMap
               }
             })
 
@@ -452,7 +471,9 @@ export async function POST(request: NextRequest) {
               enableSimd,
               wasmSize: wasmData.length,
               jsSize: jsData.length,
-              blockCount: sheets.flatMap((s: any) => s.blocks).length
+              blockCount: sheets.flatMap((s: any) => s.blocks).length,
+              inputMap: Array.from(generatedCode.inputMap.entries()),
+              outputMap: Array.from(generatedCode.outputMap.entries())
             }
           )
 

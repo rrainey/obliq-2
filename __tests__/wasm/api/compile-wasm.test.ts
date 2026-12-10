@@ -255,6 +255,45 @@ describe('WASM Compilation API', () => {
       expect(data.metadata.cacheKey).toBe(cacheKey)
       expect(data.metadata.optimizationLevel).toBe('O1')
       expect(data.metadata.modelName).toBe('Wasm Api Test Model')
+      expect(data.metadata.version).toBeGreaterThanOrEqual(0)
+      // Legacy cache entry without stored port maps still gets derived inputMap/outputMap
+      expect(data.metadata.inputMap).toEqual([['u', 0]])
+      expect(data.metadata.outputMap).toEqual([['y', 0]])
+    })
+
+    it('should return stored inputMap, outputMap, and version on a cache hit', async () => {
+      const cacheManager = new FileCacheManager()
+      const cacheKey = generateCacheKey(
+        testModelId,
+        { sheets: testModelData.sheets, parameters: [] },
+        { optimizationLevel: 'O3', includeDebugInfo: false, integrationAlgorithm: 'rk4' }
+      )
+      const fakeWasm = Buffer.from([0x00, 0x61, 0x73, 0x6d, 0x01, 0x00, 0x00, 0x00])
+      const fakeJs = Buffer.from('function createModule() { return {}; }', 'utf8')
+
+      await cacheManager.store(cacheKey, testModelId, fakeWasm, fakeJs, {
+        modelHash: hashModel({ sheets: testModelData.sheets, parameters: [] }),
+        compilationTime: 17,
+        optimizationLevel: 'O3',
+        wasmSize: fakeWasm.length,
+        jsSize: fakeJs.length,
+        blockCount: 3,
+        inputMap: [['u', 0]],
+        outputMap: [['y', 0]]
+      })
+
+      const request = createRequest('/api/compile-wasm', {
+        modelId: testModelId,
+        optimizationLevel: 'O3'
+      })
+      const response = await compilePost(request)
+      const data = await response.json()
+
+      expect(response.status).toBe(200)
+      expect(data.metadata.cacheHit).toBe(true)
+      expect(data.metadata.version).toBeGreaterThanOrEqual(0)
+      expect(data.metadata.inputMap).toEqual([['u', 0]])
+      expect(data.metadata.outputMap).toEqual([['y', 0]])
     })
   })
 
@@ -301,6 +340,9 @@ describe('WASM Compilation API', () => {
       expect(progressEvents.length).toBeGreaterThanOrEqual(1)
       expect(completeEvent).toBeDefined()
       expect(completeEvent!.data.metadata.cacheHit).toBe(true)
+      expect(completeEvent!.data.metadata.version).toBeGreaterThanOrEqual(0)
+      expect(completeEvent!.data.metadata.inputMap).toEqual([['u', 0]])
+      expect(completeEvent!.data.metadata.outputMap).toEqual([['y', 0]])
       expect(typeof completeEvent!.data.wasmData).toBe('string')
       expect(typeof completeEvent!.data.jsData).toBe('string')
     })
@@ -342,6 +384,9 @@ describe('WASM Compilation API', () => {
       expect(data2.metadata.cacheHit).toBe(true)
       expect(data2.wasmData).toBe(data1.wasmData)
       expect(data2.jsData).toBe(data1.jsData)
+      expect(data2.metadata.version).toBe(data1.metadata.version)
+      expect(data2.metadata.inputMap).toEqual(data1.metadata.inputMap)
+      expect(data2.metadata.outputMap).toEqual(data1.metadata.outputMap)
     }, 60000)
   })
 })

@@ -244,6 +244,22 @@ describe('FileCacheManager', () => {
     expect(await cache.exists('key-c')).toBe(false)
   })
 
+  it('persists and retrieves inputMap and outputMap metadata', async () => {
+    const cache = new FileCacheManager(storage)
+    const metaWithMaps = {
+      ...meta,
+      inputMap: [['u', 0], ['v', 1]] as Array<[string, number]>,
+      outputMap: [['y', 0]] as Array<[string, number]>,
+    }
+    await cache.store('key-maps', 'm1', Buffer.from('wasm'), Buffer.from('js'), metaWithMaps)
+    const got = await cache.get('key-maps')
+    expect(got?.metadata.inputMap).toEqual([['u', 0], ['v', 1]])
+    expect(got?.metadata.outputMap).toEqual([['y', 0]])
+    const gotMeta = await cache.getMetadata('key-maps')
+    expect(gotMeta?.inputMap).toEqual([['u', 0], ['v', 1]])
+    expect(gotMeta?.outputMap).toEqual([['y', 0]])
+  })
+
   it('rejects path-escaping keys', async () => {
     const cache = new FileCacheManager(storage)
     await expect(cache.store('../evil', 'm', Buffer.from(''), Buffer.from(''), meta)).rejects.toThrow(/Invalid cache key/)
