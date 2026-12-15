@@ -607,6 +607,9 @@ The commands run with `tsx` and import `src/lib/` directly. None of them needs t
 | `npm run obliq:pdf` | `scripts/obliq-pdf.ts` | Write a PDF of a model file |
 | `npm run obliq:link` | `scripts/obliq-link.ts` | Link, list or unlink model files in the store |
 | `npm run obliq:lib` | `scripts/obliq-lib.ts` | Manage component libraries (`list`, `clone`, `link`, `init`, `hydrate`, `test`, `check-updates`) |
+| `npm run obliq:validate` | `scripts/obliq-validate.ts` | Validate schema, port/block names, library references, and multi-sheet signal types (`--json`) |
+| `npm run obliq:import` | `scripts/obliq-import.ts` | Normalize, hydrate snapshots, apply ELK layout, validate, and upsert a model JSON into local storage (`--json`) |
+| `npm run obliq:schemas` | `scripts/export-schemas.ts` | Export Draft 2020-12 JSON Schemas (`schemas/*.schema.json`) from Zod v4 schemas |
 | `npm run mdl:ir`, `npm run mdl:emit` | `../mdl2obliq` | Simulink `.mdl` to IR, and IR to an obliq-2 model |
 | `npm run wasm:build-docker` | `__tests__/wasm/docker/Dockerfile.emscripten` | Build the Emscripten image |
 | `npm run mcp-server:dev`, `npm run mcp-server:build` | `mcp-server/` | Run or build the MCP server |

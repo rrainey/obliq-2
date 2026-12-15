@@ -34,7 +34,10 @@
     "mdl:emit": "npm --prefix ../mdl2obliq run mdl:emit --",
     "test:mdl2obliq": "npm --prefix ../mdl2obliq test",
     "obliq:link": "tsx scripts/obliq-link.ts",
-    "obliq:lib": "tsx scripts/obliq-lib.ts"
+    "obliq:lib": "tsx scripts/obliq-lib.ts",
+    "obliq:validate": "tsx scripts/obliq-validate.ts",
+    "obliq:import": "tsx scripts/obliq-import.ts",
+    "obliq:schemas": "tsx scripts/export-schemas.ts"
   },
   "dependencies": {
     "@mantine/core": "^8.1.3",

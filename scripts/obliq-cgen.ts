@@ -24,6 +24,7 @@ import { buildCProject, defaultStep } from '../src/lib/codegen/cProject'
 import { generatorInfo } from '../src/lib/server/generatorInfo'
 import { expandModelFileWithProvenance } from '../src/lib/testing/resolveTestTargets'
 import { hasExternalReferences } from '../src/lib/externalReferences'
+import { normalizeModelData } from '../src/lib/modelNormalizer'
 import type { ComponentProvenanceRecord } from '../src/lib/libraries/types'
 
 type Profile = 'generic' | 'saturn-ib-stack'
@@ -42,6 +43,7 @@ Options:
   --library-path <dir>     Extra library search directory (repeatable; also OBLIQ_LIBRARY_PATH)
   --strict-clean           Fail if any library component comes from a dirty working tree
   --compile                gcc-compile static lib + smoke main after emit
+  --json                   Print machine-readable JSON summary
   --help                   This message
 `)
   process.exit(1)
@@ -62,6 +64,8 @@ function positionalModel(): string | undefined {
       if (
         a !== '--compile' &&
         a !== '--debug-math' &&
+        a !== '--strict-clean' &&
+        a !== '--json' &&
         a !== '--help' &&
         a !== '-h'
       ) {
@@ -98,9 +102,14 @@ function loadModelJson(
   hasDirtyComponents: boolean
 } {
   const raw = JSON.parse(fs.readFileSync(filePath, 'utf8'))
-  const unexpanded = raw.data && raw.data.sheets ? raw.data : raw
-  if (!unexpanded.sheets || !Array.isArray(unexpanded.sheets)) {
+  const rawInner = raw.data && raw.data.sheets ? raw.data : raw
+  if (!rawInner.sheets || !Array.isArray(rawInner.sheets)) {
     throw new Error(`No sheets[] in ${filePath}`)
+  }
+  const { data: unexpanded, issues: normIssues, portErrors } = normalizeModelData(rawInner)
+  if (normIssues.length > 0 || portErrors.length > 0) {
+    const msgs = [...normIssues.map(i => `${i.path}: ${i.message}`), ...portErrors.map(e => e.message)]
+    throw new Error(`Invalid model references in ${filePath}:\n  ${msgs.join('\n  ')}`)
   }
   const displayName =
     (typeof raw.name === 'string' && raw.name) ||
@@ -489,26 +498,47 @@ function main() {
         }
       : undefined,
   })
+  const jsonMode = process.argv.includes('--json')
   for (const [name, content] of Object.entries(project)) {
     fs.writeFileSync(path.join(absOut, name), content)
   }
-  for (const sub of result.subsystemFiles || []) {
-    console.log(`  segregated module: ${sub.subsystemName}.h + ${sub.subsystemName}.c`)
-  }
 
-  console.log(`Wrote C project → ${absOut}`)
-  console.log(`  model: ${modelName}  profile: ${profile}  algo: ${algorithm}`)
-  if (result.warnings?.length) {
-    console.log(`  warnings: ${result.warnings.length}`)
-  }
-
+  let compiled = false
   if (process.argv.includes('--compile')) {
     const buildDir = path.join(absOut, 'build')
     fs.mkdirSync(buildDir, { recursive: true })
-    console.log('Configuring + building smoke…')
-    execSync(`cmake -S "${absOut}" -B "${buildDir}"`, { stdio: 'inherit' })
-    execSync(`cmake --build "${buildDir}"`, { stdio: 'inherit' })
-    execSync(`"${path.join(buildDir, `${modelName}_smoke`)}"`, { stdio: 'inherit' })
+    if (!jsonMode) console.log('Configuring + building smoke…')
+    const stdio = jsonMode ? 'pipe' : 'inherit'
+    execSync(`cmake -S "${absOut}" -B "${buildDir}"`, { stdio })
+    execSync(`cmake --build "${buildDir}"`, { stdio })
+    execSync(`"${path.join(buildDir, `${modelName}_smoke`)}"`, { stdio })
+    compiled = true
+  }
+
+  if (jsonMode) {
+    console.log(JSON.stringify({
+      ok: true,
+      outDir: absOut,
+      modelName,
+      profile,
+      algorithm,
+      dt,
+      compiled,
+      files: Object.keys(project),
+      segregatedModules: (result.subsystemFiles || []).map(s => s.subsystemName),
+      warnings: result.warnings || [],
+      componentProvenance: loaded.componentProvenance,
+      hasDirtyComponents: loaded.hasDirtyComponents,
+    }, null, 2))
+  } else {
+    for (const sub of result.subsystemFiles || []) {
+      console.log(`  segregated module: ${sub.subsystemName}.h + ${sub.subsystemName}.c`)
+    }
+    console.log(`Wrote C project → ${absOut}`)
+    console.log(`  model: ${modelName}  profile: ${profile}  algo: ${algorithm}`)
+    if (result.warnings?.length) {
+      console.log(`  warnings: ${result.warnings.length}`)
+    }
   }
 }
 

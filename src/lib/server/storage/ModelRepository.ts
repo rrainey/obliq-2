@@ -18,6 +18,7 @@ import * as path from 'path'
 import type { Db } from './db'
 import type { StoragePaths } from './paths'
 import { readFileSnapshot, serializeJson, sha256, writeFileAtomic } from './fileIO'
+import { normalizeModelData } from '@/lib/modelNormalizer'
 
 export type StorageKind = 'managed' | 'linked'
 export type FileFormat = 'wrapper' | 'bare'
@@ -147,10 +148,12 @@ export function parseModelDocument(content: string, source = 'model file'): Pars
     throw new InvalidModelFileError(`${source} must contain a JSON object`)
   }
   if (doc.data && typeof doc.data === 'object' && !Array.isArray(doc.sheets)) {
-    return { name: typeof doc.name === 'string' ? doc.name : null, data: doc.data, format: 'wrapper' }
+    const normalized = normalizeModelData(doc.data)
+    return { name: typeof doc.name === 'string' ? doc.name : null, data: normalized.data, format: 'wrapper' }
   }
   if (Array.isArray(doc.sheets)) {
-    return { name: null, data: doc, format: 'bare' }
+    const normalized = normalizeModelData(doc)
+    return { name: null, data: normalized.data, format: 'bare' }
   }
   throw new InvalidModelFileError(`${source} is neither {name, data} nor ModelData with a sheets array`)
 }

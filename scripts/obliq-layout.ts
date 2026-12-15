@@ -32,6 +32,7 @@ import {
 import { buildExportPlan, buildFullPlan } from '../src/lib/export/sheetTree'
 import { scoreSheetTree, type SheetLayoutMetrics } from '../src/lib/layout/layoutMetrics'
 import { DEFAULT_TIDY_OPTIONS, type TidyLabelOptions } from '../src/lib/layout/tidyLabels'
+import { normalizeModelData } from '../src/lib/modelNormalizer'
 
 function usage(code = 1): never {
   const out = code === 0 ? console.log : console.error
@@ -220,9 +221,15 @@ interface LoadedModel {
 function loadModel(filePath: string): LoadedModel {
   const text = fs.readFileSync(filePath, 'utf8')
   const raw = JSON.parse(text)
-  const holder = raw?.data && Array.isArray(raw.data.sheets) ? raw.data : raw
+  const isWrapper = Boolean(raw?.data && Array.isArray(raw.data.sheets))
+  const holder = isWrapper ? raw.data : raw
   if (!holder || !Array.isArray(holder.sheets)) throw new Error(`No sheets[] in ${filePath}`)
-  return { raw, holder, sheets: holder.sheets, trailingNewline: text.endsWith('\n') }
+  const normalized = normalizeModelData(holder).data
+  if (isWrapper) {
+    raw.data = normalized
+    return { raw, holder: raw.data, sheets: raw.data.sheets, trailingNewline: text.endsWith('\n') }
+  }
+  return { raw: normalized, holder: normalized, sheets: normalized.sheets, trailingNewline: text.endsWith('\n') }
 }
 
 /** Find the active sheet by id, by name, or by its breadcrumb path. */

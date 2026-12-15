@@ -83,9 +83,27 @@ function main() {
   const rest = argv.slice(1)
 
   if (cmd === 'list') {
+    const asJson = rest.includes('--json')
     const storage = openStorage(undefined, { referenceModelsDir: null })
     try {
       const libs = storage.libraries.list()
+      if (asJson) {
+        const items = libs.map(lib => {
+          const git = getLibraryGitStatus(lib.local_path)
+          return {
+            id: lib.id,
+            name: lib.name,
+            sourceKind: lib.source_kind,
+            localPath: lib.local_path,
+            visible: Boolean(lib.visible),
+            liveOverride: Boolean(lib.live_override),
+            headCommit: git.headCommit,
+            dirty: git.dirty,
+          }
+        })
+        console.log(JSON.stringify({ libraries: items }, null, 2))
+        return
+      }
       if (libs.length === 0) {
         console.log('No libraries registered.')
         return

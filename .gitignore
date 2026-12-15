@@ -157,3 +157,7 @@ dist
 
 todo-private.md
 
+# Python bytecode cache
+__pycache__/
+*.py[cod]
+

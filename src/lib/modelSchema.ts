@@ -246,6 +246,18 @@ const WireRoutingSchema = z.object({
   waypoints: z.array(PositionSchema).optional(),
 }).optional()
 
+// Pure JSON-or-C99 initializer value accepted in authoring JSON and exported JSON Schemas.
+// normalizeModelData() formats numbers, booleans, and 1D/2D arrays into C99 "{...}" strings.
+export const C99InitializerInputSchema = z.union([
+  z.string(),
+  z.number(),
+  z.boolean(),
+  z.array(z.number()),
+  z.array(z.boolean()),
+  z.array(z.array(z.number())),
+  z.array(z.array(z.boolean())),
+])
+
 // Wire/Connection schema (supports port indices and/or port names)
 const WireSchema = z.object({
   id: z.string().min(1, 'Wire ID cannot be empty'),
@@ -415,6 +427,116 @@ export const ModelDataSchema = z.object({
       }
     }
   }
+})
+
+// ---------------------------------------------------------------------------
+// Authoring schemas (relaxed defaults + native JSON array initializers +
+// block/port name wire references). Used for JSON Schema export and external
+// model/component authoring tools (e.g. Python scripts).
+// ---------------------------------------------------------------------------
+
+const AuthoringParameterSchema = z.object({
+  name: z.string().min(1).regex(/^[a-zA-Z_][a-zA-Z0-9_]*$/),
+  signalType: SignalTypeSchema.optional(),
+  value: C99InitializerInputSchema.optional(),
+  dataType: SignalTypeSchema.optional(),
+  defaultValue: C99InitializerInputSchema.optional(),
+})
+
+const AuthoringDataStoreSchema = z.object({
+  name: z.string().min(1).regex(/^[a-zA-Z_][a-zA-Z0-9_]*$/),
+  dataType: SignalTypeSchema.optional(),
+  initialValue: C99InitializerInputSchema.optional(),
+})
+
+const AuthoringPortSpecSchema = z.object({
+  name: z.string().min(1),
+  dataType: SignalTypeSchema,
+  unit: z.string().optional(),
+  description: z.string().optional(),
+  defaultValue: C99InitializerInputSchema.optional(),
+})
+
+const AuthoringWireSchema = z.object({
+  id: z.string().min(1).optional(),
+  sourceBlockId: z.string().min(1).optional(),
+  sourceBlock: z.string().min(1).optional(),
+  sourcePortIndex: z.number().min(0).optional(),
+  sourcePortName: z.string().min(1).optional(),
+  sourcePort: z.string().min(1).optional(),
+  targetBlockId: z.string().min(1).optional(),
+  targetBlock: z.string().min(1).optional(),
+  targetPortIndex: z.number().min(0).optional(),
+  targetPortName: z.string().min(1).optional(),
+  targetPort: z.string().min(1).optional(),
+  routing: WireRoutingSchema,
+})
+
+const AuthoringSheetSchema: z.ZodType<any> = z.lazy(() =>
+  z.object({
+    id: z.string().min(1).optional(),
+    name: z.string().min(1).optional(),
+    blocks: z.array(
+      z.object({
+        id: z.string().min(1).optional(),
+        type: z.enum([...REGULAR_BLOCK_TYPES, 'subsystem', 'for_iterator_subsystem']),
+        name: z.string().min(1),
+        position: PositionSchema.optional(),
+        inputs: z.array(z.string()).optional(),
+        outputs: z.array(z.string()).optional(),
+        parameters: z.record(z.string(), z.any()).optional(),
+      })
+    ),
+    connections: z.array(AuthoringWireSchema).optional().default([]),
+    extents: ExtentsSchema.optional(),
+  })
+)
+
+export const AuthoringModelDataSchema = z.object({
+  version: z.enum(['1.0', '2.0', '2.1', '2.2', '2.3']).optional(),
+  metadata: z.object({
+    created: z.string().optional(),
+    description: z.string().optional(),
+  }).optional(),
+  sheets: z.array(AuthoringSheetSchema).min(1),
+  globalSettings: z.object({
+    simulationTimeStep: z.number().positive().optional(),
+    simulationDuration: z.number().positive().optional(),
+    integrationAlgorithm: z.enum(['euler', 'rk4']).optional(),
+    debugMath: z.boolean().optional(),
+  }).optional(),
+  parameters: z.array(AuthoringParameterSchema).optional(),
+  dataStores: z.array(AuthoringDataStoreSchema).optional(),
+  libraries: z.array(ModelLibraryRequirementSchema).optional(),
+  componentSnapshots: z.record(z.string(), EmbeddedComponentSnapshotSchema).optional(),
+})
+
+export const AuthoringComponentDocumentSchema = z.object({
+  schemaVersion: z.literal('1.0'),
+  id: z.string().min(1).regex(/^[a-z0-9][a-z0-9_-]*$/),
+  name: z.string().min(1),
+  version: z.string().min(1).optional(),
+  description: z.string().optional(),
+  category: z.string().optional(),
+  icon: z.string().optional(),
+  subsystemFunction: z.enum(['controller', 'actuator', 'plant', 'sensor', 'compensator', 'other']).optional(),
+  blockType: z.enum(['subsystem', 'for_iterator_subsystem']).optional(),
+  minObliqVersion: z.string().optional(),
+  inputPortSpecs: z.array(AuthoringPortSpecSchema),
+  outputPortSpecs: z.array(AuthoringPortSpecSchema),
+  showEnableInput: z.boolean().optional(),
+  parameters: z.array(AuthoringParameterSchema).optional(),
+  dataStores: z.array(AuthoringDataStoreSchema).optional(),
+  iterationLimit: z.number().int().positive().optional(),
+  indexBase: z.union([z.literal(0), z.literal(1)]).optional(),
+  resetStates: z.enum(['held', 'reset']).optional(),
+  accumulateOutputs: z.boolean().optional(),
+  sheets: z.array(AuthoringSheetSchema).min(1),
+  tests: z.array(z.object({
+    id: z.string().min(1),
+    name: z.string().min(1),
+    path: z.string().min(1),
+  })).optional(),
 })
 
 // Complete model schema (legacy database row: metadata + embedded data)

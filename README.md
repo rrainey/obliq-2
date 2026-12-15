@@ -10,7 +10,7 @@ obliq-2 is a browser-based application, designed for creating and simulating vis
 
 ![Screenshot](images/transp07.png)
 
-Release notes are in [CHANGELOG.md](CHANGELOG.md).
+Release notes are in [CHANGELOG.md](CHANGELOG.md). For AI agents and Python scripts generating or parsing obliq-2 JSON models, see [README-FOR-AGENTS.md](README-FOR-AGENTS.md).
 
 ## Key Features
 

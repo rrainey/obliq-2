@@ -3,6 +3,7 @@
 import { BlockType, BlockTypes, getBlockType } from './blockTypeRegistry';
 import { isValidType, getTypeValidationError } from './typeValidator';
 import { isValidC99Initializer, getC99InitializerError } from './c99InitializerValidator';
+import { formatC99Initializer } from './modelNormalizer';
 import { isSubsystemFunction, SUBSYSTEM_FUNCTIONS } from './layout/subsystemRole';
 
 export interface ValidationResult {
@@ -730,17 +731,21 @@ export function validateBlockParameters(
             }
 
             if (param.defaultValue !== undefined) {
-              if (typeof param.defaultValue !== 'string' || !isValidC99Initializer(param.defaultValue, typeStr)) {
+              const formattedDefault =
+                typeof param.defaultValue === 'string'
+                  ? param.defaultValue
+                  : formatC99Initializer(param.defaultValue);
+              if (typeof formattedDefault !== 'string' || !isValidC99Initializer(formattedDefault, typeStr)) {
                 errors.push(
                   `parameters[${i}].defaultValue is invalid: ` +
-                  `${typeof param.defaultValue === 'string' ? getC99InitializerError(param.defaultValue, typeStr) : 'must be a C99 initializer string'}`
+                  `${typeof formattedDefault === 'string' ? getC99InitializerError(formattedDefault, typeStr) : 'must be a C99 initializer string'}`
                 );
                 continue;
               }
               const entry: Record<string, any> = {
                 name: param.name,
                 dataType: typeStr,
-                defaultValue: param.defaultValue
+                defaultValue: formattedDefault
               };
               if (param.signalType !== undefined) entry.signalType = typeStr;
               if (param.value !== undefined) entry.value = param.value;
