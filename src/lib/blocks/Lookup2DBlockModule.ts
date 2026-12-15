@@ -12,8 +12,8 @@ function resolve2DAxis(
   if (paramName) {
     const p = BlockModuleUtils.sanitizeIdentifier(paramName)
     return {
-      decl: `        // ${role} breakpoints from model parameter ${p}\n`,
-      arr: p,
+      decl: `        // ${role} breakpoints from parameter ${p}\n`,
+      arr: `PARAM_${p}`,
       sizeExpr: `${p}_SIZE`
     }
   }
@@ -42,8 +42,8 @@ function resolve2DTable(
   if (paramName) {
     const p = BlockModuleUtils.sanitizeIdentifier(paramName)
     return {
-      decl: `        // Output table from model parameter ${p}\n`,
-      arr: p,
+      decl: `        // Output table from parameter ${p}\n`,
+      arr: `PARAM_${p}`,
       rowsExpr: `${p}_ROWS`,
       colsExpr: `${p}_COLS`
     }

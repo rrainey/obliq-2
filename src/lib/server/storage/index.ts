@@ -8,18 +8,23 @@ import { openDatabase, type Db } from './db'
 import { createStoragePaths, resolveObliqHome, type StoragePaths } from './paths'
 import { ModelRepository } from './ModelRepository'
 import { TokenRepository } from './TokenRepository'
+import { LibraryRepository } from './LibraryRepository'
 import { markReferenceModelsPending, seedReferenceModelsIfPending } from './referenceModels'
+import { isAutoDiscoverEnabled, syncDiscoveredLibraries } from '@/lib/server/libraries/discoverLibraries'
 
 export interface Storage {
   paths: StoragePaths
   db: Db
   models: ModelRepository
   tokens: TokenRepository
+  libraries: LibraryRepository
 }
 
 export interface OpenStorageOptions {
   /** Folder of reference models to import into a new store; null disables. Default: resolveReferenceModelsDir(). */
   referenceModelsDir?: string | null
+  /** Auto-discover peer component libraries on startup; false disables. Default: isAutoDiscoverEnabled(). */
+  autoDiscoverLibraries?: boolean
 }
 
 export function openStorage(home: string = resolveObliqHome(), opts: OpenStorageOptions = {}): Storage {
@@ -29,7 +34,21 @@ export function openStorage(home: string = resolveObliqHome(), opts: OpenStorage
   const models = new ModelRepository(db, paths)
   if (isNewStore) markReferenceModelsPending(db)
   seedReferenceModelsIfPending(db, models, opts.referenceModelsDir)
-  return { paths, db, models, tokens: new TokenRepository(db) }
+  const storage: Storage = {
+    paths,
+    db,
+    models,
+    tokens: new TokenRepository(db),
+    libraries: new LibraryRepository(db)
+  }
+  if (opts.autoDiscoverLibraries !== false && isAutoDiscoverEnabled()) {
+    try {
+      syncDiscoveredLibraries(storage)
+    } catch {
+      // Non-fatal: startup must not fail if a sibling directory is unreadable
+    }
+  }
+  return storage
 }
 
 // Cache on globalThis so Next.js dev hot-reloads reuse one connection.
@@ -50,6 +69,7 @@ export function resetStorage(): void {
 
 export * from './ModelRepository'
 export * from './TokenRepository'
+export * from './LibraryRepository'
 export { resolveObliqHome, createStoragePaths } from './paths'
 export { resolveReferenceModelsDir, readReferenceModelsRecord } from './referenceModels'
 export type { ReferenceModelsRecord, SeededReferenceModel } from './referenceModels'

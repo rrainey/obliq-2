@@ -40,7 +40,8 @@ import * as fs from 'fs/promises'
 import * as path from 'path'
 import * as os from 'os'
 import { emccExportedFunctionsArg } from '@/lib/wasm/wasmExports'
-import { expandForBuild, ModelReferenceError } from '@/lib/server/modelReferenceLoader'
+import { expandForBuild, ExternalReferenceError, ModelReferenceError } from '@/lib/server/modelReferenceLoader'
+import type { ComponentProvenanceRecord } from '@/lib/libraries/types'
 
 const execAsync = promisify(exec)
 
@@ -182,11 +183,14 @@ export async function POST(request: NextRequest) {
         console.log(`[compile-wasm-stream] Requested version: ${version}, using version: ${versionToUse}`)
 
         // Model references are expanded from the store before code generation
+        let componentProvenance: ComponentProvenanceRecord[] = []
         if (modelData?.sheets) {
           try {
-            modelData = expandForBuild(storage, modelData, model.name).data
+            const expanded = expandForBuild(storage, modelData, model.name)
+            modelData = expanded.data
+            componentProvenance = expanded.componentProvenance
           } catch (error) {
-            if (error instanceof ModelReferenceError) {
+            if (error instanceof ModelReferenceError || error instanceof ExternalReferenceError) {
               sendEvent(controller, 'error', { error: error.message, modelId })
               controller.close()
               return
@@ -209,7 +213,7 @@ export async function POST(request: NextRequest) {
         const debugMath = !!modelData.globalSettings?.debugMath
 
         const integrationAlgorithm = modelData.globalSettings?.integrationAlgorithm === 'euler' ? 'euler' : 'rk4'
-        const cacheKey = generateCacheKey(modelId, { sheets, parameters }, {
+        const cacheKey = generateCacheKey(modelId, { sheets, parameters, componentProvenance }, {
           optimizationLevel,
           enableSimd,
           includeDebugInfo: debugMath,

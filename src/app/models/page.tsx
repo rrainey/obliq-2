@@ -49,7 +49,8 @@ import {
   IconMoon,
   IconFileImport,
   IconLink,
-  IconLinkOff
+  IconLinkOff,
+  IconPackages
 } from '@tabler/icons-react'
 
 export default function ModelsPage() {
@@ -415,6 +416,14 @@ export default function ModelsPage() {
               onClick={() => setShowLinkDialog(true)}
             >
               Link File
+            </Button>
+            <Button
+              component={Link}
+              href="/libraries"
+              variant="default"
+              leftSection={<IconPackages size={16} />}
+            >
+              Libraries
             </Button>
             <Button
               component={Link}

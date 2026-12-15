@@ -388,7 +388,7 @@ There is no database server and no account. Everything is stored per OS user und
 
 | Requirement | Notes |
 |-------------|--------|
-| **Node.js 20+** and npm | App and tests (`better-sqlite3` is a native module; prebuilt binaries cover common platforms) |
+| **Node.js 26+** and npm | App and tests (`better-sqlite3` is a native module; prebuilt binaries cover common platforms) |
 | **Docker** | WASM compile image (`obliq-emscripten`) |
 
 ### 1. Clone and install

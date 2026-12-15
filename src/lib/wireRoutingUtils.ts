@@ -296,8 +296,8 @@ export function resetAffectedWireRouting(
 
     // Check if this wire is connected to any moved block, or if any moved block
     // might now intersect the wire's path
-    const sourcePos = getPortPosition(wire.sourceBlockId, wire.sourcePortIndex, true)
-    const targetPos = getPortPosition(wire.targetBlockId, wire.targetPortIndex, false)
+    const sourcePos = getPortPosition(wire.sourceBlockId, wire.sourcePortIndex ?? 0, true)
+    const targetPos = getPortPosition(wire.targetBlockId, wire.targetPortIndex ?? 0, false)
 
     if (shouldResetWireRouting(wire, blocks, sourcePos, targetPos)) {
       resetWireIds.push(wire.id)

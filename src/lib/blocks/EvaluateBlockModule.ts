@@ -7,6 +7,7 @@ import { C99ExpressionParser } from '@/lib/c99ExpressionParser'
 import { C99ExpressionValidator } from '@/lib/c99ExpressionValidator'
 import { C99ExpressionEvaluator } from '@/lib/c99ExpressionEvaluator'
 import { c99ExpressionToCode } from '@/lib/c99ExpressionCodeGen'
+import { rewriteParamIdentifiers } from './paramExpr'
 
 export class EvaluateBlockModule implements IBlockModule {
   generateComputation(block: BlockData, inputs: string[], inputTypes?: string[], context?: CodeGenContext): string {
@@ -178,6 +179,7 @@ export class EvaluateBlockModule implements IBlockModule {
         }
         return `${base}[${idx}]`
       })
+      cExpr = rewriteParamIdentifiers(cExpr, context?.parameterNames)
       code += `    ${outputName} = ${cExpr};\n`
       return code
     }
@@ -230,7 +232,8 @@ export class EvaluateBlockModule implements IBlockModule {
       // Generate C code from the AST using sanitized input names
       const { code: exprCode, needsMath } = c99ExpressionToCode(ast, sanitizedInputs, {
         debugMath: !!context?.debugMath,
-        blockName: block.name || 'evaluate'
+        blockName: block.name || 'evaluate',
+        parameterNames
       })
       
       if (needsMath) {

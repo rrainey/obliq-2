@@ -16,8 +16,8 @@ function resolve1DAxis(
   if (paramName) {
     const p = BlockModuleUtils.sanitizeIdentifier(paramName)
     return {
-      decl: `        // ${role} from model parameter ${p}\n`,
-      arr: p,
+      decl: `        // ${role} from parameter ${p}\n`,
+      arr: `PARAM_${p}`,
       sizeExpr: `${p}_SIZE`
     }
   }

@@ -11,11 +11,17 @@ import {
   ModelDataLike,
   ModelLoader,
   ModelReferenceError,
-  expandModelReferences,
 } from '@/lib/modelReferences'
+import {
+  expandExternalReferences,
+  type ExternalModelDataLike
+} from '@/lib/externalReferences'
+import { createComponentLoader } from '@/lib/server/libraries/GitLibraryService'
+import type { ComponentProvenanceRecord } from '@/lib/libraries/types'
 import { collectModelRefs } from '@/lib/referencedModels'
 
 export { ModelReferenceError } from '@/lib/modelReferences'
+export { ExternalReferenceError } from '@/lib/externalReferences'
 
 /** Loads referenced models from the store: the current file, or a saved version. */
 export function storageModelLoader(storage: Storage): ModelLoader {
@@ -52,12 +58,37 @@ export function storageModelLoader(storage: Storage): ModelLoader {
   }
 }
 
+export interface BuildExpandResult<T extends ModelDataLike> extends ExpandResult<T> {
+  componentProvenance: ComponentProvenanceRecord[]
+  hasDirtyComponents: boolean
+}
+
 /**
- * The model as code generation needs it: model references expanded from the
- * store. Throws ModelReferenceError when a reference cannot be resolved.
+ * The model as code generation needs it: library components and model
+ * references expanded from snapshots, linked libraries, and the local store.
+ * Throws ModelReferenceError or ExternalReferenceError when unresolved.
  */
-export function expandForBuild<T extends ModelDataLike>(storage: Storage, data: T, modelName?: string): ExpandResult<T> {
-  return expandModelReferences(data, storageModelLoader(storage), { rootName: modelName })
+export function expandForBuild<T extends ModelDataLike>(
+  storage: Storage,
+  data: T,
+  modelName?: string,
+  opts: { libraryPaths?: string[] } = {}
+): BuildExpandResult<T> {
+  const res = expandExternalReferences(
+    data as unknown as ExternalModelDataLike,
+    {
+      loadModel: storageModelLoader(storage),
+      loadComponent: createComponentLoader({ storage, libraryPaths: opts.libraryPaths }),
+      liveOverrideLibraries: storage.libraries.liveOverrideLibraryIds(),
+    },
+    { rootName: modelName }
+  )
+  return {
+    data: res.data as unknown as T,
+    dependencies: res.modelDependencies,
+    componentProvenance: res.componentProvenance,
+    hasDirtyComponents: res.hasDirtyComponents,
+  }
 }
 
 /**

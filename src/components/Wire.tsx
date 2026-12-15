@@ -16,8 +16,10 @@ export interface WireData {
   id: string
   sourceBlockId: string
   sourcePortIndex: number
+  sourcePortName?: string
   targetBlockId: string
   targetPortIndex: number
+  targetPortName?: string
   // Optional custom routing - when absent, auto-routing is used
   routing?: WireRouting
 }

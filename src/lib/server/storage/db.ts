@@ -98,6 +98,33 @@ const MIGRATIONS: string[] = [
   ALTER TABLE wasm_cache ADD COLUMN input_map TEXT;
   ALTER TABLE wasm_cache ADD COLUMN output_map TEXT;
   `,
+  // 4: modular component subsystem libraries and catalog sources
+  `
+  CREATE TABLE component_libraries (
+    id              TEXT PRIMARY KEY,
+    name            TEXT NOT NULL,
+    description     TEXT,
+    source_kind     TEXT NOT NULL CHECK (source_kind IN ('git', 'local')),
+    repo_url        TEXT,
+    local_path      TEXT NOT NULL,
+    visible         INTEGER NOT NULL DEFAULT 1,
+    live_override   INTEGER NOT NULL DEFAULT 0,
+    default_ref     TEXT,
+    head_commit     TEXT,
+    last_fetched_at TEXT,
+    created_at      TEXT NOT NULL,
+    updated_at      TEXT NOT NULL
+  );
+
+  CREATE TABLE library_catalog_sources (
+    id              TEXT PRIMARY KEY,
+    name            TEXT NOT NULL,
+    url             TEXT NOT NULL UNIQUE,
+    enabled         INTEGER NOT NULL DEFAULT 1,
+    last_synced_at  TEXT,
+    created_at      TEXT NOT NULL
+  );
+  `,
 ]
 
 export function openDatabase(dbPath: string): Db {

@@ -25,6 +25,13 @@ import {
   generateIgmTerminalChiLatchStatics,
   wrapIgmTerminalChiLatch
 } from './igmTerminalChiLatch'
+import {
+  collectAllAssertEntries,
+  generateAssertFunctions,
+  generateAssertHeaderPreamble,
+  generateAssertPrototypes,
+  generateAssertStructMember
+} from './AssertResults'
 
 /**
  * Result of subsystem code generation
@@ -74,9 +81,11 @@ export class SubsystemCodeGenerator {
   private enableInfos: SubsystemEnableInfo[] = []
   private enableEvaluator: EnableEvaluator | null = null
   private enableSourceBlockIds = new Set<string>()
+  private asserts: boolean
 
-  constructor(info: SubsystemInfo) {
+  constructor(info: SubsystemInfo, options: { asserts?: boolean } = {}) {
     this.info = info
+    this.asserts = !!options.asserts
 
     // Propagate types through the subsystem's internal model
     const typePropagator = new TypePropagator(info.flattenedModel)
@@ -182,6 +191,7 @@ export class SubsystemCodeGenerator {
     header += '#include <stdbool.h>\n'
     header += '#include <math.h>\n\n'
     header += '#ifndef M_PI\n#define M_PI 3.14159265358979323846\n#endif\n\n'
+    header += generateAssertHeaderPreamble(this.asserts) + '\n'
 
     // Includes for any nested segregated subsystems
     const nestedSubs = this.nestedSubsystems()
@@ -251,7 +261,8 @@ export class SubsystemCodeGenerator {
 
     // Includes
     source += `#include "${name}.h"\n`
-    source += '#include <string.h>\n\n'
+    source += '#include <string.h>\n'
+    source += '#include <stdlib.h>\n\n'
 
     // Init function
     source += this.generateInitFunction()
@@ -284,6 +295,10 @@ export class SubsystemCodeGenerator {
       source += this.generateUpdateMemoryStatesFunction()
       source += '\n'
     }
+
+    // Assert reporting functions (compiled only when OBLIQ_ASSERTS is defined)
+    source += generateAssertFunctions(name, collectAllAssertEntries(this.info.flattenedModel))
+    source += '\n'
 
     return source
   }
@@ -412,6 +427,23 @@ export class SubsystemCodeGenerator {
     )
   }
 
+  /** Build CodeGenContext with subsystem parameter names and types. */
+  private buildBlockContext(): CodeGenContext {
+    const params = this.useInstanceParams()
+      ? (this.info.instanceParameters || [])
+      : (this.info.parameters || [])
+    const parameterNames = params.map(p => p.name)
+    const parameterTypes: Record<string, string> = {}
+    for (const p of params) {
+      parameterTypes[p.name] = String(p.dataType || p.signalType || 'double')
+    }
+    return {
+      parameterNames,
+      parameterTypes,
+      forIteratorBody: !!this.info.forIterator
+    }
+  }
+
   /** File-scope macros mapping PARAM_* → model->params.* inside .c functions. */
   private generateInstanceParamMacros(indent: string = '    '): string {
     if (!this.useInstanceParams()) return ''
@@ -421,6 +453,16 @@ export class SubsystemCodeGenerator {
     for (const p of names) {
       const safe = CCodeBuilder.sanitizeIdentifier(p.name)
       code += `${indent}#define PARAM_${safe} (model->params.${safe})\n`
+      const typeStr = String(p.dataType || p.signalType || 'double')
+      if (isValidType(typeStr)) {
+        const parsed = parseType(typeStr)
+        if (parsed.isMatrix && parsed.rows && parsed.cols) {
+          code += `${indent}#define ${safe}_ROWS ${parsed.rows}\n`
+          code += `${indent}#define ${safe}_COLS ${parsed.cols}\n`
+        } else if (parsed.isArray && parsed.arraySize) {
+          code += `${indent}#define ${safe}_SIZE ${parsed.arraySize}\n`
+        }
+      }
     }
     return code
   }
@@ -433,6 +475,16 @@ export class SubsystemCodeGenerator {
     for (const p of names) {
       const safe = CCodeBuilder.sanitizeIdentifier(p.name)
       code += `${indent}#undef PARAM_${safe}\n`
+      const typeStr = String(p.dataType || p.signalType || 'double')
+      if (isValidType(typeStr)) {
+        const parsed = parseType(typeStr)
+        if (parsed.isMatrix && parsed.rows && parsed.cols) {
+          code += `${indent}#undef ${safe}_ROWS\n`
+          code += `${indent}#undef ${safe}_COLS\n`
+        } else if (parsed.isArray && parsed.arraySize) {
+          code += `${indent}#undef ${safe}_SIZE\n`
+        }
+      }
     }
     return code
   }
@@ -663,6 +715,7 @@ export class SubsystemCodeGenerator {
       const mod = sub.moduleTypeName || sub.sanitizedName
       members.push(`    ${mod}_t ${sub.sanitizedName}; /* Nested segregated subsystem: ${sub.subsystemName} */`)
     }
+    members.push(generateAssertStructMember())
 
     return CCodeBuilder.generateStruct(name, members, `Main subsystem structure for ${this.info.subsystemName}`)
   }
@@ -730,6 +783,8 @@ export class SubsystemCodeGenerator {
       ) + '\n'
     }
 
+    prototypes += generateAssertPrototypes(name) + '\n'
+
     return prototypes
   }
 
@@ -760,10 +815,42 @@ export class SubsystemCodeGenerator {
       code += '    }\n'
     }
     code += '    memset(&model->inputs, 0, sizeof(model->inputs));\n'
+    // Initialize optional input ports that declare non-zero defaultValue
+    for (const port of this.info.inputPorts) {
+      if (!port.defaultValue) continue
+      const def = port.defaultValue.trim()
+      if (!def || def === '0' || def === '0.0' || def === '0.0f' || def === 'false') continue
+      const parsed = parseType(port.dataType)
+      if (parsed.isMatrix && parsed.rows && parsed.cols) {
+        code += `    {\n        const ${parsed.baseType} __in_${port.sanitizedName}[${parsed.rows}][${parsed.cols}] = ${def};\n`
+        code += `        memcpy(&model->inputs.${port.sanitizedName}, &__in_${port.sanitizedName}, sizeof(model->inputs.${port.sanitizedName}));\n    }\n`
+      } else if (parsed.isArray && parsed.arraySize) {
+        code += `    {\n        const ${parsed.baseType} __in_${port.sanitizedName}[${parsed.arraySize}] = ${def};\n`
+        code += `        memcpy(&model->inputs.${port.sanitizedName}, &__in_${port.sanitizedName}, sizeof(model->inputs.${port.sanitizedName}));\n    }\n`
+      } else {
+        code += `    model->inputs.${port.sanitizedName} = ${def};\n`
+      }
+    }
     code += '    memset(&model->outputs, 0, sizeof(model->outputs));\n'
     code += '    memset(&model->signals, 0, sizeof(model->signals));\n'
     code += '    memset(&model->states, 0, sizeof(model->states));\n'
     code += '    memset(&model->data_stores, 0, sizeof(model->data_stores));\n'
+    // Initialize local data stores with explicit non-zero initial values
+    for (const store of this.dataStores) {
+      const init = (store.initialValue ?? '0').trim()
+      if (!init || init === '0' || init === '0.0' || init === 'false') continue
+      const sn = CCodeBuilder.sanitizeIdentifier(store.name)
+      const parsed = parseType(store.dataType || 'double')
+      if (parsed.isMatrix && parsed.rows && parsed.cols) {
+        code += `    {\n        const ${parsed.baseType} __ds_${sn}[${parsed.rows}][${parsed.cols}] = ${init};\n`
+        code += `        memcpy(&model->data_stores.${sn}, &__ds_${sn}, sizeof(model->data_stores.${sn}));\n    }\n`
+      } else if (parsed.isArray && parsed.arraySize) {
+        code += `    {\n        const ${parsed.baseType} __ds_${sn}[${parsed.arraySize}] = ${init};\n`
+        code += `        memcpy(&model->data_stores.${sn}, &__ds_${sn}, sizeof(model->data_stores.${sn}));\n    }\n`
+      } else {
+        code += `    model->data_stores.${sn} = ${init};\n`
+      }
+    }
     if (this.hasNestedEnables()) {
       code += '    memset(&model->enable_states, 0, sizeof(model->enable_states));\n'
     }
@@ -771,7 +858,11 @@ export class SubsystemCodeGenerator {
     code += '    model->dt = 0.0;\n'
     code += '    model->sample_tick = 0ULL;\n'
     code += '    model->enabled = 1;\n'
+    code += '#ifdef OBLIQ_ASSERTS\n'
+    code += '    model->stop_requested = 0;\n'
+    code += '#endif\n'
     code += '\n'
+    code += this.generateInstanceParamMacros()
 
     // Constant sources (SourceBlockModule.generateInitialization is a no-op for constants)
     code += this.generateConstantSourceInit()
@@ -785,6 +876,7 @@ export class SubsystemCodeGenerator {
         code += initCode
       }
     }
+    code += this.generateInstanceParamUndefs()
 
     // Initialize nested segregated subsystems
     const nestedSubs = this.nestedSubsystems()
@@ -905,7 +997,12 @@ export class SubsystemCodeGenerator {
       if (generator.generateInitialization) {
         // Block modules generate code using 'model->' which matches our parameter name
         const outputType = this.getBlockOutputType(block)
-        return generator.generateInitialization(this.asNamedBlock(block), outputType)
+        return generator.generateInitialization(
+          this.asNamedBlock(block),
+          outputType,
+          undefined,
+          this.buildBlockContext()
+        )
       }
     } catch {
       // Block type not supported
@@ -955,7 +1052,7 @@ export class SubsystemCodeGenerator {
 
       // Skip blocks that don't generate code. Assert blocks are not checked
       // inside segregated modules yet (CodeGenerator warns about them).
-      if (!BlockModuleFactory.isSupported(block.block.type) || block.block.type === 'assert') {
+      if (!BlockModuleFactory.isSupported(block.block.type)) {
         continue
       }
 
@@ -1168,11 +1265,13 @@ export class SubsystemCodeGenerator {
     code += `    model->${field}.dt = model->dt;\n`
     code += `    model->${field}.sample_tick = model->sample_tick;\n`
 
-    // Sync shared data stores parent -> child
+    // Sync shared data stores parent -> child (respecting encapsulation and local declarations)
     const parentStoreNames = new Set(this.dataStores.map(s => s.name))
-    const sharedStores = (subInfo.flattenedModel.dataStores || []).filter(s =>
-      parentStoreNames.has(s.name)
-    )
+    const sharedStores = subInfo.isEncapsulated
+      ? []
+      : (subInfo.flattenedModel.dataStores || []).filter(
+          s => parentStoreNames.has(s.name) && !subInfo.localDataStoreNames?.has(s.name)
+        )
     for (const store of sharedStores) {
       const sn = CCodeBuilder.sanitizeIdentifier(store.name)
       if ((store.dataType || '').includes('[')) {
@@ -1277,6 +1376,10 @@ export class SubsystemCodeGenerator {
       }
     }
 
+    code += `#ifdef OBLIQ_ASSERTS\n`
+    code += `    if (model->${field}.stop_requested) model->stop_requested = 1;\n`
+    code += `#endif\n`
+
     return code
   }
 
@@ -1291,11 +1394,7 @@ export class SubsystemCodeGenerator {
 
       // Create context with subsystem parameter names for expression validation
       // Use subsystem-level parameters (this.info.parameters) which scope to this subsystem
-      const subsystemParams = this.info.parameters || []
-      const context: CodeGenContext = {
-        parameterNames: subsystemParams.map(p => p.name),
-        forIteratorBody: !!this.info.forIterator
-      }
+      const context: CodeGenContext = this.buildBlockContext()
 
       // Handle transfer functions specially (need state access)
       if (block.block.type === 'transfer_function') {
@@ -1347,6 +1446,8 @@ export class SubsystemCodeGenerator {
     // terms must read the stage state or RK4 degrades to Euler for them.
     code += `void ${name}_compute_derivatives(const ${name}_t* model, const ${name}_states_t* current_states, ${name}_states_t* derivatives) {\n`
     code += '    memset(derivatives, 0, sizeof(*derivatives));\n\n'
+    code += this.generateInstanceParamMacros()
+    const derivContext = this.buildBlockContext()
 
     // Generate derivative computation for each stateful block
     for (const block of this.info.flattenedModel.blocks) {
@@ -1363,7 +1464,8 @@ export class SubsystemCodeGenerator {
             named,
             inputExpr,
             'current_states',
-            outputType
+            outputType,
+            derivContext
           )
           // Replace 'state_derivatives' with 'derivatives' in the generated code
           code += derivCode.replace(/state_derivatives/g, 'derivatives')
@@ -1372,6 +1474,7 @@ export class SubsystemCodeGenerator {
         continue
       }
     }
+    code += this.generateInstanceParamUndefs()
 
     // Delegate derivative computation to stateful nested segregated subsystems
     for (const sub of this.nestedSubsystems()) {
@@ -1394,6 +1497,8 @@ export class SubsystemCodeGenerator {
       'Called when reset signal is triggered'
     ])
     code += `void ${name}_reset_states(${name}_t* model) {\n`
+    code += this.generateInstanceParamMacros()
+    const resetContext = this.buildBlockContext()
 
     // Reset integrators and unit delays / Memory (For Iterator ResetStates=reset)
     for (const block of this.info.flattenedModel.blocks) {
@@ -1416,7 +1521,7 @@ export class SubsystemCodeGenerator {
 
         code += `    /* Reset ${block.flattenedName || block.block.name} */\n`
         if (generator.generateInitialization) {
-          code += generator.generateInitialization(blockForReset, outputType)
+          code += generator.generateInitialization(blockForReset, outputType, undefined, resetContext)
         }
       } else if (block.block.type === 'unit_delay') {
         const safeName = this.signalName(block)
@@ -1450,6 +1555,7 @@ export class SubsystemCodeGenerator {
       }
     }
 
+    code += this.generateInstanceParamUndefs()
     code += '}\n'
     return code
   }

@@ -19,6 +19,15 @@ export interface SubsystemPort {
 
   /** Port index (0-based) matching the subsystem block's port order */
   index: number
+
+  /** Optional physical unit label (e.g. "m", "rad/s", "N") */
+  unit?: string
+
+  /** Optional human-readable description */
+  description?: string
+
+  /** Input ports only: optional C99 initializer used when unconnected */
+  defaultValue?: string
 }
 
 /**
@@ -133,6 +142,33 @@ export interface SubsystemInfo {
    * Copied from the module's internal flatten; parent must not own these.
    */
   subsystemEnableInfo?: SubsystemEnableInfo[]
+
+  /**
+   * When true, this subsystem is an encapsulated component boundary (e.g. a
+   * library component): its data stores are strictly private and never sync
+   * with host model data stores.
+   */
+  isEncapsulated?: boolean
+
+  /**
+   * Names of data stores explicitly declared on this subsystem (lexically
+   * local to this subsystem and its descendants; never synced up to parent).
+   */
+  localDataStoreNames?: Set<string>
+
+  /**
+   * Optional library component provenance metadata for cgen-manifest.json
+   * and component-scoped diagnostics.
+   */
+  componentMeta?: {
+    libraryId: string
+    componentId: string
+    ref?: string
+    commit?: string
+    contentHash?: string
+    repoUrl?: string
+    dirty?: boolean
+  }
 
   /**
    * Present when the parent block is a for_iterator_subsystem (UH60 P1).

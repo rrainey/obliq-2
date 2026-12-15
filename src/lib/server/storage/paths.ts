@@ -17,12 +17,18 @@ export interface StoragePaths {
   localSecret: string
   modelsDir: string
   wasmCacheDir: string
+  librariesDir: string
+  libraryCatalogCacheFile: string
   modelDir(modelId: string): string
   managedModelFile(modelId: string): string
   autosaveFile(modelId: string): string
   versionsDir(modelId: string): string
   versionFile(modelId: string, version: number): string
   wasmCacheEntryDir(cacheKey: string): string
+  libraryDir(libraryId: string): string
+  libraryRepoDir(libraryId: string): string
+  librarySnapshotDir(libraryId: string, commit: string): string
+  librarySnapshotFile(libraryId: string, commit: string, componentId: string): string
 }
 
 export function resolveObliqHome(env: NodeJS.ProcessEnv = process.env): string {
@@ -44,8 +50,12 @@ function segment(value: string, what: string): string {
 export function createStoragePaths(home: string = resolveObliqHome()): StoragePaths {
   const modelsDir = path.join(home, 'models')
   const wasmCacheDir = path.join(home, 'cache', 'wasm')
+  const librariesDir = path.join(home, 'libraries')
   const modelDir = (id: string) => path.join(modelsDir, segment(id, 'model id'))
   const versionsDir = (id: string) => path.join(modelDir(id), 'versions')
+  const libraryDir = (id: string) => path.join(librariesDir, segment(id, 'library id'))
+  const librarySnapshotDir = (id: string, commit: string) =>
+    path.join(libraryDir(id), 'snapshots', segment(commit, 'commit sha'))
 
   return {
     home,
@@ -53,6 +63,8 @@ export function createStoragePaths(home: string = resolveObliqHome()): StoragePa
     localSecret: path.join(home, 'local-secret'),
     modelsDir,
     wasmCacheDir,
+    librariesDir,
+    libraryCatalogCacheFile: path.join(librariesDir, 'catalog-cache.json'),
     modelDir,
     managedModelFile: id => path.join(modelDir(id), 'model.json'),
     autosaveFile: id => path.join(modelDir(id), 'autosave.json'),
@@ -60,5 +72,10 @@ export function createStoragePaths(home: string = resolveObliqHome()): StoragePa
     versionFile: (id, version) =>
       path.join(versionsDir(id), `v${String(version).padStart(4, '0')}.json`),
     wasmCacheEntryDir: key => path.join(wasmCacheDir, segment(key, 'cache key')),
+    libraryDir,
+    libraryRepoDir: id => path.join(libraryDir(id), 'repo'),
+    librarySnapshotDir,
+    librarySnapshotFile: (id, commit, componentId) =>
+      path.join(librarySnapshotDir(id, commit), `${segment(componentId, 'component id')}.json`),
   }
 }

@@ -52,6 +52,15 @@ import {
   listBlockTypesTool,
   listBlockTypesSummaryTool
 } from './tools/block-types.js';
+import {
+  listLibrariesTool,
+  listLibraryComponentsTool,
+  getLibraryComponentTool,
+  addComponentReferenceTool,
+  upgradeComponentReferenceTool,
+  swapComponentReferenceTool,
+  runLibraryTestsTool
+} from './tools/component-libraries.js';
 
 // Determine transport mode from command line or environment
 const useHttpMode = process.argv.includes('--http') || process.env.MCP_HTTP_MODE === 'true';
@@ -91,7 +100,15 @@ const tools: ToolWithHandler[] = [
   batchExecuteTool,
   // Block type information
   listBlockTypesTool,
-  listBlockTypesSummaryTool
+  listBlockTypesSummaryTool,
+  // Component libraries
+  listLibrariesTool,
+  listLibraryComponentsTool,
+  getLibraryComponentTool,
+  addComponentReferenceTool,
+  upgradeComponentReferenceTool,
+  swapComponentReferenceTool,
+  runLibraryTestsTool
 ];
 
 // Export tools for batch operations

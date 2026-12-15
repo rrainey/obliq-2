@@ -45,18 +45,66 @@ const ModelParameterSchema = z.object({
   defaultValue: z.string().optional()              // C99 initializer string (e.g., "42", "{1, 2, 3}", "{{1, 0}, {0, 1}}")
 })
 
+// Model-scoped or subsystem-scoped data store declaration
+export const DataStoreSchema = z.object({
+  name: z.string()
+    .min(1, 'Data store name cannot be empty')
+    .regex(/^[a-zA-Z_][a-zA-Z0-9_]*$/, 'Data store name must be a valid C identifier'),
+  dataType: SignalTypeSchema.optional().default('double' as any),
+  initialValue: z.string().optional().default('0')
+})
+
+// Structured interface port specification for subsystems and library components
+export const SubsystemPortSpecSchema = z.object({
+  name: z.string().min(1, 'Port name cannot be empty'),
+  dataType: SignalTypeSchema,
+  unit: z.string().optional(),
+  description: z.string().optional(),
+  defaultValue: z.string().optional()
+})
+
+// Unified external reference schema (library components and local model references)
+export const ExternalRefSchema = z.discriminatedUnion('kind', [
+  z.object({
+    kind: z.literal('library'),
+    libraryId: z.string().min(1, 'Library ID cannot be empty'),
+    componentId: z.string().min(1, 'Component ID cannot be empty'),
+    ref: z.string().min(1, 'Component ref cannot be empty'),
+    commit: z.string().optional(),
+    contentHash: z.string().optional(),
+    snapshotKey: z.string().optional(),
+    dirty: z.boolean().optional()
+  }),
+  z.object({
+    kind: z.literal('model'),
+    modelId: z.string().min(1, 'Model ID cannot be empty'),
+    version: z.number().int().positive().nullable(),
+    name: z.string().optional(),
+    snapshotKey: z.string().optional()
+  })
+])
+
 // Subsystem-specific parameters schema
-// References (isReference) share another block's sheets; they carry instance parameter values only.
+// References (isReference, modelRef, externalRef) share or point to an external body.
 const SubsystemParametersSchema = z
   .object({
-    inputPorts: z.array(z.string()).min(1, 'Subsystem must have at least one input port'),
-    outputPorts: z.array(z.string()).min(1, 'Subsystem must have at least one output port'),
-    /** Nested sheets — required for definitions; empty/omitted for references */
+    inputPorts: z.array(z.string()).optional(),
+    outputPorts: z.array(z.string()).optional(),
+    /** Optional structured port contracts (types, units, descriptions, defaults) */
+    inputPortSpecs: z.array(SubsystemPortSpecSchema).optional(),
+    outputPortSpecs: z.array(SubsystemPortSpecSchema).optional(),
+    /** Nested sheets — required for inline definitions; empty/omitted for references */
     sheets: z.array(SheetSchema).optional().default([]),
     showEnableInput: z.boolean().optional().default(false),
     codeGenStrategy: CodeGenStrategySchema.optional().default('flatten'),
     // Subsystem-level parameters (schema+defaults on definition; instance values on references)
     parameters: z.array(ModelParameterSchema).optional().default([]),
+    /** Lexically scoped data stores owned by this subsystem (private inside components) */
+    dataStores: z.array(DataStoreSchema).optional(),
+    /** Optional component/subsystem metadata */
+    description: z.string().optional(),
+    category: z.string().optional(),
+    icon: z.string().optional(),
     /**
      * Function of the subsystem in a control loop. The layout uses it for the
      * left-to-right order (src/lib/layout/subsystemRole.ts). It has no effect
@@ -81,28 +129,38 @@ const SubsystemParametersSchema = z
      */
     isReference: z.boolean().optional().default(false),
     /** Block id of the definition subsystem on the same model (required when isReference) */
-    referencedSubsystemId: z.string().min(1).optional()
+    referencedSubsystemId: z.string().min(1).optional(),
+    /** Legacy local model reference (backwards-compatible) */
+    modelRef: z.object({
+      modelId: z.string().optional(),
+      version: z.number().int().positive().nullable().optional(),
+      name: z.string().optional()
+    }).optional(),
+    /** Unified external reference (library component or local model reference) */
+    externalRef: ExternalRefSchema.optional()
   })
+  .passthrough()
   .superRefine((params, ctx) => {
     const isRef = !!params.isReference
+    const isExtRef = !!params.externalRef || !!params.modelRef
     if (isRef) {
       if (!params.referencedSubsystemId) {
         ctx.addIssue({
-          code: z.ZodIssueCode.custom,
+          code: 'custom',
           message: 'Subsystem reference requires referencedSubsystemId',
           path: ['referencedSubsystemId']
         })
       }
       if (params.sheets && params.sheets.length > 0) {
         ctx.addIssue({
-          code: z.ZodIssueCode.custom,
+          code: 'custom',
           message: 'Subsystem reference must not embed sheets (body lives on the definition)',
           path: ['sheets']
         })
       }
-    } else if (!params.sheets || params.sheets.length < 1) {
+    } else if (!isExtRef && (!params.sheets || params.sheets.length < 1)) {
       ctx.addIssue({
-        code: z.ZodIssueCode.custom,
+        code: 'custom',
         message: 'Subsystem must have at least one sheet',
         path: ['sheets']
       })
@@ -110,7 +168,7 @@ const SubsystemParametersSchema = z
   })
 
 // Block parameters schema with type validation for specific block types
-const BlockParametersSchema = z.record(z.any()).optional().superRefine((params, ctx) => {
+const BlockParametersSchema = z.record(z.string(), z.any()).optional().superRefine((params, ctx) => {
   if (!params) return
   
   // `flipped` (optional, any block with data ports): drawn mirrored, inputs on
@@ -118,7 +176,7 @@ const BlockParametersSchema = z.record(z.any()).optional().superRefine((params, 
   // generation (layout/blockGeometry.ts).
   if ('flipped' in params && params.flipped !== undefined && typeof params.flipped !== 'boolean') {
     ctx.addIssue({
-      code: z.ZodIssueCode.custom,
+      code: 'custom',
       message: 'flipped must be a boolean',
       path: ['flipped']
     })
@@ -129,7 +187,7 @@ const BlockParametersSchema = z.record(z.any()).optional().superRefine((params, 
     const result = SignalTypeSchema.safeParse(params.dataType)
     if (!result.success) {
       ctx.addIssue({
-        code: z.ZodIssueCode.custom,
+        code: 'custom',
         message: `Invalid dataType: ${params.dataType}. Must be a valid C-style type (float, double, long, bool) or 1D array.`,
         path: ['dataType']
       })
@@ -188,15 +246,32 @@ const WireRoutingSchema = z.object({
   waypoints: z.array(PositionSchema).optional(),
 }).optional()
 
-// Wire/Connection schema
+// Wire/Connection schema (supports port indices and/or port names)
 const WireSchema = z.object({
   id: z.string().min(1, 'Wire ID cannot be empty'),
   sourceBlockId: z.string().min(1, 'Source block ID cannot be empty'),
-  sourcePortIndex: z.number().min(0, 'Source port index must be non-negative'),
+  sourcePortIndex: z.number().min(0, 'Source port index must be non-negative').optional(),
+  sourcePortName: z.string().min(1, 'Source port name cannot be empty').optional(),
   targetBlockId: z.string().min(1, 'Target block ID cannot be empty'),
-  targetPortIndex: z.number().min(0, 'Target port index must be non-negative'),
+  targetPortIndex: z.number().min(0, 'Target port index must be non-negative').optional(),
+  targetPortName: z.string().min(1, 'Target port name cannot be empty').optional(),
   // Optional custom routing - when absent, auto-routing is used
   routing: WireRoutingSchema,
+}).superRefine((wire, ctx) => {
+  if (wire.sourcePortIndex === undefined && !wire.sourcePortName) {
+    ctx.addIssue({
+      code: 'custom',
+      message: 'Wire requires sourcePortIndex or sourcePortName',
+      path: ['sourcePortIndex']
+    })
+  }
+  if (wire.targetPortIndex === undefined && !wire.targetPortName) {
+    ctx.addIssue({
+      code: 'custom',
+      message: 'Wire requires targetPortIndex or targetPortName',
+      path: ['targetPortIndex']
+    })
+  }
 })
 
 // Signal type information schema (for propagated types)
@@ -248,27 +323,63 @@ const GlobalSettingsSchema = z.object({
 
 // Metadata schema
 const MetadataSchema = z.object({
-  created: z.string().datetime('Invalid created timestamp'),
+  created: z.iso.datetime({ message: 'Invalid created timestamp' }),
   description: z.string().optional()
 })
 
-// Model-scoped data store declaration
-const DataStoreSchema = z.object({
-  name: z.string()
-    .min(1, 'Data store name cannot be empty')
-    .regex(/^[a-zA-Z_][a-zA-Z0-9_]*$/, 'Data store name must be a valid C identifier'),
-  dataType: SignalTypeSchema.optional().default('double' as any),
-  initialValue: z.string().optional().default('0')
+// Library requirement declared on a model
+export const ModelLibraryRequirementSchema = z.object({
+  id: z.string().min(1, 'Library ID cannot be empty'),
+  repoUrl: z.string().optional(),
+  description: z.string().optional()
+})
+
+// Embedded read-only snapshot of a referenced library component
+export const EmbeddedComponentSnapshotSchema = z.object({
+  libraryId: z.string().min(1),
+  componentId: z.string().min(1),
+  commit: z.string().min(1),
+  tag: z.string().optional(),
+  contentHash: z.string().min(1),
+  dirty: z.boolean().optional(),
+  syncedAt: z.string().min(1),
+  minObliqVersion: z.string().optional(),
+  blockType: z.enum(['subsystem', 'for_iterator_subsystem']).default('subsystem'),
+  name: z.string().min(1),
+  description: z.string().optional(),
+  category: z.string().optional(),
+  icon: z.string().optional(),
+  subsystemFunction: z.enum(['controller', 'actuator', 'plant', 'sensor', 'compensator', 'other']).optional(),
+  inputPortSpecs: z.array(SubsystemPortSpecSchema).default([]),
+  outputPortSpecs: z.array(SubsystemPortSpecSchema).default([]),
+  showEnableInput: z.boolean().optional(),
+  parameters: z.array(ModelParameterSchema).optional().default([]),
+  dataStores: z.array(DataStoreSchema).optional().default([]),
+  iterationLimit: z.number().int().positive().optional(),
+  indexBase: z.union([z.literal(0), z.literal(1)]).optional(),
+  resetStates: z.enum(['held', 'reset']).optional(),
+  accumulateOutputs: z.boolean().optional(),
+  sheets: z.array(SheetSchema).min(1),
+  dependencies: z.array(z.object({
+    snapshotKey: z.string().min(1),
+    libraryId: z.string().min(1),
+    componentId: z.string().min(1),
+    commit: z.string().min(1),
+    tag: z.string().optional(),
+    contentHash: z.string().min(1)
+  })).optional()
 })
 
 // Main model data schema - only contains root-level sheets
 export const ModelDataSchema = z.object({
-  version: z.enum(['1.0', '2.0', '2.1', '2.2']).default('2.0'), // 2.2 adds dataStores
+  version: z.enum(['1.0', '2.0', '2.1', '2.2', '2.3']).default('2.0'), // 2.2 adds dataStores; 2.3 adds component libraries
   metadata: MetadataSchema,
   sheets: z.array(SheetSchema).min(1, 'Model must have at least one sheet'),
   globalSettings: GlobalSettingsSchema,
   parameters: z.array(ModelParameterSchema).optional().default([]), // Feature 1: Model parameters
-  dataStores: z.array(DataStoreSchema).optional().default([])
+  dataStores: z.array(DataStoreSchema).optional().default([]),
+  libraries: z.array(ModelLibraryRequirementSchema).optional(),
+  componentSnapshots: z.record(z.string(), EmbeddedComponentSnapshotSchema).optional()
 }).superRefine((data, ctx) => {
   // Validate parameter names are unique
   if (data.parameters && data.parameters.length > 0) {
@@ -277,7 +388,7 @@ export const ModelDataSchema = z.object({
       const param = data.parameters[i]
       if (names.has(param.name)) {
         ctx.addIssue({
-          code: z.ZodIssueCode.custom,
+          code: 'custom',
           message: `Duplicate parameter name: "${param.name}". Parameter names must be unique.`,
           path: ['parameters', i, 'name']
         })
@@ -297,7 +408,7 @@ export const ModelDataSchema = z.object({
       const param = data.parameters[i]
       if (topLevelBlockNames.has(param.name)) {
         ctx.addIssue({
-          code: z.ZodIssueCode.custom,
+          code: 'custom',
           message: `Parameter name "${param.name}" conflicts with a top-level block name. Parameter names must not conflict with block names.`,
           path: ['parameters', i, 'name']
         })
@@ -308,17 +419,21 @@ export const ModelDataSchema = z.object({
 
 // Complete model schema (legacy database row: metadata + embedded data)
 export const ModelSchema = z.object({
-  id: z.string().uuid('Model ID must be a valid UUID'),
+  id: z.uuid({ message: 'Model ID must be a valid UUID' }),
   name: z.string().min(1, 'Model name cannot be empty'),
   data: ModelDataSchema,
-  created_at: z.string().datetime('Invalid created_at timestamp'),
-  updated_at: z.string().datetime('Invalid updated_at timestamp')
+  created_at: z.iso.datetime({ message: 'Invalid created_at timestamp' }),
+  updated_at: z.iso.datetime({ message: 'Invalid updated_at timestamp' })
 })
 
 // Type exports
 export type ModelData = z.infer<typeof ModelDataSchema>
 export type ModelParameter = z.infer<typeof ModelParameterSchema>
 export type DataStore = z.infer<typeof DataStoreSchema>
+export type SubsystemPortSpec = z.infer<typeof SubsystemPortSpecSchema>
+export type ExternalRef = z.infer<typeof ExternalRefSchema>
+export type ModelLibraryRequirement = z.infer<typeof ModelLibraryRequirementSchema>
+export type EmbeddedComponentSnapshot = z.infer<typeof EmbeddedComponentSnapshotSchema>
 export type Block = z.infer<typeof BlockSchema>
 export type Wire = z.infer<typeof WireSchema>
 export type WireRouting = z.infer<typeof WireRoutingSchema>
@@ -363,7 +478,7 @@ export function validateModelDataWithErrors(data: unknown) {
   return { 
     valid: false, 
     data: null, 
-    errors: result.error.errors.map(err => ({
+    errors: result.error.issues.map(err => ({
       path: err.path.join('.'),
       message: err.message,
       code: err.code

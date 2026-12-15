@@ -15,3 +15,9 @@ require('dotenv').config({ path: '.env.local' });
 if (process.env.OBLIQ_REFERENCE_MODELS_DIR === undefined) {
   process.env.OBLIQ_REFERENCE_MODELS_DIR = ''
 }
+
+// Keep test stores hermetic: don't auto-discover peer component libraries on
+// disk unless a test opts in explicitly.
+if (process.env.OBLIQ_AUTO_DISCOVER_LIBRARIES === undefined) {
+  process.env.OBLIQ_AUTO_DISCOVER_LIBRARIES = '0'
+}

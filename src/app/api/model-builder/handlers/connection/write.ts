@@ -6,13 +6,27 @@ import { HandlerContext } from '@/lib/api-support/types';
 import { successResponse, errorResponse, ErrorResponses } from '@/lib/api-support/responses';
 import { findSheetRecursively } from '@/lib/api-support/sheet-search';
 import { loadModelData, persistModelData } from '@/lib/api-support/auth';
+import { getBlockPortNames } from '@/lib/portResolution';
 
 /**
  * ADD_CONNECTION - Add a new connection between blocks
  */
 export async function handleAddConnection(ctx: HandlerContext): Promise<NextResponse> {
   const { storage, body } = ctx;
-  const { modelId, sheetId, sourceBlockId, sourcePort, sourcePortIndex, targetBlockId, targetPort, targetPortIndex } = body || {};
+  const {
+    modelId,
+    sheetId,
+    sourceBlockId,
+    sourcePort,
+    sourcePortName,
+    sourcePortIndex,
+    targetBlockId,
+    targetPort,
+    targetPortName,
+    targetPortIndex
+  } = body || {};
+  const effectiveSourcePortName = sourcePortName ?? sourcePort;
+  const effectiveTargetPortName = targetPortName ?? targetPort;
 
   // Validate required parameters
   if (!modelId) {
@@ -24,14 +38,14 @@ export async function handleAddConnection(ctx: HandlerContext): Promise<NextResp
   if (!sourceBlockId) {
     return ErrorResponses.missingParameter('sourceBlockId');
   }
-  if (sourcePort === undefined && sourcePortIndex === undefined) {
-    return errorResponse('Either sourcePort or sourcePortIndex must be provided', 'MISSING_PARAMETER', 400);
+  if (effectiveSourcePortName === undefined && sourcePortIndex === undefined) {
+    return errorResponse('Either sourcePort, sourcePortName, or sourcePortIndex must be provided', 'MISSING_PARAMETER', 400);
   }
   if (!targetBlockId) {
     return ErrorResponses.missingParameter('targetBlockId');
   }
-  if (targetPort === undefined && targetPortIndex === undefined) {
-    return errorResponse('Either targetPort or targetPortIndex must be provided', 'MISSING_PARAMETER', 400);
+  if (effectiveTargetPortName === undefined && targetPortIndex === undefined) {
+    return errorResponse('Either targetPort, targetPortName, or targetPortIndex must be provided', 'MISSING_PARAMETER', 400);
   }
 
   // Load the model and its current data
@@ -69,13 +83,21 @@ export async function handleAddConnection(ctx: HandlerContext): Promise<NextResp
   }
 
   // Resolve port indices - convert port names to indices if needed
+  const srcOutputs: string[] =
+    Array.isArray(sourceBlock.outputs) && sourceBlock.outputs.length > 0
+      ? sourceBlock.outputs
+      : getBlockPortNames(sourceBlock, 'output');
+  const tgtInputs: string[] =
+    Array.isArray(targetBlock.inputs) && targetBlock.inputs.length > 0
+      ? targetBlock.inputs
+      : getBlockPortNames(targetBlock, 'input');
+
   let resolvedSourcePortIndex: number;
   let resolvedTargetPortIndex: number;
 
   if (sourcePortIndex !== undefined) {
     resolvedSourcePortIndex = sourcePortIndex;
-    // Validate index is in range
-    if (!sourceBlock.outputs || resolvedSourcePortIndex < 0 || resolvedSourcePortIndex >= sourceBlock.outputs.length) {
+    if (!srcOutputs.length || resolvedSourcePortIndex < 0 || resolvedSourcePortIndex >= srcOutputs.length) {
       return errorResponse(
         `Block '${sourceBlockId}' does not have output port at index ${resolvedSourcePortIndex}`,
         'INVALID_PORT',
@@ -83,21 +105,19 @@ export async function handleAddConnection(ctx: HandlerContext): Promise<NextResp
       );
     }
   } else {
-    // Convert port name to index
-    if (!sourceBlock.outputs || !sourceBlock.outputs.includes(sourcePort)) {
+    if (!srcOutputs.includes(effectiveSourcePortName)) {
       return errorResponse(
-        `Block '${sourceBlockId}' does not have output port '${sourcePort}'`,
+        `Block '${sourceBlockId}' does not have output port '${effectiveSourcePortName}'`,
         'INVALID_PORT',
         400
       );
     }
-    resolvedSourcePortIndex = sourceBlock.outputs.indexOf(sourcePort);
+    resolvedSourcePortIndex = srcOutputs.indexOf(effectiveSourcePortName);
   }
 
   if (targetPortIndex !== undefined) {
     resolvedTargetPortIndex = targetPortIndex;
-    // Validate index is in range
-    if (!targetBlock.inputs || resolvedTargetPortIndex < 0 || resolvedTargetPortIndex >= targetBlock.inputs.length) {
+    if (!tgtInputs.length || resolvedTargetPortIndex < 0 || resolvedTargetPortIndex >= tgtInputs.length) {
       return errorResponse(
         `Block '${targetBlockId}' does not have input port at index ${resolvedTargetPortIndex}`,
         'INVALID_PORT',
@@ -105,15 +125,14 @@ export async function handleAddConnection(ctx: HandlerContext): Promise<NextResp
       );
     }
   } else {
-    // Convert port name to index
-    if (!targetBlock.inputs || !targetBlock.inputs.includes(targetPort)) {
+    if (!tgtInputs.includes(effectiveTargetPortName)) {
       return errorResponse(
-        `Block '${targetBlockId}' does not have input port '${targetPort}'`,
+        `Block '${targetBlockId}' does not have input port '${effectiveTargetPortName}'`,
         'INVALID_PORT',
         400
       );
     }
-    resolvedTargetPortIndex = targetBlock.inputs.indexOf(targetPort);
+    resolvedTargetPortIndex = tgtInputs.indexOf(effectiveTargetPortName);
   }
 
   // Check for existing connection on target port (single input rule)
@@ -159,12 +178,14 @@ export async function handleAddConnection(ctx: HandlerContext): Promise<NextResp
   const connectionId = `wire_${Date.now()}_${Math.random().toString(36).substr(2, 9)}`;
 
   // Create the new connection with port indices only (canonical form)
-  const newConnection = {
+  const newConnection: any = {
     id: connectionId,
     sourceBlockId,
     sourcePortIndex: resolvedSourcePortIndex,
+    ...(srcOutputs[resolvedSourcePortIndex] ? { sourcePortName: srcOutputs[resolvedSourcePortIndex] } : {}),
     targetBlockId,
-    targetPortIndex: resolvedTargetPortIndex
+    targetPortIndex: resolvedTargetPortIndex,
+    ...(tgtInputs[resolvedTargetPortIndex] ? { targetPortName: tgtInputs[resolvedTargetPortIndex] } : {})
   };
 
   // Add connection to sheet
@@ -186,10 +207,12 @@ export async function handleAddConnection(ctx: HandlerContext): Promise<NextResp
       id: newConnection.id,
       sourceBlockId: newConnection.sourceBlockId,
       sourcePortIndex: newConnection.sourcePortIndex,
-      sourcePort: sourceBlock.outputs[newConnection.sourcePortIndex],
+      sourcePort: srcOutputs[newConnection.sourcePortIndex],
+      ...(newConnection.sourcePortName ? { sourcePortName: newConnection.sourcePortName } : {}),
       targetBlockId: newConnection.targetBlockId,
       targetPortIndex: newConnection.targetPortIndex,
-      targetPort: targetBlock.inputs[newConnection.targetPortIndex]
+      targetPort: tgtInputs[newConnection.targetPortIndex],
+      ...(newConnection.targetPortName ? { targetPortName: newConnection.targetPortName } : {}),
     }
   }, 201);
 }

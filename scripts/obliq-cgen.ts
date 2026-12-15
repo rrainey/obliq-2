@@ -22,8 +22,9 @@ import { CodeGenerator } from '../src/lib/codegen/CodeGenerator'
 import { CCodeBuilder } from '../src/lib/codegen/CCodeBuilder'
 import { buildCProject, defaultStep } from '../src/lib/codegen/cProject'
 import { generatorInfo } from '../src/lib/server/generatorInfo'
-import { expandModelFile } from '../src/lib/testing/resolveTestTargets'
-import { hasModelReferences } from '../src/lib/modelReferences'
+import { expandModelFileWithProvenance } from '../src/lib/testing/resolveTestTargets'
+import { hasExternalReferences } from '../src/lib/externalReferences'
+import type { ComponentProvenanceRecord } from '../src/lib/libraries/types'
 
 type Profile = 'generic' | 'saturn-ib-stack'
 
@@ -38,6 +39,8 @@ Options:
                            (default: the model's simulation step, else 0.005)
   --algorithm <rk4|euler>  Integration algorithm (default rk4)
   --debug-math             Safe divide/mod abort + RK4 isfinite checks
+  --library-path <dir>     Extra library search directory (repeatable; also OBLIQ_LIBRARY_PATH)
+  --strict-clean           Fail if any library component comes from a dirty working tree
   --compile                gcc-compile static lib + smoke main after emit
   --help                   This message
 `)
@@ -71,13 +74,28 @@ function positionalModel(): string | undefined {
   return undefined
 }
 
-function loadModelJson(filePath: string): {
+function repeatedArgs(name: string): string[] {
+  const out: string[] = []
+  for (let i = 2; i < process.argv.length; i++) {
+    if (process.argv[i] === name && i + 1 < process.argv.length) {
+      out.push(process.argv[++i]!)
+    }
+  }
+  return out
+}
+
+function loadModelJson(
+  filePath: string,
+  opts: { libraryPaths?: string[]; strictClean?: boolean } = {}
+): {
   displayName: string
   sheets: any[]
   parameters: any[]
   dataStores: any[]
   integrationAlgorithm?: 'rk4' | 'euler'
   globalSettings?: { simulationTimeStep?: unknown }
+  componentProvenance: ComponentProvenanceRecord[]
+  hasDirtyComponents: boolean
 } {
   const raw = JSON.parse(fs.readFileSync(filePath, 'utf8'))
   const unexpanded = raw.data && raw.data.sheets ? raw.data : raw
@@ -88,7 +106,15 @@ function loadModelJson(filePath: string): {
     (typeof raw.name === 'string' && raw.name) ||
     unexpanded.metadata?.description ||
     path.basename(filePath, '.json')
-  const data = hasModelReferences(unexpanded.sheets) ? expandModelFile(unexpanded, filePath, displayName) : unexpanded
+  let data = unexpanded
+  let componentProvenance: ComponentProvenanceRecord[] = []
+  let hasDirtyComponents = false
+  if (hasExternalReferences(unexpanded.sheets)) {
+    const exp = expandModelFileWithProvenance(unexpanded, filePath, displayName, opts)
+    data = exp.data
+    componentProvenance = exp.componentProvenance
+    hasDirtyComponents = exp.hasDirtyComponents
+  }
   const algo = data.globalSettings?.integrationAlgorithm
   return {
     displayName,
@@ -96,7 +122,9 @@ function loadModelJson(filePath: string): {
     parameters: data.parameters || [],
     dataStores: data.dataStores || [],
     globalSettings: data.globalSettings,
-    integrationAlgorithm: algo === 'euler' || algo === 'rk4' ? algo : undefined
+    integrationAlgorithm: algo === 'euler' || algo === 'rk4' ? algo : undefined,
+    componentProvenance,
+    hasDirtyComponents,
   }
 }
 
@@ -408,7 +436,9 @@ function main() {
     process.exit(1)
   }
 
-  const loaded = loadModelJson(modelPath!)
+  const libraryPaths = repeatedArgs('--library-path')
+  const strictClean = process.argv.includes('--strict-clean')
+  const loaded = loadModelJson(modelPath!, { libraryPaths, strictClean })
   const dt = arg('--dt') !== undefined ? Number(arg('--dt')) : defaultStep(loaded)
   const rawName = arg('--name') || loaded.displayName
   const modelName = CCodeBuilder.sanitizeIdentifier(rawName)
@@ -445,6 +475,8 @@ function main() {
     dt,
     source: path.resolve(modelPath!),
     generator: generatorInfo(path.resolve(__dirname, '..'), modelPath!),
+    components: loaded.componentProvenance,
+    hasDirtyComponents: loaded.hasDirtyComponents,
     profile: profile === 'saturn-ib-stack'
       ? {
           name: profile,

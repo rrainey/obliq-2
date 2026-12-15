@@ -8,8 +8,10 @@ import { parseType, normalizeType, isValidType } from '@/lib/typeValidator'
  * Context passed to code generation methods containing model-level information
  */
 export interface CodeGenContext {
-  /** Names of model parameters that can be used in expressions (validated as identifiers) */
+  /** Names of model/subsystem parameters that can be used in expressions (validated as identifiers) */
   parameterNames?: string[]
+  /** Optional C type strings by parameter name (for validating array/scalar params) */
+  parameterTypes?: Record<string, string>
   /**
    * When true, emit runtime-safe divide/mod helpers that abort with the block
    * name on ~0 denominators or non-finite operands (OBLIQ_DEBUG_MATH).
@@ -97,7 +99,12 @@ export interface IBlockModule {
    * @param initSignalExpr - Optional C expression for external initial value signal (e.g., for integrator x(0) port)
    * @returns C code for initialization or undefined if not needed
    */
-  generateInitialization?(block: BlockData, outputType?: string, initSignalExpr?: string): string
+  generateInitialization?(
+    block: BlockData,
+    outputType?: string,
+    initSignalExpr?: string,
+    context?: CodeGenContext
+  ): string
 
   /**
    * Get the number of input ports for this block.

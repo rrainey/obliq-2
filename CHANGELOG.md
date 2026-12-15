@@ -1,5 +1,20 @@
 # obliq-2 Change Log
 
+## What's New in 3.10.0
+
+This release adds **Modular Component Subsystem Libraries** (Git-backed component authoring, embedded offline snapshots, version pinning, peer-folder auto-discovery, CLI, REST/Model Builder/MCP APIs, and editor integration), upgrades the runtime target to **Node.js 26**, and resolves all high/critical `npm audit` findings.
+
+- **Modular Component Subsystem Libraries (ModelData v2.3).** See `docs/subsystem-libraries.md` and `design/00-architecture.md`.
+  - **Core subsystem upgrades:** Added structured `inputPortSpecs` / `outputPortSpecs` port contracts with optional input `defaultValue` initializers, port-name wire resolution (`sourcePort` / `targetPort`), lexical `dataStores` on subsystems, expanded `PARAM_*` parameter expression support across blocks (including `Evaluate` expressions), and runtime `Assert` execution inside segregated subsystems.
+  - **Git library storage, snapshot cache, and unified external reference resolver:** Added SQLite migration 4 (`libraries` table), `$OBLIQ_HOME/libraries/` Git clone and immutable commit snapshot cache (`GitLibraryService`), unified `expandExternalReferences()` / `hydrateModelComponents()`, multi-version coexistence, and component provenance in `cgen-manifest.json`.
+  - **Automatic peer-directory library discovery:** Added `discoverLibraries.ts` to auto-link sibling directories of `process.cwd()` that contain a valid `obliq-library.json` (`"format": "obliq-component-library"` or legacy v1.0 manifest) and `components/` directory, with dismissal tracking, non-override of explicit registrations, and automatic pruning.
+  - **CLI, HTTP APIs, Model Builder API, and MCP tools:** Added `npm run obliq:lib` (`init`, `add`, `link`, `list`, `fetch`, `test`, `hydrate`, `info`), `--library-path` / `--strict-clean` flags on `obliq:cgen` and `obliq:test`, `/api/libraries/**` routes, Model Builder component-reference actions, and 7 MCP tools.
+  - **Editor UI and Authoring Mode:** Added Library Manager (`/libraries` with **Peer Folder** badges and **Scan Peer Folders**), Library Workspace (`/libraries/[id]`), Component Authoring Mode (`/libraries/[id]/components/[cid]` with native C test bench runner), palette library sections, read-only **Peek Inside** preview modal (`ComponentPeekModal`), **Extract to Component Library** wizard (`ExtractComponentModal`), and version upgrade / component swap / detach flows.
+  - **Type propagation and WASM codegen for library components:** Published embedded `componentSnapshots` into client type propagation (`referencedModels.ts`, `signalTypePropagation.ts`, `multiSheetTypeValidator.ts`) and resolved segregated subsystem output port types in `WasmCodeGenerator` so vector/matrix displays and outputs report exact widths (`CODEGEN_VERSION` bumped to `v42`).
+- **Runtime and security updates:**
+  - Updated Node.js engine target to `>=26.0.0` (`.nvmrc`, `package.json`, `mcp-server/package.json`, `@types/node` v26) and rebuilt `better-sqlite3` for Node 26.
+  - Migrated `zod` to v4 (`^4.6.7`) in `src/lib/modelSchema.ts` and updated transitive dependencies to resolve all high and critical `npm audit` vulnerabilities.
+
 ## What's New in 3.9.1
 
 This patch release fixes four defects affecting repeat WASM simulations, production builds, and Model Builder API workflows. **The generated C and simulation results of shipped models do not change.**

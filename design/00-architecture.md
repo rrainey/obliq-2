@@ -192,19 +192,22 @@ Main fields:
 
 - `globalSettings`: `simulationTimeStep`, `simulationDuration`, `integrationAlgorithm` (`rk4` or `euler`) and `debugMath`. Simulation, tests and export all use these values.
 - `parameters`: model parameters. Each has a `name` that is a C identifier, a `dataType` and a C99 initializer in `defaultValue`. Blocks can refer to them by name.
-- `dataStores`: model-scoped data stores for the Data Store Read and Write blocks.
+- `dataStores`: model-scoped data stores for the Data Store Read and Write blocks. Subsystems can also declare lexically scoped `parameters.dataStores`; library component boundaries encapsulate their stores.
+- `libraries` and `componentSnapshots` (version `2.3`): declared component library requirements and deduplicated read-only snapshots of referenced library components for offline builds and VVA reproducibility.
+- `Wire.sourcePortName` and `Wire.targetPortName`: optional port names resolved to port indices before type propagation and flattening.
 - `Wire.routing`: an optional `midpointOffset` or absolute `waypoints`. It changes only the drawing.
 
 ### 4.3 Hierarchy
 
-The hierarchy has four kinds of block that hold or point to other sheets:
+The hierarchy has five kinds of block that hold or point to other sheets:
 
 | Kind | How it is stored | Resolved by |
 |---|---|---|
-| Subsystem | `type: 'subsystem'`, nested `parameters.sheets`, `inputPorts`, `outputPorts` | `ModelFlattener` |
+| Subsystem | `type: 'subsystem'`, nested `parameters.sheets`, `inputPorts`, `outputPorts`, optional `inputPortSpecs` / `outputPortSpecs` | `ModelFlattener` |
 | For Iterator Subsystem | `type: 'for_iterator_subsystem'`, the same parameters plus `iterationLimit`, `resetStates` | `ModelFlattener` |
 | Subsystem reference | A subsystem with `isReference: true` and `referencedSubsystemId`, with no sheets of its own | `src/lib/subsystemReference.ts` |
-| Model reference | A subsystem with `parameters.modelRef = { modelId, version, name }` | `expandModelReferences()` in `src/lib/modelReferences.ts` |
+| Model reference | A subsystem with `parameters.modelRef = { modelId, version, name }` (or `externalRef.kind = 'model'`) | `expandExternalReferences()` in `src/lib/externalReferences.ts` |
+| Library component | A subsystem with `parameters.externalRef = { kind: 'library', libraryId, componentId, ref, commit, snapshotKey }` | `expandExternalReferences()` in `src/lib/externalReferences.ts` |
 
 A model reference with `version: null` follows the latest save of the other model. A number pins it to that saved version. The ports of a model reference are the top-level Input and Output Ports of the referenced model (`modelInterface()`).
 
@@ -276,6 +279,7 @@ Rules for the arrows:
 |---|---|
 | `src/app/page.tsx`, `src/app/models/page.tsx` | Start page and My Models list (import, link, duplicate, delete) |
 | `src/app/models/[id]/page.tsx` | The editor page. It starts simulation, code download, layout and PDF export |
+| `src/app/libraries/` | Library Manager (`/libraries`), Library Workspace (`/libraries/[id]`), and Component Authoring Mode (`/libraries/[id]/components/[cid]`) |
 | `src/app/tokens/page.tsx`, `src/app/admin/api-metrics/page.tsx` | API token management and Model Builder API metrics |
 | `src/app/api/` | HTTP routes, see section 8 |
 | `src/middleware.ts` | Loopback `Host` check |
@@ -296,9 +300,12 @@ Rules for the arrows:
 | `src/lib/export/` | PDF export |
 | `src/lib/testing/` | Native Assert test runner and target resolution |
 | `src/lib/modelReferences.ts`, `src/lib/referencedModels.ts` | Model reference expansion (pure) and the editor's cache of referenced models |
+| `src/lib/externalReferences.ts`, `src/lib/portResolution.ts`, `src/lib/libraries/` | Unified external reference expansion (library components and model references), port-name resolution, and component library types |
+| `src/lib/libraryApi.ts` | Browser HTTP client for `/api/libraries/**` |
 | `src/lib/subsystemReference.ts` | Subsystem references: resolve, synchronize ports and parameters |
 | `src/lib/api-support/` | Model Builder API helpers: rate limit, responses, model load and save |
-| `src/lib/server/storage/` | SQLite database, paths, `ModelRepository`, `TokenRepository`, reference-model seeding |
+| `src/lib/server/storage/` | SQLite database, paths, `ModelRepository`, `TokenRepository`, `LibraryRepository`, reference-model seeding |
+| `src/lib/server/libraries/` | Safe Git CLI wrapper, immutable commit snapshot cache (`GitLibraryService.ts`), and peer-directory library auto-discovery (`discoverLibraries.ts`) |
 | `src/lib/server/` | Session cookie, file watcher, model reference loader, generator version |
 | `src/lib/mdl2obliq/` | Re-exports of the sibling package `mdl2obliq` |
 | `src/lib/atmosphere/ussa1976.ts` | 1976 standard atmosphere, used by the Atmosphere block |
@@ -528,6 +535,14 @@ All requests also pass the loopback `Host` check in `src/middleware.ts`.
 | `/api/automations` | POST | `generateCode`, `simulate`, `validateModel`, `listModels` | Token or cookie |
 | `/api/tokens` | GET, POST | List and create API tokens | Token or cookie |
 | `/api/tokens/[id]` | GET, DELETE | Read and delete a token | Token or cookie |
+| `/api/libraries` | GET, POST | List libraries, clone, link local folder, or initialize a library | Token or cookie |
+| `/api/libraries/[id]` | GET, PATCH, DELETE | Read library detail, toggle visibility or live override, remove | Token or cookie |
+| `/api/libraries/[id]/fetch` | POST | Fetch remote Git commits and tags | Token or cookie |
+| `/api/libraries/[id]/components` | GET, POST | List or create library components (with optional starter test bench) | Token or cookie |
+| `/api/libraries/[id]/components/[cid]` | GET, PUT, DELETE | Read, save, or delete a component and its README | Token or cookie |
+| `/api/libraries/[id]/components/[cid]/updates` | GET | Compute commit log and interface diff for component upgrades | Token or cookie |
+| `/api/libraries/[id]/test` | POST | Run native component/library Assert tests or open a test bench in the editor | Token or cookie |
+| `/api/libraries/catalogs` | GET, POST, DELETE | List, add, or remove remote library catalog URLs | Token or cookie |
 | `/api/cache-maintenance` | POST | Evict WASM cache entries | Token or cookie, or `x-api-key` equal to `CACHE_MAINTENANCE_API_KEY` |
 
 The `/api/models` routes use `modelsRoute()` (`src/lib/server/modelsApi.ts`). It authenticates the request and maps storage errors to HTTP codes (for example 404, 409).
@@ -552,6 +567,8 @@ API references:
 | `models/<id>/model.json` | The current file of a managed model |
 | `models/<id>/autosave.json` | The autosave, managed or linked |
 | `models/<id>/versions/vNNNN.json` | Saved versions, managed or linked, wrapper shape |
+| `libraries/<id>/repo/` | Managed Git clone of a component library |
+| `libraries/<id>/snapshots/<cid>/<commit>.json` | Immutable cached component snapshots extracted via `git show` |
 | `cache/wasm/<cacheKey>/` | `module.wasm` and `module.js` |
 
 A linked model keeps its current file where the user put it. Its versions and autosave are in the store folder. Deleting a linked model does not delete the external file. Model ids and cache keys must match `^[A-Za-z0-9._-]+$`, so that they cannot leave their folder.
@@ -568,6 +585,8 @@ A linked model keeps its current file where the user put it. Its versions and au
 | `wasm_cache` | One row per cached module: key, model hash, options, sizes, access count |
 | `wasm_compilation_metrics` | One row per compile request: cache hit, time, error |
 | `wasm_simulation_metrics` | Simulation metrics |
+| `component_libraries` | Installed Git clones and linked local component library folders (Migration 4) |
+| `library_catalog_sources` | Configured remote library catalog URLs (Migration 4) |
 | `meta` | Key and value pairs, for example `reference_models` |
 
 `getStorage()` (`src/lib/server/storage/index.ts`) opens one connection for each process. It keeps the connection on `globalThis`, so that a Next.js dev reload uses it again.
@@ -587,6 +606,7 @@ The commands run with `tsx` and import `src/lib/` directly. None of them needs t
 | `npm run obliq:layout` | `scripts/obliq-layout.ts` | Apply the editor's layout to a model file, or score its layout |
 | `npm run obliq:pdf` | `scripts/obliq-pdf.ts` | Write a PDF of a model file |
 | `npm run obliq:link` | `scripts/obliq-link.ts` | Link, list or unlink model files in the store |
+| `npm run obliq:lib` | `scripts/obliq-lib.ts` | Manage component libraries (`list`, `clone`, `link`, `init`, `hydrate`, `test`, `check-updates`) |
 | `npm run mdl:ir`, `npm run mdl:emit` | `../mdl2obliq` | Simulink `.mdl` to IR, and IR to an obliq-2 model |
 | `npm run wasm:build-docker` | `__tests__/wasm/docker/Dockerfile.emscripten` | Build the Emscripten image |
 | `npm run mcp-server:dev`, `npm run mcp-server:build` | `mcp-server/` | Run or build the MCP server |
@@ -705,7 +725,6 @@ Each item below is true in the code today. Most are kept on purpose until there 
 - **ELK runs on the browser main thread.** `src/lib/layout/elkLayout.ts` loads `elkjs/lib/elk.bundled.js`. A large layout blocks the editor until it ends.
 - **Server-only code is in more than one place.** Section 5.1 lists the server-only modules outside `src/lib/server/`. Model types are declared in components (`BlockData`, `WireData`) and in `src/lib/modelSchema.ts`.
 - **The editor page is large.** `src/app/models/[id]/page.tsx` holds the simulation, code download, layout and PDF actions. `src/lib/modelStore.ts` is also large.
-- **Asserts in segregated subsystems are not checked.** The generator gives a warning and leaves them out.
 - **Sibling dependency.** `mdl2obliq` is `file:../mdl2obliq` in `package.json`, and `jest.config.js` maps it to `../mdl2obliq/src`. `npm install` and some tests need that folder beside obliq-2.
 - **Old compatibility layers.** `src/lib/codeGeneration.ts` is deprecated, and `src/lib/codeGenerationNew.ts` wraps `CodeGenerator`. One test still uses the old function.
 - **Rate limit store in memory.** `checkRateLimit()` in `src/lib/api-support/auth.ts` keeps counts in a `Map`. A server restart clears them.
@@ -725,6 +744,8 @@ Each item below is true in the code today. Most are kept on purpose until there 
 | Subsystem | A block that holds its own sheets, with Input Port and Output Port blocks as its ports |
 | Subsystem reference | A subsystem that uses the sheets of a definition subsystem in the same model, with its own parameter values |
 | Model reference | A subsystem that embeds another saved model. Its ports are the top-level ports of that model |
+| Component library | A Git repository or local folder with `obliq-library.json` and reusable subsystem components under `components/<id>/` |
+| External reference | A subsystem with `parameters.externalRef` (`kind: 'library'` or `'model'`) resolved during build and cached in `componentSnapshots` |
 | Sheet Label Sink, Sheet Label Source | A pair of blocks that carries a named signal without a drawn wire, in one scope: the top-level sheets, or the sheets of one subsystem |
 | Segregated subsystem | A subsystem with `codeGenStrategy` `segregated` or `segregated_atomic`. It becomes its own C module |
 | Shared module | One C module for a definition subsystem and all its references |
@@ -747,6 +768,7 @@ Each item below is true in the code today. Most are kept on purpose until there 
 | [docs/code-generation-architecture.md](../docs/code-generation-architecture.md) | Generated C structure, integration methods, segregated subsystems and embedding |
 | [docs/layout-engine-comparison.md](../docs/layout-engine-comparison.md) | ELK layout benchmarks, options and subsystem-role rules |
 | [docs/fpv-reference-model.md](../docs/fpv-reference-model.md) | FPV reference model design, tuning and embedded C contract |
+| [docs/subsystem-libraries.md](../docs/subsystem-libraries.md) | Modular component subsystem libraries design and architecture |
 | [docs/model-builder-api.md](../docs/model-builder-api.md), [docs/automation-api.md](../docs/automation-api.md) | HTTP APIs |
 | [reference-models/README.md](../reference-models/README.md) | Shipped models, their layout and PDFs |
 | [mcp-server/README.md](../mcp-server/README.md) | MCP server |

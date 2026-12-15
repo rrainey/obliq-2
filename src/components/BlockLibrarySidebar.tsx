@@ -1,6 +1,7 @@
 'use client'
 
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
+import Link from 'next/link'
 import {
   Box,
   Text,
@@ -12,9 +13,20 @@ import {
   ScrollArea,
   Paper,
   Flex,
+  SegmentedControl,
+  Divider,
+  Anchor,
   useMantineColorScheme
 } from '@mantine/core'
-import { IconSearch } from '@tabler/icons-react'
+import { IconSearch, IconPackages } from '@tabler/icons-react'
+import { libraryApi, type LibraryListItem } from '@/lib/libraryApi'
+import type { ComponentSummary } from '@/lib/libraries/types'
+
+export interface LibraryComponentDragPayload {
+  libraryId: string
+  componentId: string
+  ref?: string
+}
 
 export interface BlockType {
   id: string
@@ -645,67 +657,275 @@ function DraggableBlock({ blockType }: DraggableBlockProps) {
   )
 }
 
-export default function BlockLibrarySidebar() {
+function DraggableLibraryComponent({
+  library,
+  component,
+}: {
+  library: LibraryListItem
+  component: ComponentSummary
+}) {
+  const { colorScheme } = useMantineColorScheme()
+  const isDark = colorScheme === 'dark'
+
+  const handleDragStart = (e: React.DragEvent) => {
+    const payload: LibraryComponentDragPayload = {
+      libraryId: library.id,
+      componentId: component.id,
+      ref: library.gitStatus?.tags?.[0] || library.default_ref || library.gitStatus?.headCommit || undefined,
+    }
+    e.dataTransfer.setData('application/reactflow', 'library_component')
+    e.dataTransfer.setData('application/obliq-component', JSON.stringify(payload))
+    e.dataTransfer.setData('text/plain', 'library_component')
+    e.dataTransfer.effectAllowed = 'copy'
+  }
+
+  const tooltipLines: string[] = []
+  tooltipLines.push(`${component.name} (${library.name})`)
+  if (component.description) tooltipLines.push(component.description)
+  if (component.inputPortSpecs?.length) {
+    const inStr = component.inputPortSpecs
+      .map((p) => `${p.name}:${p.dataType}${p.unit ? `[${p.unit}]` : ''}`)
+      .join(', ')
+    tooltipLines.push(`In: ${inStr}`)
+  }
+  if (component.outputPortSpecs?.length) {
+    const outStr = component.outputPortSpecs
+      .map((p) => `${p.name}:${p.dataType}${p.unit ? `[${p.unit}]` : ''}`)
+      .join(', ')
+    tooltipLines.push(`Out: ${outStr}`)
+  }
+  if (component.parameters?.length > 0) {
+    tooltipLines.push(`Parameters: ${component.parameters.length}`)
+  }
+
+  return (
+    <Paper
+      draggable
+      onDragStart={handleDragStart}
+      p="sm"
+      withBorder
+      shadow="xs"
+      style={{
+        cursor: 'grab',
+        borderLeft: '3px solid var(--mantine-color-violet-6)',
+      }}
+      title={tooltipLines.join('\n')}
+    >
+      <Flex align="center" gap="sm" style={{ pointerEvents: 'none' }}>
+        <Box
+          w={32}
+          h={32}
+          style={(theme) => ({
+            backgroundColor: isDark ? theme.colors.violet[9] : theme.colors.violet[1],
+            borderRadius: theme.radius.sm,
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            fontFamily: 'monospace',
+            fontSize: theme.fontSizes.xs,
+            color: isDark ? theme.colors.violet[2] : theme.colors.violet[7],
+          })}
+        >
+          {component.icon || '◈'}
+        </Box>
+        <Box style={{ flex: 1, minWidth: 0 }}>
+          <Group gap={6} wrap="nowrap">
+            <Text size="sm" fw={500} truncate>
+              {component.name}
+            </Text>
+            {component.deprecated && (
+              <Badge size="xs" color="yellow" variant="light">
+                deprecated
+              </Badge>
+            )}
+          </Group>
+          <Text size="xs" c="dimmed" truncate>
+            {component.description || `${component.inputPortSpecs.length} in · ${component.outputPortSpecs.length} out`}
+          </Text>
+        </Box>
+      </Flex>
+    </Paper>
+  )
+}
+
+export default function BlockLibrarySidebar({ hideLibraries = false }: { hideLibraries?: boolean } = {}) {
   const [searchTerm, setSearchTerm] = useState('')
   const [selectedCategory, setSelectedCategory] = useState<string | null>(null)
+  const [sourceFilter, setSourceFilter] = useState<'all' | 'builtin' | 'libraries'>('all')
+  const [visibleLibraries, setVisibleLibraries] = useState<LibraryListItem[]>([])
 
-  const filteredBlocks = blockTypes.filter(block => {
-    const matchesSearch = block.name.toLowerCase().includes(searchTerm.toLowerCase()) ||
-                         block.description.toLowerCase().includes(searchTerm.toLowerCase())
-    const matchesCategory = !selectedCategory || block.category === selectedCategory
-    return matchesSearch && matchesCategory
-  })
+  useEffect(() => {
+    if (hideLibraries) return
+    let cancelled = false
+    libraryApi
+      .list({ visibleOnly: true, includeComponents: true })
+      .then((res) => {
+        if (!cancelled) setVisibleLibraries(res.libraries || [])
+      })
+      .catch(() => {
+        // Non-fatal: built-in blocks remain usable even if library API is unavailable
+      })
+    return () => {
+      cancelled = true
+    }
+  }, [hideLibraries])
+
+  const query = searchTerm.trim().toLowerCase()
+
+  const filteredBlocks =
+    sourceFilter === 'libraries'
+      ? []
+      : blockTypes.filter(block => {
+          const matchesSearch =
+            !query ||
+            block.name.toLowerCase().includes(query) ||
+            block.description.toLowerCase().includes(query)
+          const matchesCategory = !selectedCategory || block.category === selectedCategory
+          return matchesSearch && matchesCategory
+        })
+
+  const filteredLibraries =
+    hideLibraries || sourceFilter === 'builtin'
+      ? []
+      : visibleLibraries
+          .map((lib) => {
+            const comps = (lib.components || []).filter((c) => {
+              const matchesSearch =
+                !query ||
+                c.name.toLowerCase().includes(query) ||
+                c.id.toLowerCase().includes(query) ||
+                (c.description || '').toLowerCase().includes(query) ||
+                (c.category || '').toLowerCase().includes(query) ||
+                lib.name.toLowerCase().includes(query)
+              const matchesCategory =
+                !selectedCategory ||
+                sourceFilter === 'libraries' ||
+                (c.category || '').toLowerCase() === selectedCategory.toLowerCase()
+              return matchesSearch && matchesCategory
+            })
+            return { library: lib, components: comps }
+          })
+          .filter((entry) => entry.components.length > 0)
+
+  const totalLibraryComponents = filteredLibraries.reduce((sum, e) => sum + e.components.length, 0)
 
   return (
     <Box w="100%" h="100%" style={{ display: 'flex', flexDirection: 'column' }}>
       {/* Header */}
       <Box p="md" style={{ borderBottom: '1px solid var(--mantine-color-default-border)' }}>
-        <Text size="lg" fw={600} mb="sm">Block Library</Text>
+        <Group justify="space-between" mb="xs">
+          <Text size="lg" fw={600}>Block Library</Text>
+          {!hideLibraries && (
+            <Anchor component={Link} href="/libraries" size="xs" c="violet">
+              <Group gap={4}>
+                <IconPackages size={14} />
+                <span>Manage</span>
+              </Group>
+            </Anchor>
+          )}
+        </Group>
 
         {/* Search */}
         <TextInput
-          placeholder="Search blocks..."
+          placeholder="Search blocks and components..."
           value={searchTerm}
           onChange={(e) => setSearchTerm(e.currentTarget.value)}
           leftSection={<IconSearch size={16} />}
           size="sm"
         />
+
+        {!hideLibraries && (
+          <SegmentedControl
+            fullWidth
+            size="xs"
+            mt="xs"
+            value={sourceFilter}
+            onChange={(val) => {
+              setSourceFilter(val as 'all' | 'builtin' | 'libraries')
+              if (val === 'libraries') setSelectedCategory(null)
+            }}
+            data={[
+              { label: 'All', value: 'all' },
+              { label: 'Built-in', value: 'builtin' },
+              { label: 'Libraries', value: 'libraries' },
+            ]}
+          />
+        )}
       </Box>
 
-      {/* Category Filter */}
-      <Box p="md" style={{ borderBottom: '1px solid var(--mantine-color-default-border)' }}>
-        <Group gap={4}>
-          <Button
-            size="xs"
-            variant={!selectedCategory ? 'light' : 'subtle'}
-            color={!selectedCategory ? 'blue' : 'gray'}
-            onClick={() => setSelectedCategory(null)}
-            radius="xl"
-          >
-            All
-          </Button>
-          {categories.map(category => (
+      {/* Category Filter (for built-in blocks) */}
+      {sourceFilter !== 'libraries' && (
+        <Box p="md" style={{ borderBottom: '1px solid var(--mantine-color-default-border)' }}>
+          <Group gap={4}>
             <Button
-              key={category}
               size="xs"
-              variant={selectedCategory === category ? 'light' : 'subtle'}
-              color={selectedCategory === category ? 'blue' : 'gray'}
-              onClick={() => setSelectedCategory(category)}
+              variant={!selectedCategory ? 'light' : 'subtle'}
+              color={!selectedCategory ? 'blue' : 'gray'}
+              onClick={() => setSelectedCategory(null)}
               radius="xl"
             >
-              {category}
+              All
             </Button>
-          ))}
-        </Group>
-      </Box>
+            {categories.map(category => (
+              <Button
+                key={category}
+                size="xs"
+                variant={selectedCategory === category ? 'light' : 'subtle'}
+                color={selectedCategory === category ? 'blue' : 'gray'}
+                onClick={() => setSelectedCategory(category)}
+                radius="xl"
+              >
+                {category}
+              </Button>
+            ))}
+          </Group>
+        </Box>
+      )}
 
       {/* Block List */}
       <ScrollArea style={{ flex: 1 }} p="md">
         <Stack gap="sm">
-          {filteredBlocks.length === 0 ? (
+          {filteredLibraries.length > 0 && (
+            <>
+              {filteredLibraries.map(({ library, components }) => (
+                <Stack key={library.id} gap="xs">
+                  <Group justify="space-between" gap={4}>
+                    <Text size="xs" fw={700} tt="uppercase" c="violet">
+                      {library.name}
+                    </Text>
+                    <Badge size="xs" variant="light" color="violet">
+                      {components.length}
+                    </Badge>
+                  </Group>
+                  {components.map((comp) => (
+                    <DraggableLibraryComponent
+                      key={`${library.id}/${comp.id}`}
+                      library={library}
+                      component={comp}
+                    />
+                  ))}
+                </Stack>
+              ))}
+              {filteredBlocks.length > 0 && <Divider my="xs" label="Built-in Blocks" labelPosition="center" />}
+            </>
+          )}
+
+          {filteredBlocks.length === 0 && totalLibraryComponents === 0 ? (
             <Box py="xl" ta="center">
-              <Text size="sm" c="dimmed">No blocks found</Text>
-              <Text size="xs" c="dimmed" mt={4}>Try adjusting your search or filter</Text>
+              <Text size="sm" c="dimmed">
+                {sourceFilter === 'libraries' && visibleLibraries.length === 0
+                  ? 'No visible component libraries'
+                  : 'No blocks found'}
+              </Text>
+              <Text size="xs" c="dimmed" mt={4}>
+                {sourceFilter === 'libraries' && visibleLibraries.length === 0 ? (
+                  <Anchor component={Link} href="/libraries" size="xs">
+                    Open Library Manager to clone or link a library
+                  </Anchor>
+                ) : (
+                  'Try adjusting your search or filter'
+                )}
+              </Text>
             </Box>
           ) : (
             filteredBlocks.map(blockType => (

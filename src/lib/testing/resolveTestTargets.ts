@@ -11,7 +11,10 @@ import { openStorage, type Storage } from '@/lib/server/storage'
 import { createStoragePaths, resolveObliqHome } from '@/lib/server/storage/paths'
 import { parseModelDocument } from '@/lib/server/storage/ModelRepository'
 import { storageModelLoader } from '@/lib/server/modelReferenceLoader'
-import { ModelLoader, ModelReferenceError, expandModelReferences, hasModelReferences } from '@/lib/modelReferences'
+import { ModelLoader, ModelReferenceError } from '@/lib/modelReferences'
+import { expandExternalReferences, hasExternalReferences } from '@/lib/externalReferences'
+import { createComponentLoader } from '@/lib/server/libraries/GitLibraryService'
+import type { ComponentProvenanceRecord } from '@/lib/libraries/types'
 import { ModelTestTarget, modelHasAsserts } from './modelTestRunner'
 
 export interface ResolveResult {
@@ -24,6 +27,10 @@ export interface ResolveOptions {
   all?: boolean
   /** Model store folder (default: OBLIQ_HOME or ~/.config/obliq-2) */
   home?: string
+  /** Extra library directories for resolving component references */
+  libraryPaths?: string[]
+  /** Fail if any referenced component came from a dirty working tree */
+  strictClean?: boolean
 }
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
@@ -42,15 +49,15 @@ export function resolveTestTargets(args: string[], opts: ResolveOptions = {}): R
     return storage
   }
 
-  // Model references are expanded before the model is built: from the model
-  // files beside a model file (by name), then from the store
+  // External references (library components and local model references) are
+  // expanded before the model is built.
   const storeExists = fs.existsSync(createStoragePaths(home).db)
   const expand = (t: ModelTestTarget): ModelTestTarget => {
-    if (!hasModelReferences(t.data.sheets)) return t
+    if (!hasExternalReferences(t.data.sheets)) return t
     const loaders: ModelLoader[] = []
     if (t.file) loaders.push(siblingFileLoader(path.dirname(t.file)))
     if (storeExists || !t.file) loaders.push(storageModelLoader(store()))
-    const load: ModelLoader = ref => {
+    const loadModel: ModelLoader = ref => {
       let last: Error | null = null
       for (const l of loaders) {
         try {
@@ -61,7 +68,26 @@ export function resolveTestTargets(args: string[], opts: ResolveOptions = {}): R
       }
       throw last ?? new ModelReferenceError(`the referenced model (${ref.modelId}) does not exist`)
     }
-    return { ...t, data: expandModelReferences(t.data as any, load, { rootName: t.name }).data }
+    const libPaths = [
+      ...(opts.libraryPaths || []),
+      ...(t.file ? [path.dirname(t.file)] : []),
+    ]
+    const activeStore = storeExists ? store() : null
+    const res = expandExternalReferences(
+      t.data as any,
+      {
+        loadModel,
+        loadComponent: createComponentLoader({ storage: activeStore, libraryPaths: libPaths }),
+        liveOverrideLibraries: activeStore?.libraries.liveOverrideLibraryIds(),
+      },
+      { rootName: t.name }
+    )
+    if (opts.strictClean && res.hasDirtyComponents) {
+      throw new Error(
+        `Model "${t.name}" uses dirty local library components (--strict-clean rejects uncommitted components)`
+      )
+    }
+    return { ...t, data: res.data as any }
   }
 
   try {
@@ -125,11 +151,55 @@ export function resolveTestTargets(args: string[], opts: ResolveOptions = {}): R
 }
 
 /**
- * Expands the model references of a model file: from the model files beside it, by
- * name, then from the store when one exists. Used by the command line C generator.
+ * Expands the external references (library components + model references) of a
+ * model file: from `--library-path` / `OBLIQ_LIBRARY_PATH` / sibling files, then
+ * from the store when one exists. Used by the command line C generator and PDF.
  */
-export function expandModelFile<T extends { sheets?: any[] }>(data: T, filePath: string, name: string): T {
-  return expandModelReferences(data as any, modelFileLoader(filePath), { rootName: name }).data as T
+export function expandModelFile<T extends { sheets?: any[] }>(
+  data: T,
+  filePath: string,
+  name: string,
+  opts: { libraryPaths?: string[]; home?: string; strictClean?: boolean } = {}
+): T {
+  return expandModelFileWithProvenance(data, filePath, name, opts).data
+}
+
+export function expandModelFileWithProvenance<T extends { sheets?: any[] }>(
+  data: T,
+  filePath: string,
+  name: string,
+  opts: { libraryPaths?: string[]; home?: string; strictClean?: boolean } = {}
+): { data: T; componentProvenance: ComponentProvenanceRecord[]; hasDirtyComponents: boolean } {
+  const home = opts.home ?? resolveObliqHome()
+  const storeExists = fs.existsSync(createStoragePaths(home).db)
+  let storage: Storage | null = null
+  try {
+    if (storeExists) storage = openStorage(home, { referenceModelsDir: null })
+    const res = expandExternalReferences(
+      data as any,
+      {
+        loadModel: modelFileLoader(filePath, home),
+        loadComponent: createComponentLoader({
+          storage,
+          libraryPaths: [...(opts.libraryPaths || []), path.dirname(filePath)],
+        }),
+        liveOverrideLibraries: storage?.libraries.liveOverrideLibraryIds(),
+      },
+      { rootName: name }
+    )
+    if (opts.strictClean && res.hasDirtyComponents) {
+      throw new Error(
+        `Model "${name}" uses dirty local library components (--strict-clean rejects uncommitted components)`
+      )
+    }
+    return {
+      data: res.data as T,
+      componentProvenance: res.componentProvenance,
+      hasDirtyComponents: res.hasDirtyComponents,
+    }
+  } finally {
+    storage?.db.close()
+  }
 }
 
 /**

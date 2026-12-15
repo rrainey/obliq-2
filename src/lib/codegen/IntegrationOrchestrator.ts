@@ -3,6 +3,7 @@
 import { FlattenedModel } from './ModelFlattener'
 import { CCodeBuilder } from './CCodeBuilder'
 import { StateIntegrator } from './StateIntegrator'
+import { generateSegregatedAssertStateSync } from './AssertResults'
 
 /**
  * Options for integration orchestrator code generation
@@ -86,6 +87,11 @@ export class IntegrationOrchestrator {
 
     // State integration
     if (this.stateIntegrator.hasStatefulBlocks()) {
+      const assertSync = generateSegregatedAssertStateSync(this.model.segregatedSubsystems || [])
+      if (assertSync) {
+        code += assertSync
+        code += '\n'
+      }
       if (this.options.integrationMethod === 'euler') {
         code += this.stateIntegrator.generateEulerIntegration()
       } else if (this.options.integrationMethod === 'rk4') {

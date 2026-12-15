@@ -287,7 +287,7 @@ describe('Assert native codegen', () => {
     }
   })
 
-  test('an Assert inside a segregated subsystem is reported as not checked', () => {
+  test('an Assert inside a segregated subsystem is compiled and reported', () => {
     const sub = b('sub', 'subsystem', 'Seg', {
       inputPorts: ['u'],
       outputPorts: [],
@@ -306,7 +306,7 @@ describe('Assert native codegen', () => {
       ],
     })
     const result = new CodeGenerator({ modelName: 'seg', asserts: true }).generate(sheet([ramp, sub], [w('w', 'r', 'sub')]))
-    expect(result.warnings.some(m => /Assert "Inner".*segregated subsystem "Seg".*not checked/.test(m))).toBe(true)
-    expect(result.source).toMatch(/int seg_assert_count\(void\) \{\n    return 0;/)
+    expect(result.warnings.some(m => /not checked/.test(m))).toBe(false)
+    expect(result.source).toMatch(/int seg_assert_count\(void\) \{\n    return 1;/)
   })
 })

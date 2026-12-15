@@ -9,25 +9,132 @@
 // blocks), so runners can call them unconditionally.
 
 import { FlattenedBlock, FlattenedModel } from './ModelFlattener'
+import { SubsystemInfo } from './SubsystemInfo'
 import { CCodeBuilder } from './CCodeBuilder'
 
 export const ASSERT_BLOCK_TYPE = 'assert'
 
-/** Assert blocks this model reports: those compiled into its own step function. */
+export interface ModelAssertEntry {
+  block: FlattenedBlock
+  /** Display name of the Assert block */
+  name: string
+  /** Unique qualified name in the model (prefixed with segregated instance path when nested) */
+  qualifiedName: string
+  /** Block identifier (prefixed with instance path for shared segregated instances) */
+  blockId: string
+  /** C expression prefix to the states struct holding this assert's counters (e.g. "model->states." or "model->Sub.states.") */
+  stateExprPrefix: string
+  /** Sanitized block name within its states struct */
+  sanitizedBlockName: string
+}
+
+/** Assert blocks compiled directly into this model's own step function. */
 export function reportedAssertBlocks(model: FlattenedModel): FlattenedBlock[] {
   return model.blocks.filter(b => b.block.type === ASSERT_BLOCK_TYPE)
 }
 
-/** Assert blocks inside segregated subsystems, which are not checked yet. */
-export function unsupportedAssertBlocks(model: FlattenedModel): { subsystem: string; block: FlattenedBlock }[] {
-  const found: { subsystem: string; block: FlattenedBlock }[] = []
-  for (const sub of model.segregatedSubsystems || []) {
-    for (const b of sub.flattenedModel.blocks) {
-      if (b.block.type === ASSERT_BLOCK_TYPE) found.push({ subsystem: sub.subsystemName, block: b })
-    }
-    found.push(...unsupportedAssertBlocks(sub.flattenedModel))
+/**
+ * Collect all Assert entries reported by a model or segregated module,
+ * including Asserts inside segregated and nested segregated subsystems.
+ */
+export function collectAllAssertEntries(model: FlattenedModel): ModelAssertEntry[] {
+  const entries: ModelAssertEntry[] = []
+
+  for (const b of reportedAssertBlocks(model)) {
+    entries.push({
+      block: b,
+      name: b.block.name,
+      qualifiedName: b.flattenedName,
+      blockId: b.originalId,
+      stateExprPrefix: 'model->states.',
+      sanitizedBlockName: CCodeBuilder.sanitizeIdentifier(b.flattenedName),
+    })
   }
-  return found
+
+  const walkSegregated = (
+    subs: SubsystemInfo[],
+    fieldChain: string[],
+    nameChain: string[]
+  ) => {
+    for (const sub of subs) {
+      const nextFields = [...fieldChain, sub.sanitizedName]
+      const nextNames = [...nameChain, sub.subsystemName]
+      const prefix = `model->${nextFields.join('.')}.states.`
+      const pathPrefix = nextNames.join('/')
+
+      for (const b of reportedAssertBlocks(sub.flattenedModel)) {
+        const subBlockName = CCodeBuilder.sanitizeIdentifier(b.flattenedName || b.block.name)
+        entries.push({
+          block: b,
+          name: b.block.name,
+          qualifiedName: `${pathPrefix}/${b.flattenedName || b.block.name}`,
+          blockId: `${nextFields.join('.')}:${b.originalId}`,
+          stateExprPrefix: prefix,
+          sanitizedBlockName: subBlockName,
+        })
+      }
+
+      if (sub.flattenedModel.segregatedSubsystems?.length) {
+        walkSegregated(sub.flattenedModel.segregatedSubsystems, nextFields, nextNames)
+      }
+    }
+  }
+
+  if (model.segregatedSubsystems?.length) {
+    walkSegregated(model.segregatedSubsystems, [], [])
+  }
+
+  return entries
+}
+
+/**
+ * Previously returned Assert blocks inside segregated subsystems because they were
+ * not checked. Now that segregated Asserts are compiled and reported, this returns [].
+ */
+export function unsupportedAssertBlocks(_model: FlattenedModel): { subsystem: string; block: FlattenedBlock }[] {
+  return []
+}
+
+/**
+ * Generate `#ifdef OBLIQ_ASSERTS` statements that copy Assert state counters from
+ * `model-><field>.states` into `model->states.<field>` before RK4/Euler state sync
+ * so `memcpy(&model-><field>.states, &model->states.<field>, ...)` never clobbers
+ * counters updated during `_compute_outputs`.
+ */
+export function generateSegregatedAssertStateSync(subs: SubsystemInfo[]): string {
+  const lines: string[] = []
+  const fields = [
+    'checked_tick',
+    'checks',
+    'failures',
+    'first_fail_time',
+    'first_fail_value',
+    'first_fail_index',
+    'worst_violation',
+  ]
+
+  const walk = (list: SubsystemInfo[], instChain: string[], stateChain: string[]) => {
+    for (const sub of list) {
+      if (!sub.hasState) continue
+      const nextInst = [...instChain, sub.sanitizedName]
+      const nextState = [...stateChain, sub.sanitizedName]
+      for (const b of reportedAssertBlocks(sub.flattenedModel)) {
+        const sn = CCodeBuilder.sanitizeIdentifier(b.flattenedName || b.block.name)
+        for (const f of fields) {
+          lines.push(
+            `    model->states.${nextState.join('.')}.${sn}_${f} = model->${nextInst.join('.')}.states.${sn}_${f};`
+          )
+        }
+      }
+      if (sub.flattenedModel.segregatedSubsystems?.length) {
+        walk(sub.flattenedModel.segregatedSubsystems, nextInst, nextState)
+      }
+    }
+  }
+
+  walk(subs, [], [])
+  if (lines.length === 0) return ''
+  return `#ifdef OBLIQ_ASSERTS\n    /* Preserve segregated Assert counters across RK4/Euler state sync */\n${lines.join('\n')}\n#endif\n`
 }
 
 function cString(s: string): string {
@@ -85,21 +192,36 @@ int ${modelName}_stop_requested(const ${modelName}_t* model);
 `
 }
 
-export function generateAssertFunctions(modelName: string, asserts: FlattenedBlock[]): string {
+export function generateAssertFunctions(
+  modelName: string,
+  asserts: FlattenedBlock[] | ModelAssertEntry[]
+): string {
+  const entries: ModelAssertEntry[] = asserts.map(item => {
+    if ('stateExprPrefix' in item) return item
+    return {
+      block: item,
+      name: item.block.name,
+      qualifiedName: item.flattenedName,
+      blockId: item.originalId,
+      stateExprPrefix: 'model->states.',
+      sanitizedBlockName: CCodeBuilder.sanitizeIdentifier(item.flattenedName),
+    }
+  })
+
   let code = '#ifdef OBLIQ_ASSERTS\n'
-  code += `int ${modelName}_assert_count(void) {\n    return ${asserts.length};\n}\n\n`
+  code += `int ${modelName}_assert_count(void) {\n    return ${entries.length};\n}\n\n`
   code += `int ${modelName}_assert_result(const ${modelName}_t* model, int index, obliq_assert_result_t* r) {\n`
-  if (asserts.length === 0) {
+  if (entries.length === 0) {
     code += '    (void)model; (void)index; (void)r;\n    return -1;\n}\n\n'
   } else {
     code += '    switch (index) {\n'
-    asserts.forEach((b, i) => {
-      const st = `model->states.${CCodeBuilder.sanitizeIdentifier(b.flattenedName)}`
+    entries.forEach((e, i) => {
+      const st = `${e.stateExprPrefix}${e.sanitizedBlockName}`
       code += `    case ${i}:\n`
-      code += `        r->name = ${cString(b.block.name)};\n`
-      code += `        r->qualified_name = ${cString(b.flattenedName)};\n`
-      code += `        r->block_id = ${cString(b.originalId)};\n`
-      code += `        r->stops_on_failure = ${b.block.parameters?.onFailure === 'stop' ? 1 : 0};\n`
+      code += `        r->name = ${cString(e.name)};\n`
+      code += `        r->qualified_name = ${cString(e.qualifiedName)};\n`
+      code += `        r->block_id = ${cString(e.blockId)};\n`
+      code += `        r->stops_on_failure = ${e.block.block.parameters?.onFailure === 'stop' ? 1 : 0};\n`
       code += `        r->checks = ${st}_checks;\n`
       code += `        r->failures = ${st}_failures;\n`
       code += `        r->first_fail_time = ${st}_first_fail_time;\n`

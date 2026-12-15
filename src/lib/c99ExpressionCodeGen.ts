@@ -18,6 +18,8 @@ export interface C99ExpressionCodeGenOptions {
   blockName?: string
   /** C expression for simulation time (default model->time) */
   timeExpr?: string
+  /** Declared parameter names; identifiers in this list emit PARAM_<name> */
+  parameterNames?: string[]
 }
 
 /**
@@ -36,6 +38,7 @@ export function c99ExpressionToCode(
   const debugMath = !!options.debugMath
   const blockName = options.blockName || 'evaluate'
   const timeExpr = options.timeExpr || 'model->time'
+  const paramSet = new Set(options.parameterNames || [])
 
   function generateExpression(expr: Expression): string {
     switch (expr.type) {
@@ -53,7 +56,11 @@ export function c99ExpressionToCode(
       }
 
       case 'Identifier':
-        // Parameter reference - emit the parameter name directly
+        // Parameter reference - emit PARAM_<sanitized> so both top-level and
+        // shared segregated subsystem instance parameters resolve cleanly
+        if (paramSet.has(expr.name)) {
+          return `PARAM_${expr.name.replace(/[^a-zA-Z0-9_]/g, '_')}`
+        }
         return expr.name
 
       case 'BinaryExpression':

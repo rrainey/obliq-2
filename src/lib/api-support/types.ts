@@ -56,6 +56,14 @@ export const ModelBuilderActions = {
   UPDATE_BLOCK_PARAMETER: 'updateBlockParameter',
   DELETE_BLOCK_PARAMETER: 'deleteBlockParameter',
 
+  // Component library operations
+  LIST_LIBRARIES: 'listLibraries',
+  GET_COMPONENT: 'getComponent',
+  ADD_COMPONENT_REFERENCE: 'addComponentReference',
+  UPGRADE_COMPONENT_REFERENCE: 'upgradeComponentReference',
+  SWAP_COMPONENT_REFERENCE: 'swapComponentReference',
+  HYDRATE_COMPONENTS: 'hydrateComponents',
+
   // Batch operations
   BATCH_OPERATIONS: 'batchOperations'
 } as const;

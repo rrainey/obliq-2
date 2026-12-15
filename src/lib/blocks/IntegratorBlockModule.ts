@@ -20,6 +20,7 @@
 import { BlockData } from '@/components/BlockNode'
 import { BlockState, SimulationState } from '@/lib/simulationTypes'
 import { IBlockModule, BlockModuleUtils, CodeGenContext } from './BlockModule'
+import { resolveOptionalBoundExpr, resolveScalarParamExpr } from './paramExpr'
 
 export class IntegratorBlockModule implements IBlockModule {
   /**
@@ -224,7 +225,8 @@ export class IntegratorBlockModule implements IBlockModule {
     block: BlockData,
     inputExpr: string,
     stateAccessor: string,
-    outputType: string
+    outputType: string,
+    context?: CodeGenContext
   ): string {
     const intName = BlockModuleUtils.sanitizeIdentifier(block.name)
     const {
@@ -232,6 +234,11 @@ export class IntegratorBlockModule implements IBlockModule {
       upperLimit = Infinity,
       lowerLimit = -Infinity
     } = block.parameters || {}
+    const loSpec = useLimits ? resolveOptionalBoundExpr(lowerLimit, context?.parameterNames) : null
+    const hiSpec = useLimits ? resolveOptionalBoundExpr(upperLimit, context?.parameterNames) : null
+    const hasLimits = !!(useLimits && loSpec && hiSpec)
+    const loExpr = loSpec?.expr ?? '-INFINITY'
+    const hiExpr = hiSpec?.expr ?? 'INFINITY'
     const typeInfo = BlockModuleUtils.parseType(outputType)
 
     let code = `    /* State derivatives for ${block.name} (integrator: 1/s) */\n`
@@ -239,11 +246,11 @@ export class IntegratorBlockModule implements IBlockModule {
     if (typeInfo.isMatrix && typeInfo.rows && typeInfo.cols) {
       code += `    for (int i = 0; i < ${typeInfo.rows}; i++) {\n`
       code += `        for (int j = 0; j < ${typeInfo.cols}; j++) {\n`
-      if (useLimits && isFinite(lowerLimit) && isFinite(upperLimit)) {
+      if (hasLimits) {
         code += `            double ${intName}_current = ${stateAccessor}->${intName}_states[i][j];\n`
         code += `            double ${intName}_deriv = ${inputExpr}[i][j];\n`
-        code += `            if ((${intName}_current >= ${upperLimit} && ${intName}_deriv > 0.0) ||\n`
-        code += `                (${intName}_current <= ${lowerLimit} && ${intName}_deriv < 0.0)) {\n`
+        code += `            if ((${intName}_current >= ${hiExpr} && ${intName}_deriv > 0.0) ||\n`
+        code += `                (${intName}_current <= ${loExpr} && ${intName}_deriv < 0.0)) {\n`
         code += `                state_derivatives->${intName}_states[i][j] = 0.0;\n`
         code += `            } else {\n`
         code += `                state_derivatives->${intName}_states[i][j] = ${intName}_deriv;\n`
@@ -255,11 +262,11 @@ export class IntegratorBlockModule implements IBlockModule {
       code += `    }\n`
     } else if (typeInfo.isArray && typeInfo.arraySize) {
       code += `    for (int i = 0; i < ${typeInfo.arraySize}; i++) {\n`
-      if (useLimits && isFinite(lowerLimit) && isFinite(upperLimit)) {
+      if (hasLimits) {
         code += `        double ${intName}_current = ${stateAccessor}->${intName}_states[i];\n`
         code += `        double ${intName}_deriv = ${inputExpr}[i];\n`
-        code += `        if ((${intName}_current >= ${upperLimit} && ${intName}_deriv > 0.0) ||\n`
-        code += `            (${intName}_current <= ${lowerLimit} && ${intName}_deriv < 0.0)) {\n`
+        code += `        if ((${intName}_current >= ${hiExpr} && ${intName}_deriv > 0.0) ||\n`
+        code += `            (${intName}_current <= ${loExpr} && ${intName}_deriv < 0.0)) {\n`
         code += `            state_derivatives->${intName}_states[i] = 0.0;\n`
         code += `        } else {\n`
         code += `            state_derivatives->${intName}_states[i] = ${intName}_deriv;\n`
@@ -269,11 +276,11 @@ export class IntegratorBlockModule implements IBlockModule {
       }
       code += `    }\n`
     } else {
-      if (useLimits && isFinite(lowerLimit) && isFinite(upperLimit)) {
+      if (hasLimits) {
         code += `    double ${intName}_current = ${stateAccessor}->${intName}_states[0];\n`
         code += `    double ${intName}_deriv = ${inputExpr};\n`
-        code += `    if ((${intName}_current >= ${upperLimit} && ${intName}_deriv > 0.0) ||\n`
-        code += `        (${intName}_current <= ${lowerLimit} && ${intName}_deriv < 0.0)) {\n`
+        code += `    if ((${intName}_current >= ${hiExpr} && ${intName}_deriv > 0.0) ||\n`
+        code += `        (${intName}_current <= ${loExpr} && ${intName}_deriv < 0.0)) {\n`
         code += `        state_derivatives->${intName}_states[0] = 0.0;\n`
         code += `    } else {\n`
         code += `        state_derivatives->${intName}_states[0] = ${intName}_deriv;\n`
@@ -351,7 +358,12 @@ export class IntegratorBlockModule implements IBlockModule {
     return members
   }
 
-  generateInitialization(block: BlockData, outputType?: string, initSignalExpr?: string): string {
+  generateInitialization(
+    block: BlockData,
+    outputType?: string,
+    initSignalExpr?: string,
+    context?: CodeGenContext
+  ): string {
     const intName = BlockModuleUtils.sanitizeIdentifier(block.name)
     const {
       initialValue = 0,
@@ -364,18 +376,16 @@ export class IntegratorBlockModule implements IBlockModule {
 
     let code = ''
     const typeInfo = BlockModuleUtils.parseType(outputType || 'double')
+    const loSpec = useLimits ? resolveOptionalBoundExpr(lowerLimit, context?.parameterNames) : null
+    const hiSpec = useLimits ? resolveOptionalBoundExpr(upperLimit, context?.parameterNames) : null
 
-    const getClampedValue = (val: number): string => {
-      if (useLimits && isFinite(lowerLimit) && isFinite(upperLimit)) {
-        return `fmax(${lowerLimit}, fmin(${upperLimit}, ${val}))`
+    const getClampedExpr = (valExpr: string): string => {
+      if (useLimits && loSpec && hiSpec) {
+        return `fmax(${loSpec.expr}, fmin(${hiSpec.expr}, ${valExpr}))`
       }
-      return String(val)
+      return valExpr
     }
 
-    // showInitPort: RTW IcNeedsLoading — do NOT eagerly copy x(0) here.
-    // Seed state to 0 and set the flag; generateComputation loads live x(0)
-    // on the first enabled algebraic evaluation (handoff for disabled stages).
-    // initSignalExpr is intentionally unused at init/reseed time.
     void initSignalExpr
     if (showInitPort) {
       code += `    /* IcNeedsLoading: defer x(0) for ${intName}; load when enabled */\n`
@@ -393,9 +403,31 @@ export class IntegratorBlockModule implements IBlockModule {
         code += `    model->states.${intName}_states[0] = 0.0;\n`
       }
       code += `    model->states.${intName}_ic_needs_loading = 1;\n`
+    } else if (typeof initialValue === 'string' && initialValue.trim() !== '' && !Number.isFinite(Number(initialValue.trim()))) {
+      const initSpec = resolveScalarParamExpr(initialValue, 0, context?.parameterNames)
+      const pType = context?.parameterTypes?.[initialValue.trim()] || ''
+      const pIsMatrix = pType.includes('][')
+      const pIsArray = pType.includes('[') && !pIsMatrix
+      if (typeInfo.isMatrix && typeInfo.rows && typeInfo.cols) {
+        code += `    // Initialize ${intName}_states from parameter ${initialValue}\n`
+        for (let i = 0; i < typeInfo.rows; i++) {
+          for (let j = 0; j < typeInfo.cols; j++) {
+            const elem = pIsMatrix ? `${initSpec.expr}[${i}][${j}]` : initSpec.expr
+            code += `    model->states.${intName}_states[${i}][${j}] = ${getClampedExpr(elem)};\n`
+          }
+        }
+      } else if (typeInfo.isArray && typeInfo.arraySize) {
+        code += `    // Initialize ${intName}_states from parameter ${initialValue}\n`
+        for (let i = 0; i < typeInfo.arraySize; i++) {
+          const elem = pIsArray ? `${initSpec.expr}[${i}]` : initSpec.expr
+          code += `    model->states.${intName}_states[${i}] = ${getClampedExpr(elem)};\n`
+        }
+      } else {
+        code += `    model->states.${intName}_states[0] = ${getClampedExpr(initSpec.expr)};\n`
+      }
     } else {
       // Static initial value from parameters
-      const scalarInitial = typeof initialValue === 'number' ? initialValue : 0
+      const scalarInitial = typeof initialValue === 'number' ? initialValue : (Number.isFinite(Number(initialValue)) ? Number(initialValue) : 0)
 
       if (typeInfo.isMatrix && typeInfo.rows && typeInfo.cols) {
         code += `    // Initialize ${intName}_states (matrix ${typeInfo.rows}x${typeInfo.cols})\n`
@@ -407,7 +439,7 @@ export class IntegratorBlockModule implements IBlockModule {
             } else {
               val = scalarInitial
             }
-            code += `    model->states.${intName}_states[${i}][${j}] = ${getClampedValue(val)};\n`
+            code += `    model->states.${intName}_states[${i}][${j}] = ${getClampedExpr(String(val))};\n`
           }
         }
       } else if (typeInfo.isArray && typeInfo.arraySize) {
@@ -419,10 +451,10 @@ export class IntegratorBlockModule implements IBlockModule {
           } else {
             val = scalarInitial
           }
-          code += `    model->states.${intName}_states[${i}] = ${getClampedValue(val)};\n`
+          code += `    model->states.${intName}_states[${i}] = ${getClampedExpr(String(val))};\n`
         }
       } else {
-        code += `    model->states.${intName}_states[0] = ${getClampedValue(scalarInitial)};\n`
+        code += `    model->states.${intName}_states[0] = ${getClampedExpr(String(scalarInitial))};\n`
       }
     }
 
@@ -433,7 +465,11 @@ export class IntegratorBlockModule implements IBlockModule {
     return code
   }
 
-  generatePostIntegrationLimiting(block: BlockData, outputType: string): string {
+  generatePostIntegrationLimiting(
+    block: BlockData,
+    outputType: string,
+    context?: CodeGenContext
+  ): string {
     const intName = BlockModuleUtils.sanitizeIdentifier(block.name)
     const {
       useLimits = false,
@@ -441,7 +477,9 @@ export class IntegratorBlockModule implements IBlockModule {
       lowerLimit = -Infinity
     } = block.parameters || {}
 
-    if (!useLimits || !isFinite(lowerLimit) || !isFinite(upperLimit)) {
+    const loSpec = useLimits ? resolveOptionalBoundExpr(lowerLimit, context?.parameterNames) : null
+    const hiSpec = useLimits ? resolveOptionalBoundExpr(upperLimit, context?.parameterNames) : null
+    if (!useLimits || !loSpec || !hiSpec) {
       return ''
     }
 
@@ -451,15 +489,15 @@ export class IntegratorBlockModule implements IBlockModule {
     if (typeInfo.isMatrix && typeInfo.rows && typeInfo.cols) {
       code += `    for (int i = 0; i < ${typeInfo.rows}; i++) {\n`
       code += `        for (int j = 0; j < ${typeInfo.cols}; j++) {\n`
-      code += `            model->states.${intName}_states[i][j] = fmax(${lowerLimit}, fmin(${upperLimit}, model->states.${intName}_states[i][j]));\n`
+      code += `            model->states.${intName}_states[i][j] = fmax(${loSpec.expr}, fmin(${hiSpec.expr}, model->states.${intName}_states[i][j]));\n`
       code += `        }\n`
       code += `    }\n`
     } else if (typeInfo.isArray && typeInfo.arraySize) {
       code += `    for (int i = 0; i < ${typeInfo.arraySize}; i++) {\n`
-      code += `        model->states.${intName}_states[i] = fmax(${lowerLimit}, fmin(${upperLimit}, model->states.${intName}_states[i]));\n`
+      code += `        model->states.${intName}_states[i] = fmax(${loSpec.expr}, fmin(${hiSpec.expr}, model->states.${intName}_states[i]));\n`
       code += `    }\n`
     } else {
-      code += `    model->states.${intName}_states[0] = fmax(${lowerLimit}, fmin(${upperLimit}, model->states.${intName}_states[0]));\n`
+      code += `    model->states.${intName}_states[0] = fmax(${loSpec.expr}, fmin(${hiSpec.expr}, model->states.${intName}_states[0]));\n`
     }
 
     return code

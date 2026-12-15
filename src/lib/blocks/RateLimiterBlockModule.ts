@@ -4,18 +4,22 @@
 // Supports scalar and vector inputs (element-wise).
 
 import { BlockData } from '@/components/BlockNode'
-import { IBlockModule, BlockModuleUtils } from './BlockModule'
+import { IBlockModule, BlockModuleUtils, CodeGenContext } from './BlockModule'
+import { resolveScalarParamExpr } from './paramExpr'
 
 export class RateLimiterBlockModule implements IBlockModule {
   generateComputation(
     block: BlockData,
     inputs: string[],
-    inputTypes?: string[]
+    inputTypes?: string[],
+    context?: CodeGenContext
   ): string {
     const outputName = `model->signals.${BlockModuleUtils.sanitizeIdentifier(block.name)}`
     const name = BlockModuleUtils.sanitizeIdentifier(block.name)
-    const risingSlewLimit = Number(block.parameters?.risingSlewLimit ?? 1)
-    const fallingSlewLimit = Number(block.parameters?.fallingSlewLimit ?? -1)
+    const risingSpec = resolveScalarParamExpr(block.parameters?.risingSlewLimit, 1, context?.parameterNames)
+    const fallingSpec = resolveScalarParamExpr(block.parameters?.fallingSlewLimit, -1, context?.parameterNames)
+    const risingSlewLimit = risingSpec.isParam ? risingSpec.expr : String(risingSpec.literal ?? 1)
+    const fallingSlewLimit = fallingSpec.isParam ? fallingSpec.expr : String(fallingSpec.literal ?? -1)
     // Discrete SampleTime: RTW delta = RisingSlewLimit * Ts (per-second × period).
     // Continuous / unspecified: use model->dt.
     const sampleTs = Number(block.parameters?.sampleTimeSec)
@@ -106,9 +110,15 @@ export class RateLimiterBlockModule implements IBlockModule {
     return [`    double ${name}_last_output;`]
   }
 
-  generateInitialization(block: BlockData, outputType?: string): string {
+  generateInitialization(
+    block: BlockData,
+    outputType?: string,
+    _initSignalExpr?: string,
+    context?: CodeGenContext
+  ): string {
     const name = BlockModuleUtils.sanitizeIdentifier(block.name)
-    const initialOutput = Number(block.parameters?.initialOutput ?? 0)
+    const initSpec = resolveScalarParamExpr(block.parameters?.initialOutput, 0, context?.parameterNames)
+    const initialOutput = initSpec.isParam ? initSpec.expr : String(initSpec.literal ?? 0)
     const t = BlockModuleUtils.parseType(outputType || 'double')
     if (t.isArray && t.arraySize) {
       let code = ''

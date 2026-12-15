@@ -219,6 +219,32 @@ export class WasmCodeGenerator extends CodeGenerator {
     ): { path?: string; type: string; internalSource?: any } => {
       const codeGenStrategy = subsystemBlock.parameters?.codeGenStrategy || 'flatten'
       if (codeGenStrategy === 'segregated' || codeGenStrategy === 'segregated_atomic') {
+        const segSub = flattenedModel.segregatedSubsystems?.find(
+          (s: any) => s.subsystemId === subsystemBlock.id || s.subsystemName === subsystemBlock.name
+        )
+        const segPort =
+          segSub?.outputPorts?.find((p: any) => p.index === outputPortIndex) ||
+          segSub?.outputPorts?.[outputPortIndex]
+        if (segPort?.dataType) {
+          return { type: segPort.dataType }
+        }
+        const outSpecs = subsystemBlock.parameters?.outputPortSpecs as Array<{ name?: string; dataType?: string }> | undefined
+        if (Array.isArray(outSpecs) && outSpecs[outputPortIndex]?.dataType) {
+          return { type: outSpecs[outputPortIndex].dataType! }
+        }
+        const outPorts = subsystemBlock.parameters?.outputPorts as string[] | undefined
+        const portName = outPorts?.[outputPortIndex]
+        const subSheets = subsystemBlock.parameters?.sheets as Sheet[] | undefined
+        if (portName && Array.isArray(subSheets)) {
+          for (const sh of subSheets) {
+            const outBlock = sh.blocks.find(
+              (b: any) => b.type === 'output_port' && (b.parameters?.portName || b.name) === portName
+            )
+            if (outBlock?.parameters?.dataType) {
+              return { type: outBlock.parameters.dataType }
+            }
+          }
+        }
         return { type: 'double' }
       }
 

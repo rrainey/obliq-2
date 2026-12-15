@@ -2,7 +2,8 @@
 // Implements discrete-time transfer function (z-transform) block
 
 import { BlockData } from '@/components/BlockNode'
-import { IBlockModule, BlockModuleUtils } from './BlockModule'
+import { IBlockModule, BlockModuleUtils, CodeGenContext } from './BlockModule'
+import { hasParamCoefficients, resolveScalarParamExpr } from './paramExpr'
 
 /**
  * Discrete Transform Block Module
@@ -28,12 +29,18 @@ import { IBlockModule, BlockModuleUtils } from './BlockModule'
  */
 export class DiscreteTransformBlockModule implements IBlockModule {
 
-  generateComputation(block: BlockData, inputs: string[], inputTypes?: string[]): string {
+  generateComputation(
+    block: BlockData,
+    inputs: string[],
+    inputTypes?: string[],
+    context?: CodeGenContext
+  ): string {
     const outputName = `model->signals.${BlockModuleUtils.sanitizeIdentifier(block.name)}`
     const dtfName = BlockModuleUtils.sanitizeIdentifier(block.name)
-    const numerator = block.parameters?.numerator || [1]
-    const denominator = block.parameters?.denominator || [1]
-    const sampleInterval = block.parameters?.sampleInterval || 0.01
+    const numerator = (block.parameters?.numerator || [1]) as Array<number | string>
+    const denominator = (block.parameters?.denominator || [1]) as Array<number | string>
+    const sampleSpec = resolveScalarParamExpr(block.parameters?.sampleInterval, 0.01, context?.parameterNames)
+    const sampleInterval = sampleSpec.isParam ? sampleSpec.expr : String(sampleSpec.literal ?? 0.01)
 
     // Number of past input and output samples needed
     const numInputHistory = Math.max(0, numerator.length - 1)
@@ -53,7 +60,10 @@ export class DiscreteTransformBlockModule implements IBlockModule {
 
     // Pure gain case (no dynamics)
     if (numInputHistory === 0 && numOutputHistory === 0) {
-      const gain = (numerator[0] || 1) / (denominator[0] || 1)
+      const isParam = hasParamCoefficients(numerator) || hasParamCoefficients(denominator)
+      const gain = isParam
+        ? `((${resolveScalarParamExpr(numerator[0], 1, context?.parameterNames).expr}) / (${resolveScalarParamExpr(denominator[0], 1, context?.parameterNames).expr}))`
+        : String((Number(numerator[0]) || 1) / (Number(denominator[0]) || 1))
 
       if (typeInfo.isMatrix && typeInfo.rows && typeInfo.cols) {
         code += `    // Matrix element-wise gain (no dynamics)\n`
@@ -80,13 +90,13 @@ export class DiscreteTransformBlockModule implements IBlockModule {
     // Generate the difference equation
     if (typeInfo.isMatrix && typeInfo.rows && typeInfo.cols) {
       code += this.generateMatrixUpdate(dtfName, inputExpr, outputName,
-        numerator, denominator, typeInfo.rows, typeInfo.cols)
+        numerator, denominator, typeInfo.rows, typeInfo.cols, context?.parameterNames)
     } else if (typeInfo.isArray && typeInfo.arraySize) {
       code += this.generateVectorUpdate(dtfName, inputExpr, outputName,
-        numerator, denominator, typeInfo.arraySize)
+        numerator, denominator, typeInfo.arraySize, context?.parameterNames)
     } else {
       code += this.generateScalarUpdate(dtfName, inputExpr, outputName,
-        numerator, denominator)
+        numerator, denominator, context?.parameterNames)
     }
 
     // Update next sample time
@@ -118,12 +128,13 @@ export class DiscreteTransformBlockModule implements IBlockModule {
     dtfName: string,
     inputExpr: string,
     outputName: string,
-    numerator: number[],
-    denominator: number[]
+    numerator: Array<number | string>,
+    denominator: Array<number | string>,
+    allowedParams?: string[]
   ): string {
     const numInputHistory = numerator.length
     const numOutputHistory = denominator.length - 1
-    const a0 = denominator[0] || 1
+    const a0Spec = resolveScalarParamExpr(denominator[0], 1, allowedParams)
 
     let code = `        // Compute new output: y[k] = (1/a0) * (sum of b[i]*u[k-i] - sum of a[j]*y[k-j])\n`
     code += `        double new_output = 0.0;\n`
@@ -131,12 +142,13 @@ export class DiscreteTransformBlockModule implements IBlockModule {
     // Add numerator terms: b[i] * u[k-i]
     code += `        // Numerator terms\n`
     for (let i = 0; i < numerator.length; i++) {
-      const b = numerator[i]
-      if (Math.abs(b) > 1e-15) {
+      const bSpec = resolveScalarParamExpr(numerator[i], 0, allowedParams)
+      if (bSpec.isParam || Math.abs(bSpec.literal ?? 0) > 1e-15) {
+        const bExpr = bSpec.isParam ? bSpec.expr : String(bSpec.literal ?? 0)
         if (i === 0) {
-          code += `        new_output += ${b} * ${inputExpr}; // b0 * u[k]\n`
+          code += `        new_output += ${bExpr} * ${inputExpr}; // b0 * u[k]\n`
         } else {
-          code += `        new_output += ${b} * model->states.${dtfName}_input_history[${i - 1}]; // b${i} * u[k-${i}]\n`
+          code += `        new_output += ${bExpr} * model->states.${dtfName}_input_history[${i - 1}]; // b${i} * u[k-${i}]\n`
         }
       }
     }
@@ -144,15 +156,17 @@ export class DiscreteTransformBlockModule implements IBlockModule {
     // Subtract denominator terms: a[j] * y[k-j] for j > 0
     code += `        // Denominator feedback terms\n`
     for (let j = 1; j < denominator.length; j++) {
-      const a = denominator[j]
-      if (Math.abs(a) > 1e-15) {
-        code += `        new_output -= ${a} * model->states.${dtfName}_output_history[${j - 1}]; // a${j} * y[k-${j}]\n`
+      const aSpec = resolveScalarParamExpr(denominator[j], 0, allowedParams)
+      if (aSpec.isParam || Math.abs(aSpec.literal ?? 0) > 1e-15) {
+        const aExpr = aSpec.isParam ? aSpec.expr : String(aSpec.literal ?? 0)
+        code += `        new_output -= ${aExpr} * model->states.${dtfName}_output_history[${j - 1}]; // a${j} * y[k-${j}]\n`
       }
     }
 
     // Divide by a0
-    if (Math.abs(a0 - 1.0) > 1e-15) {
-      code += `        new_output /= ${a0}; // Divide by a0\n`
+    if (a0Spec.isParam || Math.abs((a0Spec.literal ?? 1) - 1.0) > 1e-15) {
+      const a0Expr = a0Spec.isParam ? a0Spec.expr : String(a0Spec.literal ?? 1)
+      code += `        new_output /= ${a0Expr}; // Divide by a0\n`
     }
 
     // Shift input history
@@ -180,41 +194,45 @@ export class DiscreteTransformBlockModule implements IBlockModule {
     dtfName: string,
     inputExpr: string,
     outputName: string,
-    numerator: number[],
-    denominator: number[],
-    arraySize: number
+    numerator: Array<number | string>,
+    denominator: Array<number | string>,
+    arraySize: number,
+    allowedParams?: string[]
   ): string {
     let code = `        // Vector discrete transfer function update\n`
     code += `        for (int _idx = 0; _idx < ${arraySize}; _idx++) {\n`
 
     const numInputHistory = numerator.length
     const numOutputHistory = denominator.length - 1
-    const a0 = denominator[0] || 1
+    const a0Spec = resolveScalarParamExpr(denominator[0], 1, allowedParams)
 
     code += `            double new_output = 0.0;\n`
 
     // Numerator terms
     for (let i = 0; i < numerator.length; i++) {
-      const b = numerator[i]
-      if (Math.abs(b) > 1e-15) {
+      const bSpec = resolveScalarParamExpr(numerator[i], 0, allowedParams)
+      if (bSpec.isParam || Math.abs(bSpec.literal ?? 0) > 1e-15) {
+        const bExpr = bSpec.isParam ? bSpec.expr : String(bSpec.literal ?? 0)
         if (i === 0) {
-          code += `            new_output += ${b} * ${inputExpr}[_idx];\n`
+          code += `            new_output += ${bExpr} * ${inputExpr}[_idx];\n`
         } else {
-          code += `            new_output += ${b} * model->states.${dtfName}_input_history[_idx][${i - 1}];\n`
+          code += `            new_output += ${bExpr} * model->states.${dtfName}_input_history[_idx][${i - 1}];\n`
         }
       }
     }
 
     // Denominator feedback terms
     for (let j = 1; j < denominator.length; j++) {
-      const a = denominator[j]
-      if (Math.abs(a) > 1e-15) {
-        code += `            new_output -= ${a} * model->states.${dtfName}_output_history[_idx][${j - 1}];\n`
+      const aSpec = resolveScalarParamExpr(denominator[j], 0, allowedParams)
+      if (aSpec.isParam || Math.abs(aSpec.literal ?? 0) > 1e-15) {
+        const aExpr = aSpec.isParam ? aSpec.expr : String(aSpec.literal ?? 0)
+        code += `            new_output -= ${aExpr} * model->states.${dtfName}_output_history[_idx][${j - 1}];\n`
       }
     }
 
-    if (Math.abs(a0 - 1.0) > 1e-15) {
-      code += `            new_output /= ${a0};\n`
+    if (a0Spec.isParam || Math.abs((a0Spec.literal ?? 1) - 1.0) > 1e-15) {
+      const a0Expr = a0Spec.isParam ? a0Spec.expr : String(a0Spec.literal ?? 1)
+      code += `            new_output /= ${a0Expr};\n`
     }
 
     // Shift histories
@@ -240,10 +258,11 @@ export class DiscreteTransformBlockModule implements IBlockModule {
     dtfName: string,
     inputExpr: string,
     outputName: string,
-    numerator: number[],
-    denominator: number[],
+    numerator: Array<number | string>,
+    denominator: Array<number | string>,
     rows: number,
-    cols: number
+    cols: number,
+    allowedParams?: string[]
   ): string {
     let code = `        // Matrix discrete transfer function update\n`
     code += `        for (int _row = 0; _row < ${rows}; _row++) {\n`
@@ -251,32 +270,35 @@ export class DiscreteTransformBlockModule implements IBlockModule {
 
     const numInputHistory = numerator.length
     const numOutputHistory = denominator.length - 1
-    const a0 = denominator[0] || 1
+    const a0Spec = resolveScalarParamExpr(denominator[0], 1, allowedParams)
 
     code += `                double new_output = 0.0;\n`
 
     // Numerator terms
     for (let i = 0; i < numerator.length; i++) {
-      const b = numerator[i]
-      if (Math.abs(b) > 1e-15) {
+      const bSpec = resolveScalarParamExpr(numerator[i], 0, allowedParams)
+      if (bSpec.isParam || Math.abs(bSpec.literal ?? 0) > 1e-15) {
+        const bExpr = bSpec.isParam ? bSpec.expr : String(bSpec.literal ?? 0)
         if (i === 0) {
-          code += `                new_output += ${b} * ${inputExpr}[_row][_col];\n`
+          code += `                new_output += ${bExpr} * ${inputExpr}[_row][_col];\n`
         } else {
-          code += `                new_output += ${b} * model->states.${dtfName}_input_history[_row][_col][${i - 1}];\n`
+          code += `                new_output += ${bExpr} * model->states.${dtfName}_input_history[_row][_col][${i - 1}];\n`
         }
       }
     }
 
     // Denominator feedback terms
     for (let j = 1; j < denominator.length; j++) {
-      const a = denominator[j]
-      if (Math.abs(a) > 1e-15) {
-        code += `                new_output -= ${a} * model->states.${dtfName}_output_history[_row][_col][${j - 1}];\n`
+      const aSpec = resolveScalarParamExpr(denominator[j], 0, allowedParams)
+      if (aSpec.isParam || Math.abs(aSpec.literal ?? 0) > 1e-15) {
+        const aExpr = aSpec.isParam ? aSpec.expr : String(aSpec.literal ?? 0)
+        code += `                new_output -= ${aExpr} * model->states.${dtfName}_output_history[_row][_col][${j - 1}];\n`
       }
     }
 
-    if (Math.abs(a0 - 1.0) > 1e-15) {
-      code += `                new_output /= ${a0};\n`
+    if (a0Spec.isParam || Math.abs((a0Spec.literal ?? 1) - 1.0) > 1e-15) {
+      const a0Expr = a0Spec.isParam ? a0Spec.expr : String(a0Spec.literal ?? 1)
+      code += `                new_output /= ${a0Expr};\n`
     }
 
     // Shift histories

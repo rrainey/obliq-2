@@ -10,7 +10,18 @@
 /** Parameters of every block that no dialog edits. */
 const CANVAS_PARAMETERS = ['flipped', 'showName'] as const
 /** Parameters of a subsystem that its dialog does not edit. */
-const SUBSYSTEM_PARAMETERS = ['width', 'height', 'sampleTimeSec'] as const
+const SUBSYSTEM_PARAMETERS = [
+  'width',
+  'height',
+  'sampleTimeSec',
+  'externalRef',
+  'inputPortSpecs',
+  'outputPortSpecs',
+  'dataStores',
+  'description',
+  'category',
+  'icon',
+] as const
 
 /**
  * The parameters to store after a dialog save: the dialog's `next`

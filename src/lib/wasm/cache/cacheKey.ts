@@ -64,12 +64,23 @@ import type { ModelParameter } from '@/lib/modelSchema'
  * - v39: Include top-level model.parameters in hashModel() cache keys (issue #9).
  * - v40: Fix MatrixMultiply flat 3x3 DCM indexing (#16), quat_to_euler gimbal lock (#15),
  *        and nested segregated modules + Integrator resetStates initialValue (#5).
+ * - v41: Subsystem port contracts + optional input defaults, lexical data stores,
+ *        expanded PARAM_* support across blocks, and runtime Asserts in segregated subsystems.
+ * - v42: Resolve segregated subsystem output port types in WasmCodeGenerator so
+ *        displays/loggers/outputs fed by library components report exact vector/matrix widths.
  */
-const CODEGEN_VERSION = 'v40'
+const CODEGEN_VERSION = 'v42'
 
 export interface ModelStructure {
   sheets: Sheet[]
   parameters?: ModelParameter[] // Feature 3
+  componentProvenance?: Array<{
+    libraryId: string
+    componentId: string
+    commit: string
+    contentHash: string
+    dirty?: boolean
+  }>
 }
 
 export interface CacheKeyOptions {
@@ -149,7 +160,24 @@ export function hashModel(model: ModelStructure): string {
         dataType: param.dataType,
         defaultValue: param.defaultValue
       }))
-      .sort((a, b) => a.name.localeCompare(b.name))
+      .sort((a, b) => a.name.localeCompare(b.name)),
+    ...(model.componentProvenance && model.componentProvenance.length > 0
+      ? {
+          components: [...model.componentProvenance]
+            .map(c => ({
+              libraryId: c.libraryId,
+              componentId: c.componentId,
+              commit: c.commit,
+              contentHash: c.contentHash,
+              dirty: !!c.dirty
+            }))
+            .sort((a, b) =>
+              `${a.libraryId}/${a.componentId}@${a.commit}`.localeCompare(
+                `${b.libraryId}/${b.componentId}@${b.commit}`
+              )
+            )
+        }
+      : {})
   }
 
   // Sort object keys to ensure deterministic JSON stringification

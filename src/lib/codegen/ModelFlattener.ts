@@ -6,6 +6,13 @@ import { Sheet } from '@/lib/simulationTypes'
 import { CCodeBuilder } from '@/lib/codegen/CCodeBuilder'
 import { ModelParameter } from '@/lib/modelSchema'
 import { DataStoreDeclaration, collectDataStores } from '@/lib/dataStoreUtils'
+import {
+  getSubsystemInputDefault,
+  getSubsystemInputPortSpec,
+  resolveSheetPortNames
+} from '@/lib/portResolution'
+import { parseC99Initializer } from '@/lib/c99InitializerValidator'
+import type { SubsystemPortSpec } from '@/lib/modelSchema'
 import { SubsystemInfo, SubsystemPort } from './SubsystemInfo'
 import { TypePropagator } from './TypePropagator'
 import {
@@ -276,6 +283,8 @@ export class ModelFlattener {
   private modelParameters: ModelParameter[] = []
   /** All blocks in the model (for subsystem reference resolution). */
   private allBlocksForRefs: BlockData[] = []
+  /** Lexically scoped data stores promoted from flattened subsystems with unique names. */
+  private scopedDataStores: DataStoreDeclaration[] = []
   /**
    * Definition block ids that have ≥1 reference — those modules use shared
    * instance-params ABI.
@@ -434,10 +443,19 @@ export class ModelFlattener {
       resolveSubsystemDefinition(source, this.allBlocksForRefs) ||
       (isSubsystemReference(source) ? undefined : source)
     const definitionId = def?.id || source.id
+    const isLibraryComponent =
+      source.parameters?.externalRef?.kind === 'library' ||
+      block.parameters?.externalRef?.kind === 'library' ||
+      Boolean(source.parameters?.componentMeta || block.parameters?.componentMeta)
     const sharedModule =
-      isSubsystemReference(source) || this.sharedDefinitionIds.has(definitionId)
+      isSubsystemReference(source) ||
+      this.sharedDefinitionIds.has(definitionId) ||
+      isLibraryComponent
     const moduleTypeName = CCodeBuilder.sanitizeIdentifier(
-      def?.name || source.name
+      (def?.parameters?.moduleTypeName as string | undefined) ||
+      (source.parameters?.moduleTypeName as string | undefined) ||
+      def?.name ||
+      source.name
     )
     // Unique parent field per instance path (4× Per_Segment_Calculations, etc.)
     const instanceFieldName = CCodeBuilder.sanitizeIdentifier(
@@ -452,30 +470,56 @@ export class ModelFlattener {
       ? ((def?.parameters?.parameters || subsystemParameters) as ModelParameter[])
       : subsystemParameters
 
+    // Extract subsystem-local data stores (lexically scoped to this subsystem)
+    const declaredLocalStores = ((def?.parameters?.dataStores || block.parameters?.dataStores || []) as DataStoreDeclaration[])
+      .filter(s => s && typeof s.name === 'string' && s.name.length > 0)
+    const localDataStoreNames = new Set(declaredLocalStores.map(s => s.name))
+    const isEncapsulated =
+      block.parameters?.externalRef?.kind === 'library' ||
+      block.parameters?.isEncapsulated === true
+    const rawExtRef = block.parameters?.externalRef
+    const componentMeta =
+      rawExtRef && rawExtRef.kind === 'library'
+        ? {
+            libraryId: String(rawExtRef.libraryId),
+            componentId: String(rawExtRef.componentId),
+            ref: rawExtRef.ref ? String(rawExtRef.ref) : undefined,
+            commit: rawExtRef.commit ? String(rawExtRef.commit) : undefined,
+            contentHash: rawExtRef.contentHash ? String(rawExtRef.contentHash) : undefined,
+            dirty: !!rawExtRef.dirty
+          }
+        : (block.parameters?.componentMeta as SubsystemInfo['componentMeta'])
+
     // Create a sub-flattener for the subsystem's internal structure
-    // Pass subsystem's parameters (not parent model parameters) for this scope
+    // Pass subsystem's parameters (not parent model parameters) and local data stores for this scope
     const subFlattener = new ModelFlattener(this.options)
     const subResult = subFlattener.flattenModel(
       subsystemSheets,
       def?.name || block.name,
-      flattenParams
+      flattenParams,
+      declaredLocalStores
     )
 
     // Collect warnings from sub-flattening
     this.warnings.push(...subResult.warnings.map(w => `[${block.name}] ${w}`))
 
+    const inSpecs = (def?.parameters?.inputPortSpecs || block.parameters?.inputPortSpecs) as SubsystemPortSpec[] | undefined
+    const outSpecs = (def?.parameters?.outputPortSpecs || block.parameters?.outputPortSpecs) as SubsystemPortSpec[] | undefined
+
     // Extract input port information
     const inputPorts: SubsystemPort[] = this.extractSubsystemPorts(
       subResult.model,
       'input_port',
-      block.parameters?.inputPorts as string[] || []
+      block.parameters?.inputPorts as string[] || [],
+      inSpecs
     )
 
     // Extract output port information
     const outputPorts: SubsystemPort[] = this.extractSubsystemPorts(
       subResult.model,
       'output_port',
-      block.parameters?.outputPorts as string[] || []
+      block.parameters?.outputPorts as string[] || [],
+      outSpecs
     )
 
     // Check for stateful blocks (integrator, transfer_function) and stateful nested segregated subsystems
@@ -549,7 +593,10 @@ export class ModelFlattener {
       parentPath,
       enableScope: parentEnableScope,
       // Nested Action/Enable scopes live in the module, not the parent
-      subsystemEnableInfo: subResult.model.subsystemEnableInfo || []
+      subsystemEnableInfo: subResult.model.subsystemEnableInfo || [],
+      isEncapsulated,
+      localDataStoreNames: localDataStoreNames.size > 0 ? localDataStoreNames : undefined,
+      componentMeta
     }
   }
 
@@ -559,12 +606,15 @@ export class ModelFlattener {
   private extractSubsystemPorts(
     model: FlattenedModel,
     portType: 'input_port' | 'output_port',
-    portNames: string[]
+    portNames: string[],
+    portSpecs?: SubsystemPortSpec[]
   ): SubsystemPort[] {
     const ports: SubsystemPort[] = []
+    const specByName = new Map((portSpecs || []).map(s => [s.name, s]))
 
     for (let index = 0; index < portNames.length; index++) {
       const portName = portNames[index]
+      const spec = specByName.get(portName) ?? portSpecs?.[index]
 
       // Find the port block in the flattened model (portName or block name)
       const portBlock = model.blocks.find(
@@ -573,13 +623,28 @@ export class ModelFlattener {
           (b.block.parameters?.portName === portName || b.block.name === portName)
       )
 
-      const dataType = portBlock?.block.parameters?.dataType || 'double'
+      const dataType =
+        spec?.dataType ||
+        (portBlock?.block.parameters?.dataType as string | undefined) ||
+        'double'
+
+      const rawDefault =
+        portType === 'input_port'
+          ? (spec?.defaultValue ?? portBlock?.block.parameters?.defaultValue)
+          : undefined
+      const defaultValue =
+        rawDefault !== undefined && rawDefault !== null && String(rawDefault) !== ''
+          ? String(rawDefault)
+          : undefined
 
       ports.push({
         name: portName,
         sanitizedName: CCodeBuilder.sanitizeIdentifier(portName),
         dataType,
-        index
+        index,
+        ...(spec?.unit ? { unit: spec.unit } : {}),
+        ...(spec?.description ? { description: spec.description } : {}),
+        ...(defaultValue !== undefined ? { defaultValue } : {})
       })
     }
 
@@ -848,9 +913,75 @@ export class ModelFlattener {
               this.enableScopes.set(scopedBlockId, parentEnableScope)
 
             } else {
-              // FLATTEN: Recursively flatten subsystem contents with unique ID prefix
+              // FLATTEN: Prepare optional input defaults & lexical local data stores
+              let sheetsToFlatten = subsystemSheets
+
+              // 1. Lexically scoped data stores declared on this flattened subsystem:
+              //    namespace them uniquely so sibling subsystems never collide.
+              const localStores = (block.parameters?.dataStores || []) as DataStoreDeclaration[]
+              if (localStores.length > 0) {
+                const storeRename = new Map<string, string>()
+                const subFlatPrefix = CCodeBuilder.sanitizeIdentifier(
+                  this.generateFlattenedName(block.name, subsystemPath)
+                )
+                for (const st of localStores) {
+                  if (!st?.name) continue
+                  const mangled = `${subFlatPrefix}__${st.name}`
+                  storeRename.set(st.name, mangled)
+                  this.scopedDataStores.push({
+                    name: mangled,
+                    dataType: st.dataType || 'double',
+                    initialValue: st.initialValue ?? '0'
+                  })
+                }
+                if (storeRename.size > 0) {
+                  sheetsToFlatten = this.renameLexicalDataStores(sheetsToFlatten, storeRename)
+                }
+              }
+
+              // 2. Unconnected optional input ports with defaultValue:
+              //    synthesize constant source blocks inside the flattened body.
+              const connectedInputIndices = new Set(
+                (sheet.connections || [])
+                  .filter(c => c.targetBlockId === block.id && c.targetPortIndex >= 0)
+                  .map(c => c.targetPortIndex)
+              )
+              const defaultReplacements = new Map<string, BlockData>()
+              for (const subSheet of sheetsToFlatten) {
+                for (const subBlock of subSheet.blocks) {
+                  if (subBlock.type !== 'input_port') continue
+                  const pName = String(subBlock.parameters?.portName || subBlock.name)
+                  let pIdx = declaredInputs.indexOf(pName)
+                  if (pIdx < 0) pIdx = declaredInputs.indexOf(subBlock.name)
+                  if (pIdx < 0 || connectedInputIndices.has(pIdx)) continue
+                  const def = getSubsystemInputDefault(block, pIdx, pName, subBlock)
+                  if (!def) continue
+                  const parsed = parseC99Initializer(def.defaultValue, def.dataType)
+                  const spec = getSubsystemInputPortSpec(block, pIdx, pName)
+                  const value = parsed.valid && parsed.value !== undefined ? parsed.value : 0
+                  defaultReplacements.set(subBlock.id, {
+                    ...subBlock,
+                    type: 'source',
+                    parameters: {
+                      signalType: 'constant',
+                      dataType: spec?.dataType || def.dataType,
+                      value
+                    }
+                  })
+                  // Remove from portMapping so removeSubsystemPorts keeps wires from this synthesized source
+                  portMapping.inputPorts.delete(pIdx)
+                }
+              }
+              if (defaultReplacements.size > 0) {
+                sheetsToFlatten = sheetsToFlatten.map(sh => ({
+                  ...sh,
+                  blocks: sh.blocks.map(b => defaultReplacements.get(b.id) ?? b)
+                }))
+              }
+
+              // Recursively flatten subsystem contents with unique ID prefix
               const subsystemResult = this.flattenSubsystems(
-                subsystemSheets,
+                sheetsToFlatten,
                 newPath,
                 currentEnableScope,
                 sheet.id,
@@ -1795,12 +1926,21 @@ export class ModelFlattener {
     // left the reference's outputs unresolved in the generated C.
     sheets = syncReferencePortsModelWide(sheets)
 
+    // Resolve port-name wires (`sourcePortName` / `targetPortName`) to indices
+    // and keep `inputPorts` / `outputPorts` aligned with `portSpecs`.
+    const portResolved = resolveSheetPortNames(sheets)
+    sheets = portResolved.sheets
+
     // Reset state for new flattening operation
     this.warnings = []
+    for (const err of portResolved.errors) {
+      this.warnings.push(err.message)
+    }
     this.blockMap.clear()
     this.enableScopes.clear()
     this.subsystemEnableInfo = []
     this.segregatedSubsystems = []
+    this.scopedDataStores = []
     this.allSheetLabels = collectSheetLabels(sheets)
     this.segregatedExportBySignal.clear()
     this.modelParameters = parameters || []
@@ -1860,7 +2000,10 @@ export class ModelFlattener {
     
     // Step 7: Collect model-scoped data stores from declarations + blocks
     // Include all blocks (before filtering labels) so write/read inside sheets are found
-    const dataStores = collectDataStores(blocks, explicitDataStores)
+    const dataStores = collectDataStores(blocks, [
+      ...explicitDataStores,
+      ...this.scopedDataStores
+    ])
 
     // Step 8: Create the flattened model
     const flattenedModel: FlattenedModel = {
@@ -1913,6 +2056,58 @@ export class ModelFlattener {
     }
   }
   
+  /**
+   * Rename lexically scoped data store references inside a flattened subsystem's
+   * sheets, stopping at child subsystems that shadow the same store name or
+   * form an encapsulated library component boundary.
+   */
+  private renameLexicalDataStores(
+    sheets: Sheet[],
+    renameMap: Map<string, string>
+  ): Sheet[] {
+    const visit = (list: Sheet[], active: Map<string, string>): Sheet[] =>
+      list.map(sh => ({
+        ...sh,
+        blocks: sh.blocks.map(b => {
+          if (
+            (b.type === 'data_store_read' || b.type === 'data_store_write') &&
+            typeof b.parameters?.storeName === 'string' &&
+            active.has(b.parameters.storeName)
+          ) {
+            return {
+              ...b,
+              parameters: {
+                ...b.parameters,
+                storeName: active.get(b.parameters.storeName)!
+              }
+            }
+          }
+          if (isSubsystemLike(b) && Array.isArray(b.parameters?.sheets)) {
+            // Encapsulated component never inherits enclosing stores
+            if (b.parameters?.externalRef?.kind === 'library' || b.parameters?.isEncapsulated) {
+              return b
+            }
+            // Shadow any store names re-declared on this child subsystem
+            const childDeclared = new Set(
+              ((b.parameters?.dataStores || []) as DataStoreDeclaration[]).map(s => s.name)
+            )
+            const nextActive = new Map(active)
+            for (const name of childDeclared) nextActive.delete(name)
+            if (nextActive.size === 0) return b
+            return {
+              ...b,
+              parameters: {
+                ...b.parameters,
+                sheets: visit(b.parameters.sheets as Sheet[], nextActive)
+              }
+            }
+          }
+          return b
+        })
+      }))
+    return visit(sheets, renameMap)
+  }
+
   /**
    * Validate the flattened model for consistency
    */

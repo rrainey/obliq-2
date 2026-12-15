@@ -39,6 +39,7 @@ import { propagateSignalTypesMultiSheet } from '@/lib/signalTypePropagation'
 import { useModelStore } from '@/lib/modelStore'
 import { validateWireConnection, TypeCompatibilityError } from '@/lib/typeCompatibilityValidator'
 import BlockContextMenu from './BlockContextMenu'
+import type { LibraryComponentDragPayload } from './BlockLibrarySidebar'
 import WireContextMenu from './WireContextMenu'
 import PaneContextMenu from './PaneContextMenu'
 import TuneLayoutDialog from './TuneLayoutDialog'
@@ -54,7 +55,7 @@ interface CanvasReactFlowProps {
   selectedWireId?: string | null
   selectedWireIds?: string[]   // Feature 4: Connections between selected blocks
   sheets?: Array<{ id: string; name: string }>
-  onDrop?: (x: number, y: number, blockType: string) => void
+  onDrop?: (x: number, y: number, blockType: string, componentRef?: LibraryComponentDragPayload) => void
   onBlockMove?: (id: string, position: { x: number; y: number }) => void
   onBlocksMove?: (moves: Array<{ id: string; position: { x: number; y: number } }>) => void  // Feature 4: Multi-block move
   onBlocksResize?: (resizes: Array<{ id: string; width: number; height: number }>) => void   // Auto-layout subsystem resizing
@@ -62,6 +63,10 @@ interface CanvasReactFlowProps {
   onTuneLayout?: (options: TuneLayoutOptions) => void | Promise<void>
   /** True when the active sheet sits inside a subsystem. */
   insideSubsystem?: boolean
+  /** Read-only preview mode (disables editing, keyboard shortcuts, and parent store mutations). */
+  readOnly?: boolean
+  /** Optional explicit sheets for multi-sheet signal type propagation (used in read-only previews). */
+  propagationSheets?: Array<{ blocks: BlockData[]; connections: WireData[] }>
   onBlockSelect?: (id: string | null) => void
   onBlocksSelect?: (ids: string[]) => void  // Feature 4: Multi-selection callback
   onBlockDoubleClick?: (id: string) => void
@@ -79,6 +84,10 @@ interface CanvasReactFlowProps {
   onPaste?: (position?: { x: number; y: number }) => void
   // Feature 7: Block rename callback
   onBlockRename?: (blockId: string, newName: string) => { success: boolean; error?: string }
+  /** Extract a local subsystem into a reusable library component. */
+  onExtractToLibrary?: (blockId: string) => void
+  /** Peek inside a library component's snapshot (read-only). */
+  onPeekLibraryComponent?: (blockId: string) => void
 }
 
 // Context menu state type
@@ -116,21 +125,30 @@ type HighlightedNet = {
   sourcePorts: Set<string>  // keys of the form `${blockId}:${portIndex}`
 } | null
 
+// Stable empty defaults so omitted optional array props do not allocate a new
+// reference on every render and re-trigger sync effects in an infinite loop.
+const EMPTY_BLOCKS: BlockData[] = []
+const EMPTY_WIRES: WireData[] = []
+const EMPTY_STRING_IDS: string[] = []
+const EMPTY_SHEETS: Array<{ id: string; name: string }> = []
+
 // Inner component that has access to ReactFlow instance
 function CanvasReactFlowInner({
-  blocks = [],
-  wires = [],
+  blocks = EMPTY_BLOCKS,
+  wires = EMPTY_WIRES,
   selectedBlockId = null,
-  selectedBlockIds = [],  // Feature 4
+  selectedBlockIds = EMPTY_STRING_IDS,  // Feature 4
   selectedWireId = null,
-  selectedWireIds = [],   // Feature 4
-  sheets = [],
+  selectedWireIds = EMPTY_STRING_IDS,   // Feature 4
+  sheets = EMPTY_SHEETS,
   onDrop,
   onBlockMove,
   onBlocksMove,           // Feature 4: Multi-block move
   onBlocksResize,         // Auto-layout subsystem resizing
   onTuneLayout,
   insideSubsystem = false,
+  readOnly = false,
+  propagationSheets,
   onBlockSelect,
   onBlocksSelect,         // Feature 4
   onBlockDoubleClick,
@@ -145,6 +163,8 @@ function CanvasReactFlowInner({
   onCut,                  // Feature 5
   onPaste,                // Feature 5
   onBlockRename,          // Feature 7
+  onExtractToLibrary,
+  onPeekLibraryComponent,
 }: CanvasReactFlowProps) {
   const reactFlowWrapper = useRef<HTMLDivElement>(null)
   const { project, getNode, setCenter, getZoom } = useReactFlow()
@@ -155,9 +175,10 @@ function CanvasReactFlowInner({
   // Get color scheme from Mantine for ReactFlow theming
   const colorScheme = useComputedColorScheme('light', { getInitialValueInEffect: true })
 
-  // Get all sheets from model store for multi-sheet type propagation
+  // Get all sheets and embedded component snapshots from model store for multi-sheet type propagation
   const modelSheets = useModelStore(state => state.sheets)
   const activeSheetId = useModelStore(state => state.activeSheetId)
+  const modelComponentSnapshots = useModelStore(state => state.componentSnapshots)
 
   // Resize mode state (which block, if any, is showing corner resize handles)
   const resizingBlockId = useModelStore(state => state.resizingBlockId)
@@ -212,11 +233,14 @@ function CanvasReactFlowInner({
   //
   // Now it runs once per actual model change and is shared by both consumers.
   const propagationResult = useMemo(() => {
-    const sheetsForPropagation = modelSheets && modelSheets.length > 0
-      ? modelSheets.map(s => ({ blocks: s.blocks, connections: s.connections }))
-      : [{ blocks, connections: wires }]
+    void modelComponentSnapshots
+    const sheetsForPropagation = propagationSheets && propagationSheets.length > 0
+      ? propagationSheets
+      : !readOnly && modelSheets && modelSheets.length > 0
+        ? modelSheets.map(s => ({ blocks: s.blocks, connections: s.connections }))
+        : [{ blocks, connections: wires }]
     return propagateSignalTypesMultiSheet(sheetsForPropagation)
-  }, [blocks, wires, modelSheets])
+  }, [blocks, wires, modelSheets, modelComponentSnapshots, readOnly, propagationSheets])
 
   // Hop marks and junction dots of the sheet (wireDecorations.ts), computed
   // once for all wires from the model geometry. The blocks and wires props
@@ -334,12 +358,14 @@ function CanvasReactFlowInner({
     })))
   }, [blocks, wires, selectedBlockId, selectedBlockIds, setNodes])
 
-  // Handler for wire routing changes from editable edges
+  // Handler for wire routing changes from editable edges.
+  // Keep the latest prop in a ref so inline callbacks from callers never
+  // re-trigger the edge-building effect on every render.
+  const onWireRoutingChangeRef = useRef(onWireRoutingChange)
+  onWireRoutingChangeRef.current = onWireRoutingChange
   const handleWireRoutingChange = useCallback((wireId: string, routing: CustomEdgeData['routing']) => {
-    if (onWireRoutingChange) {
-      onWireRoutingChange(wireId, routing)
-    }
-  }, [onWireRoutingChange])
+    onWireRoutingChangeRef.current?.(wireId, routing)
+  }, [])
 
   useEffect(() => {
     // Index by id so the per-wire loop below stays linear; these used to be
@@ -726,7 +752,7 @@ const handleEdgesChange = useCallback((changes: any[]) => {
   // swaps blocks/wires into the store, so we resolve the target against the
   // current blocks/wires props.
   useEffect(() => {
-    if (!focusRequest) return
+    if (readOnly || !focusRequest) return
 
     // Resolve target position from current blocks/wires. If the sheet just
     // switched, the props may not have arrived yet — wait a tick.
@@ -839,8 +865,17 @@ const handleEdgesChange = useCallback((changes: any[]) => {
 
       const blockType = event.dataTransfer.getData('application/reactflow') || 
                        event.dataTransfer.getData('text/plain')
+      const componentRaw = event.dataTransfer.getData('application/obliq-component')
+      let componentRef: LibraryComponentDragPayload | undefined
+      if (componentRaw) {
+        try {
+          componentRef = JSON.parse(componentRaw)
+        } catch {
+          // Ignore malformed drag payload
+        }
+      }
       
-      if (!blockType) {
+      if (!blockType && !componentRef) {
         return
       }
 
@@ -851,7 +886,7 @@ const handleEdgesChange = useCallback((changes: any[]) => {
       })
 
       if (onDrop) {
-        onDrop(position.x, position.y, blockType)
+        onDrop(position.x, position.y, blockType || 'library_component', componentRef)
       }
     },
     [project, onDrop]
@@ -859,6 +894,7 @@ const handleEdgesChange = useCallback((changes: any[]) => {
 
   // Handle keyboard shortcuts - Feature 4: Added Escape and Ctrl+A
   useEffect(() => {
+    if (readOnly) return
     const handleKeyDown = (event: KeyboardEvent) => {
       // Check if user is typing in an input field
       const target = event.target as HTMLElement
@@ -941,7 +977,7 @@ const handleEdgesChange = useCallback((changes: any[]) => {
 
     document.addEventListener('keydown', handleKeyDown)
     return () => document.removeEventListener('keydown', handleKeyDown)
-  }, [nodes, edges, blocks, selectedBlockIds, onBlockDelete, onWireDelete, onBlockSelect, onBlocksSelect, onWireSelect, onClearSelection, onCopy, onCut, onPaste])
+  }, [readOnly, nodes, edges, blocks, selectedBlockIds, onBlockDelete, onWireDelete, onBlockSelect, onBlocksSelect, onWireSelect, onClearSelection, onCopy, onCut, onPaste])
   
 
   // Get the block data for context menu
@@ -965,32 +1001,33 @@ const handleEdgesChange = useCallback((changes: any[]) => {
         edges={edges}
         onNodesChange={onNodesChange}
         onEdgesChange={onEdgesChange}
-        onConnect={onConnect}
-        onNodeDrag={onNodeDrag}
-        onSelectionChange={onSelectionChange}
-        onNodeDoubleClick={onNodeDoubleClick}
-        onNodeContextMenu={onNodeContextMenu}
-        onEdgeContextMenu={onEdgeContextMenu}
-        onPaneContextMenu={onPaneContextMenu}
-        onDragOver={onDragOver}
-        onDrop={onDropHandler}
-        onPaneClick={onPaneClick}
+        onConnect={readOnly ? undefined : onConnect}
+        onNodeDrag={readOnly ? undefined : onNodeDrag}
+        onSelectionChange={readOnly ? undefined : onSelectionChange}
+        onNodeDoubleClick={readOnly ? undefined : onNodeDoubleClick}
+        onNodeContextMenu={readOnly ? undefined : onNodeContextMenu}
+        onEdgeContextMenu={readOnly ? undefined : onEdgeContextMenu}
+        onPaneContextMenu={readOnly ? undefined : onPaneContextMenu}
+        onDragOver={readOnly ? undefined : onDragOver}
+        onDrop={readOnly ? undefined : onDropHandler}
+        onPaneClick={readOnly ? undefined : onPaneClick}
         nodeTypes={nodeTypes}
         edgeTypes={edgeTypes}
-        isValidConnection={isValidConnection}
+        isValidConnection={readOnly ? undefined : isValidConnection}
         // Feature 4: Multi-selection configuration
         multiSelectionKeyCode={['Shift', 'Meta', 'Control']}
         selectionKeyCode="Alt"  // Alt+Drag to draw selection rectangle
-        selectionOnDrag={true}  // Enable drag selection
+        selectionOnDrag={!readOnly}  // Enable drag selection
         selectionMode={SelectionMode.Partial}  // Select nodes that intersect with selection box
-        panOnDrag={[1, 2]}      // Pan with middle/right mouse button, or left without Alt
+        panOnDrag={readOnly ? true : [1, 2]}      // Pan with left/middle/right in read-only, or middle/right in editor
         fitView
         attributionPosition="top-right"
         className="react-flow-drop-target"
         selectNodesOnDrag={false}
-        nodesDraggable={true}
-        elementsSelectable={true}
-        onNodeClick={(event, node) => {
+        nodesDraggable={!readOnly}
+        nodesConnectable={!readOnly}
+        elementsSelectable={!readOnly}
+        onNodeClick={readOnly ? undefined : (event, node) => {
           setHighlightedNet(null)
           // Feature 4: Handle Shift+Click for toggle selection
           if (event.shiftKey && onBlocksSelect) {
@@ -1040,9 +1077,11 @@ const handleEdgesChange = useCallback((changes: any[]) => {
 
         {/* Instructions Panel */}
         <Panel position="bottom-left" className="bg-blue-500 dark:bg-blue-600 text-white px-4 py-2 rounded-lg shadow-lg text-sm">
-          {resizingBlockId
-            ? 'Resize mode: drag any corner handle • Esc or click canvas to exit'
-            : 'Drag blocks from library • Alt+Drag to select • Shift+Click to add • Ctrl+A select all • Delete removes selection'}
+          {readOnly
+            ? 'Read-only preview • Drag to pan • Scroll to zoom'
+            : resizingBlockId
+              ? 'Resize mode: drag any corner handle • Esc or click canvas to exit'
+              : 'Drag blocks from library • Alt+Drag to select • Shift+Click to add • Ctrl+A select all • Delete removes selection'}
         </Panel>
       </ReactFlow>
 
@@ -1109,6 +1148,14 @@ const handleEdgesChange = useCallback((changes: any[]) => {
             }
             setContextMenu(null)
           }}
+          onExtractToLibrary={onExtractToLibrary ? (blockId) => {
+            onExtractToLibrary(blockId)
+            setContextMenu(null)
+          } : undefined}
+          onPeekLibraryComponent={onPeekLibraryComponent ? (blockId) => {
+            onPeekLibraryComponent(blockId)
+            setContextMenu(null)
+          } : undefined}
         />
       )}
 

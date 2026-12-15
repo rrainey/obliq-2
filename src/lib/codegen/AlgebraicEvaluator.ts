@@ -1036,11 +1036,13 @@ export class AlgebraicEvaluator {
     code += `    model->${field}.dt = model->dt;\n`
     code += `    model->${field}.sample_tick = model->sample_tick;\n`
 
-    // Sync shared data stores parent → module (intersection of names)
+    // Sync shared data stores parent → module (intersection of names, respecting encapsulation/local stores)
     const parentStoreNames = new Set((this.model.dataStores || []).map(s => s.name))
-    const sharedStores = (subInfo.flattenedModel.dataStores || []).filter(s =>
-      parentStoreNames.has(s.name)
-    )
+    const sharedStores = subInfo.isEncapsulated
+      ? []
+      : (subInfo.flattenedModel.dataStores || []).filter(
+          s => parentStoreNames.has(s.name) && !subInfo.localDataStoreNames?.has(s.name)
+        )
     for (const store of sharedStores) {
       const sn = CCodeBuilder.sanitizeIdentifier(store.name)
       if ((store.dataType || '').includes('[')) {
@@ -1153,6 +1155,10 @@ export class AlgebraicEvaluator {
         code += `    model->data_stores.${sn} = model->${field}.data_stores.${sn};\n`
       }
     }
+
+    code += `#ifdef OBLIQ_ASSERTS\n`
+    code += `    if (model->${field}.stop_requested) model->stop_requested = 1;\n`
+    code += `#endif\n`
 
     // Note: Subsystem outputs are accessed directly via model->SubsystemName.outputs.PortName
     // by downstream blocks (see generateSignalExpression), so no copy is needed here

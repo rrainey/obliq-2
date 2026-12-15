@@ -2,26 +2,22 @@
 
 import { BlockData } from '@/components/BlockNode'
 import { BlockState, SimulationState } from '@/lib/simulationTypes'
-import { IBlockModule, BlockModuleUtils } from './BlockModule'
+import { IBlockModule, BlockModuleUtils, CodeGenContext } from './BlockModule'
+import { resolveOptionalBoundExpr } from './paramExpr'
 
 export class LimitBlockModule implements IBlockModule {
-  generateComputation(block: BlockData, inputs: string[], inputTypes?: string[]): string {
+  generateComputation(
+    block: BlockData,
+    inputs: string[],
+    inputTypes?: string[],
+    context?: CodeGenContext
+  ): string {
     const outputName = `model->signals.${BlockModuleUtils.sanitizeIdentifier(block.name)}`
     // Missing / null / non-finite → unbounded (JSON null must not become 0)
-    const rawLo = block.parameters?.lowerLimit
-    const rawHi = block.parameters?.upperLimit
-    const lowerLimit =
-      rawLo === null || rawLo === undefined || rawLo === ''
-        ? -Infinity
-        : Number(rawLo)
-    const upperLimit =
-      rawHi === null || rawHi === undefined || rawHi === ''
-        ? Infinity
-        : Number(rawHi)
-    const lo = Number.isFinite(lowerLimit) ? lowerLimit : -Infinity
-    const hi = Number.isFinite(upperLimit) ? upperLimit : Infinity
-    const loC = Number.isFinite(lo) ? String(lo) : '-INFINITY'
-    const hiC = Number.isFinite(hi) ? String(hi) : 'INFINITY'
+    const loSpec = resolveOptionalBoundExpr(block.parameters?.lowerLimit, context?.parameterNames)
+    const hiSpec = resolveOptionalBoundExpr(block.parameters?.upperLimit, context?.parameterNames)
+    const loC = loSpec ? loSpec.expr : '-INFINITY'
+    const hiC = hiSpec ? hiSpec.expr : 'INFINITY'
 
     if (inputs.length === 0) {
       return `    ${outputName} = 0.0; // No input\n`
@@ -35,9 +31,9 @@ export class LimitBlockModule implements IBlockModule {
 
     // RTW-style: finite box, or one-sided floor/ceil when a bound is ±Inf
     const clampExpr = (u: string) => {
-      if (!Number.isFinite(lo) && !Number.isFinite(hi)) return u
-      if (!Number.isFinite(hi)) return `fmax(${loC}, ${u})`
-      if (!Number.isFinite(lo)) return `fmin(${hiC}, ${u})`
+      if (!loSpec && !hiSpec) return u
+      if (!hiSpec) return `fmax(${loC}, ${u})`
+      if (!loSpec) return `fmin(${hiC}, ${u})`
       return `fmax(${loC}, fmin(${hiC}, ${u}))`
     }
 

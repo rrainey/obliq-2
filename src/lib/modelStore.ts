@@ -7,7 +7,9 @@ import { SimulationResults } from '@/lib/simulationTypes'
 import { WasmSimulationEngine } from './simulation/WasmSimulationEngine'
 import { Model, ModelVersion } from '@/lib/types'
 import { modelApi, ModelApiError } from '@/lib/modelApi'
-import { SignalValue, ModelParameter } from '@/lib/modelSchema'
+import { SignalValue, ModelParameter, type ExternalRef, type EmbeddedComponentSnapshot, type ModelLibraryRequirement } from '@/lib/modelSchema'
+import { isLibraryComponentRef, externalRefOf } from '@/lib/externalReferences'
+import { makeSnapshotKey } from '@/lib/libraries/types'
 import {
   ClipboardData,
   PasteOptions,
@@ -38,7 +40,8 @@ import {
   ReferencedModelEntry,
   collectModelRefs,
   modelRefKey,
-  publishReferencedModels
+  publishReferencedModels,
+  publishComponentSnapshots
 } from '@/lib/referencedModels'
 import { DEFAULT_GLOBAL_SETTINGS, normalizeGlobalSettings, type SimulationGlobalSettings } from '@/lib/globalSettings'
 
@@ -67,6 +70,9 @@ export interface ModelState {
   sheets: Sheet[]
   activeSheetId: string
   parameters: ModelParameter[]  // Feature 1: Model parameters
+  dataStores: any[]
+  libraries: ModelLibraryRequirement[]
+  componentSnapshots: Record<string, EmbeddedComponentSnapshot>
   /** Simulation settings (part of the model; changing them makes it dirty). */
   globalSettings: SimulationGlobalSettings
 
@@ -237,6 +243,26 @@ export interface ModelActions {
   /** Marks the test results stale if the model's behaviour changed since the run */
   checkTestResultsStale: () => void
   clearGlobalSimulationResults: () => void
+
+  // Component library actions
+  upsertComponentSnapshot: (key: string, snapshot: EmbeddedComponentSnapshot) => void
+  addLibraryRequirement: (req: ModelLibraryRequirement) => void
+  detachLibraryComponent: (blockId: string) => { success: boolean; error?: string }
+  upgradeComponentInstances: (opts: {
+    blockId?: string
+    libraryId: string
+    componentId: string
+    snapshot: EmbeddedComponentSnapshot
+    externalRef: ExternalRef
+    applyToAll?: boolean
+    dropMissingWires?: boolean
+  }) => { updatedCount: number; removedWires: number }
+  swapComponentInstance: (opts: {
+    blockId: string
+    snapshot: EmbeddedComponentSnapshot
+    externalRef: ExternalRef
+    dropMissingWires?: boolean
+  }) => { updated: boolean; removedWires: number }
   
   // Composite actions
   switchToSheet: (sheetId: string) => void
@@ -263,7 +289,7 @@ function syncSubsystemPortsFromSheets(subsystemBlock: BlockData): void {
     return
   }
   // A reference has no sheets of its own; its ports come from its definition
-  if (isSubsystemReference(subsystemBlock) || isModelReference(subsystemBlock)) {
+  if (isSubsystemReference(subsystemBlock) || isModelReference(subsystemBlock) || isLibraryComponentRef(subsystemBlock)) {
     return
   }
 
@@ -341,6 +367,9 @@ export const useModelStore = create<ModelStore>()(
     sheets: [],
     activeSheetId: 'main',
     parameters: [],  // Feature 1: Model parameters
+    dataStores: [],
+    libraries: [],
+    componentSnapshots: {},
     globalSettings: DEFAULT_GLOBAL_SETTINGS,
     blocks: [],
     wires: [],
@@ -419,8 +448,11 @@ export const useModelStore = create<ModelStore>()(
         // Explicit settings (from the Save button) override the store's current ones
         const settings: SimulationGlobalSettings = { ...updatedState.globalSettings, ...(globalSettings || {}) }
         set({ globalSettings: settings })
-        const modelData = {
-          version: "2.1",  // Feature 1: Updated to v2.1 for parameter support
+        const hasLibraries =
+          (updatedState.libraries && updatedState.libraries.length > 0) ||
+          (updatedState.componentSnapshots && Object.keys(updatedState.componentSnapshots).length > 0)
+        const modelData: Record<string, any> = {
+          version: hasLibraries ? "2.3" : "2.1",
           metadata: {
             created: updatedState.model.created_at,
             description: `Model ${updatedState.model.name}`
@@ -428,7 +460,11 @@ export const useModelStore = create<ModelStore>()(
           sheets: updatedState.sheets,
           globalSettings: settings,
           parameters: updatedState.parameters,  // Feature 1: Include parameters
-          dataStores: (updatedState as any).dataStores || []
+          dataStores: updatedState.dataStores || [],
+          ...(updatedState.libraries && updatedState.libraries.length > 0 ? { libraries: updatedState.libraries } : {}),
+          ...(updatedState.componentSnapshots && Object.keys(updatedState.componentSnapshots).length > 0
+            ? { componentSnapshots: updatedState.componentSnapshots }
+            : {}),
         }
 
         // Write the model file and record a version snapshot.
@@ -492,15 +528,23 @@ export const useModelStore = create<ModelStore>()(
           return null
         }
 
-        const modelData = {
-          version: "2.1",  // Feature 1: Updated to v2.1 for parameter support
+        const hasLibraries =
+          (updatedState.libraries && updatedState.libraries.length > 0) ||
+          (updatedState.componentSnapshots && Object.keys(updatedState.componentSnapshots).length > 0)
+        const modelData: Record<string, any> = {
+          version: hasLibraries ? "2.3" : "2.1",
           metadata: {
             created: new Date().toISOString(),
             description: `Model ${newName}`
           },
           sheets: updatedState.sheets,
           globalSettings: { ...updatedState.globalSettings, ...(globalSettings || {}) },
-          parameters: updatedState.parameters  // Feature 1: Include parameters
+          parameters: updatedState.parameters,  // Feature 1: Include parameters
+          dataStores: updatedState.dataStores || [],
+          ...(updatedState.libraries && updatedState.libraries.length > 0 ? { libraries: updatedState.libraries } : {}),
+          ...(updatedState.componentSnapshots && Object.keys(updatedState.componentSnapshots).length > 0
+            ? { componentSnapshots: updatedState.componentSnapshots }
+            : {}),
         }
 
         // Create the new model (its file and version 1)
@@ -583,8 +627,11 @@ export const useModelStore = create<ModelStore>()(
           })
         })
 
-        const modelData = {
-          version: "2.1",
+        const hasLibraries =
+          (updatedState.libraries && updatedState.libraries.length > 0) ||
+          (updatedState.componentSnapshots && Object.keys(updatedState.componentSnapshots).length > 0)
+        const modelData: Record<string, any> = {
+          version: hasLibraries ? "2.3" : "2.1",
           metadata: {
             created: updatedState.model.created_at,
             description: `Model ${updatedState.model.name} (auto-save)`
@@ -592,7 +639,11 @@ export const useModelStore = create<ModelStore>()(
           sheets: updatedState.sheets,
           globalSettings: updatedState.globalSettings,
           parameters: updatedState.parameters,
-          dataStores: (updatedState as any).dataStores || []
+          dataStores: updatedState.dataStores || [],
+          ...(updatedState.libraries && updatedState.libraries.length > 0 ? { libraries: updatedState.libraries } : {}),
+          ...(updatedState.componentSnapshots && Object.keys(updatedState.componentSnapshots).length > 0
+            ? { componentSnapshots: updatedState.componentSnapshots }
+            : {}),
         }
 
         const savedAt = await modelApi.putAutosave(updatedState.model.id, modelData)
@@ -1684,6 +1735,346 @@ export const useModelStore = create<ModelStore>()(
         simulationEngine: null
       })
     },
+
+    upsertComponentSnapshot: (key, snapshot) => {
+      set((state) => ({
+        componentSnapshots: {
+          ...state.componentSnapshots,
+          [key]: snapshot,
+        },
+        isDirty: true,
+      }))
+    },
+
+    addLibraryRequirement: (req) => {
+      set((state) => {
+        const idx = state.libraries.findIndex((l) => l.id === req.id)
+        if (idx >= 0) {
+          const existing = state.libraries[idx]
+          if (existing.repoUrl === req.repoUrl && existing.description === req.description) {
+            return state
+          }
+          const next = [...state.libraries]
+          next[idx] = { ...existing, ...req }
+          return { libraries: next, isDirty: true }
+        }
+        return { libraries: [...state.libraries, req], isDirty: true }
+      })
+    },
+
+    detachLibraryComponent: (blockId) => {
+      get().saveCurrentSheetData()
+      const state = get()
+      const { sheets, activeSheetId, componentSnapshots } = state
+      let found: BlockData | null = null
+      const locate = (list: Sheet[]) => {
+        for (const s of list) {
+          for (const b of s.blocks) {
+            if (b.id === blockId) {
+              found = b
+              return
+            }
+            if (Array.isArray(b.parameters?.sheets)) locate(b.parameters.sheets as Sheet[])
+          }
+        }
+      }
+      locate(sheets)
+      if (!found) return { success: false, error: 'Block not found' }
+      const ref = externalRefOf(found)
+      if (!ref || ref.kind !== 'library') {
+        return { success: false, error: 'Block is not a library component reference' }
+      }
+      const key = ref.snapshotKey || makeSnapshotKey(ref.libraryId, ref.componentId, ref.commit || 'local-dirty')
+      const snap = componentSnapshots[key]
+      if (!snap) {
+        return { success: false, error: 'No embedded component snapshot is available to detach' }
+      }
+
+      // Clone snapshot sheets with fresh unique sheet IDs so detaching multiple instances never collides
+      const suffix = `${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 6)}`
+      const cloneSheets = (src: any[]): Sheet[] =>
+        src.map((sh, i) => ({
+          ...JSON.parse(JSON.stringify(sh)),
+          id: `${sh.id || `sheet_${i}`}_detached_${suffix}_${i}`,
+        }))
+      const detachedSheets = cloneSheets(snap.sheets || [])
+
+      // Merge instance parameter overrides onto snapshot default parameters
+      const overrides = new Map<string, any>()
+      for (const p of ((found as BlockData).parameters?.parameters || []) as any[]) {
+        if (p?.name) overrides.set(p.name, p.value)
+      }
+      const mergedParams = (snap.parameters || []).map((p: any) => ({
+        ...JSON.parse(JSON.stringify(p)),
+        ...(overrides.has(p.name) ? { value: overrides.get(p.name) } : {}),
+      }))
+
+      const inputPorts = (snap.inputPortSpecs || []).map((p: any) => p.name)
+      const outputPorts = (snap.outputPortSpecs || []).map((p: any) => p.name)
+
+      let activeSheet: Sheet | null = null
+      const replaceInSheets = (list: Sheet[]): Sheet[] =>
+        list.map((sheet) => {
+          let changed = false
+          const blocks = sheet.blocks.map((block) => {
+            if (block.id === blockId) {
+              changed = true
+              const { externalRef: _removed, ...restParams } = block.parameters || {}
+              return {
+                ...block,
+                inputs: inputPorts,
+                outputs: outputPorts,
+                parameters: {
+                  ...restParams,
+                  sheets: detachedSheets,
+                  inputPorts,
+                  outputPorts,
+                  inputPortSpecs: JSON.parse(JSON.stringify(snap.inputPortSpecs || [])),
+                  outputPortSpecs: JSON.parse(JSON.stringify(snap.outputPortSpecs || [])),
+                  parameters: mergedParams,
+                  dataStores: JSON.parse(JSON.stringify(snap.dataStores || [])),
+                  codeGenStrategy: 'segregated_atomic',
+                  showPortNames: true,
+                },
+              }
+            }
+            const inner = block.parameters?.sheets
+            if (Array.isArray(inner) && inner.length > 0) {
+              const updatedInner = replaceInSheets(inner as Sheet[])
+              if (updatedInner !== inner) {
+                changed = true
+                return { ...block, parameters: { ...block.parameters, sheets: updatedInner } }
+              }
+            }
+            return block
+          })
+          if (!changed) return sheet
+          const updated = { ...sheet, blocks }
+          if (updated.id === activeSheetId) activeSheet = updated
+          return updated
+        })
+
+      const updatedSheets = replaceInSheets(sheets)
+      const active = activeSheet as Sheet | null
+      set({
+        sheets: updatedSheets,
+        isDirty: true,
+        ...(active ? { blocks: active.blocks, wires: active.connections } : {}),
+      })
+      return { success: true }
+    },
+
+    upgradeComponentInstances: ({ blockId, libraryId, componentId, snapshot, externalRef, applyToAll = false, dropMissingWires = true }) => {
+      get().saveCurrentSheetData()
+      const state = get()
+      const { sheets, activeSheetId } = state
+      const snapshotKey =
+        externalRef.snapshotKey ||
+        makeSnapshotKey(
+          libraryId,
+          componentId,
+          (externalRef.kind === 'library' ? externalRef.commit : undefined) || 'local-dirty'
+        )
+      const nextRef: ExternalRef = { ...externalRef, snapshotKey }
+      const newInputs = (snapshot.inputPortSpecs || []).map((p: any) => p.name)
+      const newOutputs = (snapshot.outputPortSpecs || []).map((p: any) => p.name)
+
+      let updatedCount = 0
+      let removedWires = 0
+      let activeSheet: Sheet | null = null
+
+      const updateList = (list: Sheet[]): Sheet[] =>
+        list.map((sheet) => {
+          let connections = sheet.connections
+          let changed = false
+          const blocks = sheet.blocks.map((block) => {
+            let nb = block
+            const ref = externalRefOf(block)
+            const matches =
+              ref &&
+              ref.kind === 'library' &&
+              ref.libraryId === libraryId &&
+              ref.componentId === componentId &&
+              (applyToAll || !blockId || block.id === blockId)
+
+            if (matches) {
+              const p = block.parameters || {}
+              const iface = { inputs: newInputs, outputs: newOutputs }
+              let r = remapReferencePorts(connections, block, iface)
+              if (r.missing.length > 0 && dropMissingWires) {
+                const gone = new Set(r.missing.map((m) => `${m.kind}:${m.port}`))
+                const cachedIn: string[] = p.inputPorts || block.inputs || []
+                const cachedOut: string[] = p.outputPorts || block.outputs || []
+                const kept = connections.filter((c) => {
+                  const drop =
+                    (c.targetBlockId === block.id && gone.has(`input:${cachedIn[c.targetPortIndex] ?? `#${c.targetPortIndex + 1}`}`)) ||
+                    (c.sourceBlockId === block.id && gone.has(`output:${cachedOut[c.sourcePortIndex] ?? `#${c.sourcePortIndex + 1}`}`))
+                  if (drop) removedWires++
+                  return !drop
+                })
+                r = remapReferencePorts(kept, block, iface)
+              }
+              connections = r.connections
+
+              // Preserve user overrides for parameters that still exist
+              const existingOverrides = new Map<string, any>()
+              for (const ep of (p.parameters || []) as any[]) {
+                if (ep?.name) existingOverrides.set(ep.name, ep.value)
+              }
+              const nextParams = (snapshot.parameters || []).map((sp: any) => ({
+                ...JSON.parse(JSON.stringify(sp)),
+                ...(existingOverrides.has(sp.name) ? { value: existingOverrides.get(sp.name) } : {}),
+              }))
+
+              nb = {
+                ...block,
+                inputs: newInputs,
+                outputs: newOutputs,
+                parameters: {
+                  ...p,
+                  externalRef: nextRef,
+                  inputPorts: newInputs,
+                  outputPorts: newOutputs,
+                  inputPortSpecs: JSON.parse(JSON.stringify(snapshot.inputPortSpecs || [])),
+                  outputPortSpecs: JSON.parse(JSON.stringify(snapshot.outputPortSpecs || [])),
+                  parameters: nextParams,
+                  showPortNames: true,
+                },
+              }
+              updatedCount++
+              changed = true
+            }
+
+            const inner = nb.parameters?.sheets
+            if (Array.isArray(inner) && inner.length > 0) {
+              const updatedInner = updateList(inner as Sheet[])
+              if (updatedInner !== inner) {
+                nb = { ...nb, parameters: { ...nb.parameters, sheets: updatedInner } }
+                changed = true
+              }
+            }
+            return nb
+          })
+          if (!changed && connections === sheet.connections) return sheet
+          const updated = { ...sheet, blocks, connections }
+          if (updated.id === activeSheetId) activeSheet = updated
+          return updated
+        })
+
+      const updatedSheets = updateList(sheets)
+      const active = activeSheet as Sheet | null
+      set((s) => ({
+        sheets: updatedSheets,
+        componentSnapshots: {
+          ...s.componentSnapshots,
+          [snapshotKey]: snapshot,
+        },
+        isDirty: true,
+        ...(active ? { blocks: active.blocks, wires: active.connections } : {}),
+      }))
+      return { updatedCount, removedWires }
+    },
+
+    swapComponentInstance: ({ blockId, snapshot, externalRef, dropMissingWires = true }) => {
+      get().saveCurrentSheetData()
+      const state = get()
+      const { sheets, activeSheetId } = state
+      const snapshotKey =
+        externalRef.snapshotKey ||
+        makeSnapshotKey(
+          externalRef.kind === 'library' ? externalRef.libraryId : 'model',
+          externalRef.kind === 'library' ? externalRef.componentId : externalRef.modelId,
+          externalRef.kind === 'library' ? (externalRef.commit || 'local-dirty') : String(externalRef.version ?? 'latest')
+        )
+      const nextRef: ExternalRef = { ...externalRef, snapshotKey }
+      const newInputs = (snapshot.inputPortSpecs || []).map((p: any) => p.name)
+      const newOutputs = (snapshot.outputPortSpecs || []).map((p: any) => p.name)
+
+      let updated = false
+      let removedWires = 0
+      let activeSheet: Sheet | null = null
+
+      const updateList = (list: Sheet[]): Sheet[] =>
+        list.map((sheet) => {
+          let connections = sheet.connections
+          let changed = false
+          const blocks = sheet.blocks.map((block) => {
+            let nb = block
+            if (block.id === blockId) {
+              const p = block.parameters || {}
+              const iface = { inputs: newInputs, outputs: newOutputs }
+              let r = remapReferencePorts(connections, block, iface)
+              if (r.missing.length > 0 && dropMissingWires) {
+                const gone = new Set(r.missing.map((m) => `${m.kind}:${m.port}`))
+                const cachedIn: string[] = p.inputPorts || block.inputs || []
+                const cachedOut: string[] = p.outputPorts || block.outputs || []
+                const kept = connections.filter((c) => {
+                  const drop =
+                    (c.targetBlockId === block.id && gone.has(`input:${cachedIn[c.targetPortIndex] ?? `#${c.targetPortIndex + 1}`}`)) ||
+                    (c.sourceBlockId === block.id && gone.has(`output:${cachedOut[c.sourcePortIndex] ?? `#${c.sourcePortIndex + 1}`}`))
+                  if (drop) removedWires++
+                  return !drop
+                })
+                r = remapReferencePorts(kept, block, iface)
+              }
+              connections = r.connections
+
+              const existingOverrides = new Map<string, any>()
+              for (const ep of (p.parameters || []) as any[]) {
+                if (ep?.name) existingOverrides.set(ep.name, ep.value)
+              }
+              const nextParams = (snapshot.parameters || []).map((sp: any) => ({
+                ...JSON.parse(JSON.stringify(sp)),
+                ...(existingOverrides.has(sp.name) ? { value: existingOverrides.get(sp.name) } : {}),
+              }))
+
+              nb = {
+                ...block,
+                inputs: newInputs,
+                outputs: newOutputs,
+                parameters: {
+                  ...p,
+                  externalRef: nextRef,
+                  inputPorts: newInputs,
+                  outputPorts: newOutputs,
+                  inputPortSpecs: JSON.parse(JSON.stringify(snapshot.inputPortSpecs || [])),
+                  outputPortSpecs: JSON.parse(JSON.stringify(snapshot.outputPortSpecs || [])),
+                  parameters: nextParams,
+                  showPortNames: true,
+                },
+              }
+              updated = true
+              changed = true
+            }
+            const inner = nb.parameters?.sheets
+            if (Array.isArray(inner) && inner.length > 0) {
+              const updatedInner = updateList(inner as Sheet[])
+              if (updatedInner !== inner) {
+                nb = { ...nb, parameters: { ...nb.parameters, sheets: updatedInner } }
+                changed = true
+              }
+            }
+            return nb
+          })
+          if (!changed && connections === sheet.connections) return sheet
+          const nextSheet = { ...sheet, blocks, connections }
+          if (nextSheet.id === activeSheetId) activeSheet = nextSheet
+          return nextSheet
+        })
+
+      const updatedSheets = updateList(sheets)
+      const active = activeSheet as Sheet | null
+      set((s) => ({
+        sheets: updatedSheets,
+        componentSnapshots: {
+          ...s.componentSnapshots,
+          [snapshotKey]: snapshot,
+        },
+        isDirty: true,
+        ...(active ? { blocks: active.blocks, wires: active.connections } : {}),
+      }))
+      return { updated, removedWires }
+    },
     
     clearSimulationResults: () => {
       set({
@@ -1849,6 +2240,9 @@ export const useModelStore = create<ModelStore>()(
 
         // Feature 1: Load parameters from model data (defaults to empty array for backward compatibility)
         const parameters = versionData.data.parameters || []
+        const dataStores = versionData.data.dataStores || []
+        const libraries = versionData.data.libraries || []
+        const componentSnapshots = versionData.data.componentSnapshots || {}
 
         set({
           model,
@@ -1857,6 +2251,9 @@ export const useModelStore = create<ModelStore>()(
           sheets,
           activeSheetId: firstSheetId,
           parameters,  // Feature 1: Load parameters
+          dataStores,
+          libraries,
+          componentSnapshots,
           testResults: null,
           referencedModels: {},
           globalSettings: normalizeGlobalSettings(versionData.data.globalSettings),
@@ -1882,6 +2279,17 @@ export const useModelStore = create<ModelStore>()(
     }
   }))
 )
+
+// Keep referencedModels.ts in sync with every componentSnapshots mutation so
+// type propagation and validation immediately see library component internals.
+let prevPublishedComponentSnapshots = useModelStore.getState().componentSnapshots
+publishComponentSnapshots(prevPublishedComponentSnapshots)
+useModelStore.subscribe((state) => {
+  if (state.componentSnapshots !== prevPublishedComponentSnapshots) {
+    prevPublishedComponentSnapshots = state.componentSnapshots
+    publishComponentSnapshots(state.componentSnapshots)
+  }
+})
 
 /**
  * Hash of what a simulation depends on: block types, names, parameters and

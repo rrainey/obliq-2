@@ -6,6 +6,7 @@
 // or zips the files.
 
 import { CCodeBuilder } from './CCodeBuilder'
+import type { ComponentProvenanceRecord } from '@/lib/libraries/types'
 
 export interface PortSpec {
   name: string
@@ -63,6 +64,10 @@ export interface CProjectInput {
   generator: { name: string; version: string; commit: string | null; dirty: boolean | null }
   /** A command line profile: replaces the smoke main and adds its own sources */
   profile?: { name: string; smokeMain: string; files: Record<string, string>; sources: string[] }
+  /** Library component provenance records (emitted into cgen-manifest.json when present) */
+  components?: ComponentProvenanceRecord[]
+  /** True when any referenced library component came from a dirty working tree */
+  hasDirtyComponents?: boolean
 }
 
 export const cProjectModelName = (displayName: string) => CCodeBuilder.sanitizeIdentifier(displayName)
@@ -188,10 +193,21 @@ export function buildCProject(input: CProjectInput): Record<string, string> {
     sourceJson: input.source,
     generatedAt: new Date().toISOString(),
     generator: input.generator,
-    warnings: result.warnings ?? [],
+    warnings: [
+      ...(result.warnings ?? []),
+      ...(input.hasDirtyComponents
+        ? ['One or more library components were built from a dirty local working tree (hasDirtyComponents=true)']
+        : []),
+    ],
     stats: result.stats ?? {},
     inputs: ports.inputs,
     outputs: ports.outputs,
+    ...(input.components && input.components.length > 0
+      ? {
+          components: input.components,
+          hasDirtyComponents: !!input.hasDirtyComponents,
+        }
+      : {}),
     files: Object.keys(files),
   }, null, 2) + '\n'
   return files

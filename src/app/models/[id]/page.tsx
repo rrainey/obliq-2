@@ -30,7 +30,7 @@ import { useModelFileStatus } from '@/hooks/useModelFileStatus'
 import { decideExternalChange } from '@/lib/externalChange'
 import ModelParametersDialog from '@/components/ModelParametersDialog'
 import CanvasReactFlow from '@/components/CanvasReactFlow'
-import BlockLibrarySidebar from '@/components/BlockLibrarySidebar'
+import BlockLibrarySidebar, { type LibraryComponentDragPayload } from '@/components/BlockLibrarySidebar'
 import SimulationSettingsPanel, { validateSimulationSettings } from '@/components/SimulationSettingsPanel'
 import SignalDisplay from '@/components/SignalDisplay'
 import SheetTabs, { Sheet } from '@/components/SheetTabs'
@@ -80,7 +80,13 @@ import CommentConfig from '@/components/CommentConfig'
 import ModelValidationButton from '@/components/ModelValidationButton'
 import TestResultsButton from '@/components/TestResultsButton'
 import ModelReferenceConfig from '@/components/ModelReferenceConfig'
+import ComponentReferenceConfig from '@/components/ComponentReferenceConfig'
+import ComponentPeekModal from '@/components/ComponentPeekModal'
+import ExtractComponentModal from '@/components/ExtractComponentModal'
 import { isModelReference } from '@/lib/modelReferences'
+import { isLibraryComponentRef } from '@/lib/externalReferences'
+import { makeSnapshotKey, toEmbeddedSnapshot } from '@/lib/libraries/types'
+import { libraryApi } from '@/lib/libraryApi'
 import { collectModelRefs, modelRefKey } from '@/lib/referencedModels'
 import { useReferencedModelUpdates } from '@/hooks/useReferencedModelUpdates'
 import ExportPdfDialog from '@/components/ExportPdfDialog'
@@ -227,6 +233,10 @@ export default function ModelEditorPage({ params }: ModelEditorPageProps) {
   const [showAutoSaveDialog, setShowAutoSaveDialog] = useState(false)
   const [subsystemPasteOpen, setSubsystemPasteOpen] = useState(false)
   const [subsystemPasteNames, setSubsystemPasteNames] = useState<string[]>([])
+  const [peekBlockId, setPeekBlockId] = useState<string | null>(null)
+  const [extractBlockId, setExtractBlockId] = useState<string | null>(null)
+  const [missingLibraries, setMissingLibraries] = useState<Array<{ id: string; repoUrl?: string; description?: string }>>([])
+  const [cloningLibraryId, setCloningLibraryId] = useState<string | null>(null)
   const [autoSaveInfo, setAutoSaveInfo] = useState<{
     autoSaveDate: string
     lastSavedVersion: number
@@ -254,6 +264,51 @@ export default function ModelEditorPage({ params }: ModelEditorPageProps) {
     useModelStore.getState().loadReferencedModels()
   }, [model?.id, modelLoading, modelRefSignature])
   useReferencedModelUpdates(!!model && !modelLoading && !!modelRefSignature)
+
+  // Check whether any library declared by this model is missing locally
+  const declaredLibraries = useModelStore(state => state.libraries)
+  useEffect(() => {
+    if (!model || modelLoading || !declaredLibraries || declaredLibraries.length === 0) {
+      setMissingLibraries([])
+      return
+    }
+    let cancelled = false
+    libraryApi
+      .list()
+      .then((res) => {
+        if (cancelled) return
+        const installed = new Set((res.libraries || []).map((l) => l.id))
+        setMissingLibraries(declaredLibraries.filter((req) => !installed.has(req.id)))
+      })
+      .catch(() => {
+        // Non-fatal
+      })
+    return () => {
+      cancelled = true
+    }
+  }, [model?.id, modelLoading, declaredLibraries])
+
+  const handleCloneMissingLibrary = async (req: { id: string; repoUrl?: string }) => {
+    if (!req.repoUrl) return
+    setCloningLibraryId(req.id)
+    try {
+      await libraryApi.clone(req.repoUrl, true)
+      setMissingLibraries((prev) => prev.filter((l) => l.id !== req.id))
+      notifications.show({
+        title: 'Library cloned',
+        message: `Installed library "${req.id}".`,
+        color: 'green',
+      })
+    } catch (err) {
+      notifications.show({
+        title: 'Clone failed',
+        message: err instanceof Error ? err.message : 'Could not clone library',
+        color: 'red',
+      })
+    } finally {
+      setCloningLibraryId(null)
+    }
+  }
 
   // Watch the model file on disk. Edits from scripts, the Model Builder API/MCP,
   // or another tab change its hash; compare with the hash this editor loaded.
@@ -677,7 +732,94 @@ export default function ModelEditorPage({ params }: ModelEditorPageProps) {
     }
   }
 
-  const handleCanvasDrop = (x: number, y: number, blockType: string) => {
+  const handleCanvasDrop = async (
+    x: number,
+    y: number,
+    blockType: string,
+    componentRef?: LibraryComponentDragPayload
+  ) => {
+    if (componentRef) {
+      try {
+        const res = await libraryApi.getComponent(
+          componentRef.libraryId,
+          componentRef.componentId,
+          componentRef.ref
+        )
+        const resolved = res.component
+        const doc = resolved.document
+        const snapshot = toEmbeddedSnapshot(resolved)
+        const snapshotKey = makeSnapshotKey(resolved.libraryId, resolved.componentId, resolved.commit)
+
+        const store = useModelStore.getState()
+        const currentBlocks = store.blocks
+        const taken = new Set(currentBlocks.map((b) => b.name))
+        const baseName = (doc.name || doc.id).replace(/[^a-zA-Z0-9_]+/g, '_') || 'Component'
+        let name = baseName
+        let n = 1
+        while (taken.has(name)) {
+          n++
+          name = `${baseName}_${n}`
+        }
+
+        const inputPorts = (doc.inputPortSpecs || []).map((p) => p.name)
+        const outputPorts = (doc.outputPortSpecs || []).map((p) => p.name)
+        const targetType = doc.blockType || 'subsystem'
+
+        const baseBlock = createBlock(targetType, {
+          position: { x, y },
+          existingBlockCount: currentBlocks.length + 1,
+        }) as BlockData
+
+        const newBlock: BlockData = {
+          ...baseBlock,
+          name,
+          inputs: inputPorts,
+          outputs: outputPorts,
+          parameters: {
+            ...baseBlock.parameters,
+            sheets: [],
+            inputPorts,
+            outputPorts,
+            inputPortSpecs: doc.inputPortSpecs || [],
+            outputPortSpecs: doc.outputPortSpecs || [],
+            parameters: JSON.parse(JSON.stringify(doc.parameters || [])),
+            showEnableInput: doc.showEnableInput === true,
+            showPortNames: true,
+            codeGenStrategy: 'segregated_atomic',
+            ...(doc.subsystemFunction ? { subsystemFunction: doc.subsystemFunction } : {}),
+            ...(doc.category ? { category: doc.category } : {}),
+            ...(doc.icon ? { icon: doc.icon } : {}),
+            ...(doc.description ? { description: doc.description } : {}),
+            externalRef: {
+              kind: 'library',
+              libraryId: resolved.libraryId,
+              componentId: resolved.componentId,
+              ref: resolved.tag || resolved.ref,
+              commit: resolved.commit,
+              contentHash: resolved.contentHash,
+              dirty: resolved.dirty,
+              snapshotKey,
+            },
+          },
+        }
+
+        store.upsertComponentSnapshot(snapshotKey, snapshot)
+        store.addLibraryRequirement({
+          id: resolved.libraryId,
+          ...(resolved.repoUrl ? { repoUrl: resolved.repoUrl } : {}),
+        })
+        addBlock(newBlock)
+        updateCurrentSheet({ blocks: [...useModelStore.getState().blocks] })
+      } catch (err) {
+        notifications.show({
+          title: 'Failed to place component',
+          message: err instanceof Error ? err.message : 'Could not load library component',
+          color: 'red',
+        })
+      }
+      return
+    }
+
     // A model reference is a subsystem whose contents are another saved model
     const isModelRef = blockType === 'model_reference'
     // Use the unified block factory for consistent block creation
@@ -997,23 +1139,31 @@ export default function ModelEditorPage({ params }: ModelEditorPageProps) {
     // Save current sheet data first
     saveCurrentSheetData()
 
-    // Match fixture / import format (schema 2.2: parameters + dataStores)
+    // Match fixture / import format (schema 2.2 or 2.3 when component libraries are used)
     const timeStep = parseFloat(simulationSettings.timeStep)
     const duration = parseFloat(simulationSettings.duration)
+    const storeState = useModelStore.getState()
+    const hasLibraries =
+      (storeState.libraries && storeState.libraries.length > 0) ||
+      (storeState.componentSnapshots && Object.keys(storeState.componentSnapshots).length > 0)
     const exportData = {
       name: model.name,
       version: currentVersion,
       created: model.created_at,
       updated: model.updated_at,
       data: {
-        version: '2.2',
+        version: hasLibraries ? '2.3' : '2.2',
         metadata: {
           created: new Date().toISOString(),
           description: `Exported from obliq-2 on ${new Date().toLocaleDateString()}`
         },
         sheets,
         parameters,
-        dataStores: [],
+        dataStores: storeState.dataStores || [],
+        ...(storeState.libraries && storeState.libraries.length > 0 ? { libraries: storeState.libraries } : {}),
+        ...(storeState.componentSnapshots && Object.keys(storeState.componentSnapshots).length > 0
+          ? { componentSnapshots: storeState.componentSnapshots }
+          : {}),
         globalSettings: {
           simulationTimeStep: Number.isFinite(timeStep) ? timeStep : 0.01,
           simulationDuration: Number.isFinite(duration) ? duration : 10,
@@ -2256,6 +2406,41 @@ export default function ModelEditorPage({ params }: ModelEditorPageProps) {
               onSaveAs={() => setShowSaveAsDialog(true)}
             />
           )}
+          {missingLibraries.length > 0 && (
+            <Alert color="violet" icon={<IconInfoCircle size={16} />} py="xs" radius={0}>
+              <Group justify="space-between" wrap="wrap" gap="xs">
+                <Text size="xs">
+                  This model uses component {missingLibraries.length === 1 ? 'library' : 'libraries'}{' '}
+                  <strong>{missingLibraries.map((l) => l.id).join(', ')}</strong> not installed locally. Simulation still works from embedded snapshots.
+                </Text>
+                <Group gap="xs">
+                  {missingLibraries.map((req) =>
+                    req.repoUrl ? (
+                      <Button
+                        key={req.id}
+                        size="compact-xs"
+                        variant="light"
+                        color="violet"
+                        loading={cloningLibraryId === req.id}
+                        onClick={() => handleCloneMissingLibrary(req)}
+                      >
+                        Clone {req.id}
+                      </Button>
+                    ) : null
+                  )}
+                  <Button
+                    component={Link}
+                    href="/libraries"
+                    size="compact-xs"
+                    variant="subtle"
+                    color="violet"
+                  >
+                    Open Library Manager
+                  </Button>
+                </Group>
+              </Group>
+            </Alert>
+          )}
           {/* Sheet Tabs */}
           <SheetTabs
             sheets={sheets}
@@ -2294,6 +2479,8 @@ export default function ModelEditorPage({ params }: ModelEditorPageProps) {
               onBlocksSelect={setSelectedBlocks}
               onBlockDoubleClick={handleBlockDoubleClick}
               onBlockDelete={handleBlockDelete}
+              onExtractToLibrary={(blockId) => setExtractBlockId(blockId)}
+              onPeekLibraryComponent={(blockId) => setPeekBlockId(blockId)}
               onWireCreate={handleWireCreate}
               onWireSelect={setSelectedWireId}
               onWireDelete={handleWireDelete}
@@ -2786,7 +2973,15 @@ export default function ModelEditorPage({ params }: ModelEditorPageProps) {
               onClose={() => setConfigBlock(null)}
             />
           )}
-          {isSubsystemLike(configBlock) && !isModelReference(configBlock) && (
+          {isSubsystemLike(configBlock) && isLibraryComponentRef(configBlock) && (
+            <ComponentReferenceConfig
+              block={configBlock}
+              onUpdate={handleBlockConfigUpdate}
+              onClose={() => setConfigBlock(null)}
+              onPeekInside={(blockId) => setPeekBlockId(blockId)}
+            />
+          )}
+          {isSubsystemLike(configBlock) && !isModelReference(configBlock) && !isLibraryComponentRef(configBlock) && (
             <SubsystemConfig
               block={configBlock}
               availableSheets={sheets.filter(s => s.id !== activeSheetId)}
@@ -2885,6 +3080,28 @@ export default function ModelEditorPage({ params }: ModelEditorPageProps) {
           )}
         </>
       )}
+
+      {/* Read-only Peek Inside modal for library component snapshots */}
+      {peekBlockId && (() => {
+        const target = blocks.find((b) => b.id === peekBlockId)
+        return target ? (
+          <ComponentPeekModal
+            block={target}
+            onClose={() => setPeekBlockId(null)}
+          />
+        ) : null
+      })()}
+
+      {/* Extract Subsystem to Library Component wizard */}
+      {extractBlockId && (() => {
+        const target = blocks.find((b) => b.id === extractBlockId)
+        return target ? (
+          <ExtractComponentModal
+            block={target}
+            onClose={() => setExtractBlockId(null)}
+          />
+        ) : null
+      })()}
     </AppShell>
   )
 }

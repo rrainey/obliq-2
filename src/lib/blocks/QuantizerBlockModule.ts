@@ -5,22 +5,31 @@
 // Element-wise for vectors/matrices.
 
 import { BlockData } from '@/components/BlockNode'
-import { IBlockModule, BlockModuleUtils } from './BlockModule'
+import { IBlockModule, BlockModuleUtils, CodeGenContext } from './BlockModule'
+import { resolveScalarParamExpr } from './paramExpr'
 
 export class QuantizerBlockModule implements IBlockModule {
-  generateComputation(block: BlockData, inputs: string[], inputTypes?: string[]): string {
+  generateComputation(
+    block: BlockData,
+    inputs: string[],
+    inputTypes?: string[],
+    context?: CodeGenContext
+  ): string {
     const outputName = `model->signals.${BlockModuleUtils.sanitizeIdentifier(block.name)}`
-    const quantum = Number(block.parameters?.quantum ?? 1)
+    const qSpec = resolveScalarParamExpr(block.parameters?.quantum, 1, context?.parameterNames)
+    const qLabel = qSpec.isParam ? qSpec.expr : String(qSpec.literal ?? 1)
 
-    let code = `    // Quantizer block: ${block.name} (quantum=${quantum})\n`
+    let code = `    // Quantizer block: ${block.name} (quantum=${qLabel})\n`
 
     if (inputs.length === 0) {
       code += `    ${outputName} = 0.0;\n`
       return code
     }
 
-    // Guard against zero quantum at codegen time
-    const q = Math.abs(quantum) < 1e-30 ? 1 : quantum
+    // Guard against zero quantum (compile-time for literals, runtime for parameters)
+    const q = qSpec.isParam
+      ? `((fabs((double)(${qSpec.expr})) < 1e-30) ? 1.0 : (double)(${qSpec.expr}))`
+      : String(Math.abs(qSpec.literal ?? 1) < 1e-30 ? 1 : (qSpec.literal ?? 1))
 
     const inputExpr = inputs[0]
     const outputType = this.getOutputType(block, inputTypes || [])

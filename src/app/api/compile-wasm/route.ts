@@ -41,7 +41,8 @@ import * as fs from 'fs/promises'
 import * as path from 'path'
 import * as os from 'os'
 import { emccExportedFunctionsArg } from '@/lib/wasm/wasmExports'
-import { expandForBuild, ModelReferenceError } from '@/lib/server/modelReferenceLoader'
+import { expandForBuild, ExternalReferenceError, ModelReferenceError } from '@/lib/server/modelReferenceLoader'
+import type { ComponentProvenanceRecord } from '@/lib/libraries/types'
 
 const execAsync = promisify(exec)
 
@@ -107,7 +108,7 @@ async function compileWasmHandler(request: NextRequest): Promise<NextResponse> {
 
   console.log(`[compile-wasm] Fetching model: ${modelId}`)
 
-  const { modelName, versionToUse, data: modelData } = loadModelSource(modelId, version)
+  const { modelName, versionToUse, data: modelData, componentProvenance } = loadModelSource(modelId, version)
   const model = { name: modelName }
 
   console.log(`[compile-wasm] Model found: ${model.name}`)
@@ -130,7 +131,7 @@ async function compileWasmHandler(request: NextRequest): Promise<NextResponse> {
 
   // Generate cache key (debugMath changes codegen → separate cache entry)
   const integrationAlgorithm = modelData.globalSettings?.integrationAlgorithm === 'euler' ? 'euler' : 'rk4'
-  const cacheKey = generateCacheKey(modelId, { sheets, parameters }, {
+  const cacheKey = generateCacheKey(modelId, { sheets, parameters, componentProvenance }, {
     optimizationLevel,
     includeDebugInfo: debugMath,
     integrationAlgorithm
@@ -418,13 +419,14 @@ async function compileWasmHandler(request: NextRequest): Promise<NextResponse> {
 function loadModelSource(
   modelId: string,
   version?: number | null
-): { modelName: string; versionToUse: number; data: ModelData } {
+): { modelName: string; versionToUse: number; data: ModelData; componentProvenance: ComponentProvenanceRecord[] } {
   const source = loadRawModelSource(modelId, version)
-  // Model references are expanded from the store before code generation
+  // Model references and library components are expanded before code generation
   try {
-    return { ...source, data: expandForBuild(getStorage(), source.data, source.modelName).data }
+    const expanded = expandForBuild(getStorage(), source.data, source.modelName)
+    return { ...source, data: expanded.data, componentProvenance: expanded.componentProvenance }
   } catch (error) {
-    if (error instanceof ModelReferenceError) {
+    if (error instanceof ModelReferenceError || error instanceof ExternalReferenceError) {
       throw new AppError(error.message, 422, ErrorTypes.VALIDATION_ERROR, { modelId })
     }
     throw error

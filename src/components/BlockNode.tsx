@@ -13,6 +13,7 @@ import { useModelStore } from '@/lib/modelStore'
 import AssertStatusBadge from './AssertStatusBadge'
 import ModelReferenceBadge from './ModelReferenceBadge'
 import { isModelReference } from '@/lib/modelReferences'
+import { isLibraryComponentRef } from '@/lib/externalReferences'
 import { isResizable, RESIZE_MIN_WIDTH, RESIZE_SNAP } from '@/lib/blocks/resizableBlocks'
 import * as BlockGeometry from '@/lib/layout/blockGeometry'
 import { SATURATION_DYNAMIC_INPUTS, SATURATION_DYNAMIC_PORT_NAME_PX, SATURATION_DYNAMIC_SYMBOL } from '@/lib/blocks/SaturationDynamicBlockModule'
@@ -233,6 +234,11 @@ const getBlockSymbol = (data: BlockNodeData) => {
   // Assert: a checklist
   if (data.type === 'assert') {
     return <IconChecklist size={24} stroke={1.5} />
+  }
+
+  // Library component reference: reusable component from a component library
+  if (isLibraryComponentRef(data)) {
+    return <IconPackageImport size={24} stroke={1.5} color="#7950f2" />
   }
 
   // Model reference: another saved model, embedded
@@ -786,9 +792,13 @@ const portSignStyles = `
 
 const getBlockStyle = (data: BlockNodeData, selected: boolean | undefined, isDark: boolean = false) => {
     // Using Mantine's dark palette: dark.6 = #25262B, dark.4 = #373A40
+    const isLibComp = isLibraryComponentRef(data)
+    const borderClass = isLibComp
+      ? (isDark ? 'bg-[#25262B] border-violet-500' : 'bg-white border-violet-500')
+      : (isDark ? 'bg-[#25262B] border-[#373A40]' : 'bg-white border-gray-400')
     const baseStyle = `
       relative rounded-lg border-2 flex items-center justify-center
-      ${isDark ? 'bg-[#25262B] border-[#373A40]' : 'bg-white border-gray-400'}
+      ${borderClass}
       ${selected ? 'ring-2 ring-blue-500 ring-offset-2' : ''}
       transition-shadow
     `
@@ -1278,8 +1288,8 @@ export const BlockNode: React.FC<BlockNodeProps> = ({ data, selected }) => {
 
         {/* Assert pass/fail mark from the last run */}
         {data.type === 'assert' && <AssertStatusBadge blockId={data.id} />}
-        {/* Model reference: version / missing badge */}
-        {isModelReference(data) && <ModelReferenceBadge data={data} />}
+        {/* Model reference or library component: version / ref / missing badge */}
+        {(isModelReference(data) || isLibraryComponentRef(data)) && <ModelReferenceBadge data={data} />}
 
         {/* Sum block input signs */}
         {data.type === 'sum' && sumSigns && sumSigns.map((sign: any, index: number) => (
@@ -1450,15 +1460,27 @@ export const BlockNode: React.FC<BlockNodeProps> = ({ data, selected }) => {
               top: calculatePortPosition(index, inputCount, minHeight),
               ...sideOffset(inputSide),
             }}
-            title={
-              data.type === 'sum' && sumSigns && sumSigns[index]
-                ? `Input ${index + 1} (${sumSigns[index] === '+' ? 'Add' : 'Subtract'})`
-                : data.type === 'integrator' && data.parameters?.showInitPort && index === 1
-                ? 'x(0) initial condition'
-                : data.type === 'saturation_dynamic' && SATURATION_DYNAMIC_INPUTS[index]
-                ? `${SATURATION_DYNAMIC_INPUTS[index].label}: ${SATURATION_DYNAMIC_INPUTS[index].description}`
-                : `Input ${index + 1}`
-            }
+            title={(() => {
+              if (data.type === 'sum' && sumSigns && sumSigns[index]) {
+                return `Input ${index + 1} (${sumSigns[index] === '+' ? 'Add' : 'Subtract'})`
+              }
+              if (data.type === 'integrator' && data.parameters?.showInitPort && index === 1) {
+                return 'x(0) initial condition'
+              }
+              if (data.type === 'saturation_dynamic' && SATURATION_DYNAMIC_INPUTS[index]) {
+                return `${SATURATION_DYNAMIC_INPUTS[index].label}: ${SATURATION_DYNAMIC_INPUTS[index].description}`
+              }
+              const spec = Array.isArray(data.parameters?.inputPortSpecs) ? data.parameters.inputPortSpecs[index] : undefined
+              if (spec) {
+                const parts = [spec.name]
+                if (spec.dataType) parts.push(`(${spec.dataType})`)
+                if (spec.unit) parts.push(`[${spec.unit}]`)
+                if (spec.defaultValue !== undefined) parts.push(`default=${JSON.stringify(spec.defaultValue)}`)
+                if (spec.description) parts.push(`— ${spec.description}`)
+                return parts.join(' ')
+              }
+              return `Input ${index + 1}`
+            })()}
             onMouseEnter={(e) => {
               const target = e.target as HTMLElement
               Object.assign(target.style, handleHoverStyle)
@@ -1482,6 +1504,17 @@ export const BlockNode: React.FC<BlockNodeProps> = ({ data, selected }) => {
               top: calculatePortPosition(index, outputCount, minHeight),
               ...sideOffset(outputSide),
             }}
+            title={(() => {
+              const spec = Array.isArray(data.parameters?.outputPortSpecs) ? data.parameters.outputPortSpecs[index] : undefined
+              if (spec) {
+                const parts = [spec.name]
+                if (spec.dataType) parts.push(`(${spec.dataType})`)
+                if (spec.unit) parts.push(`[${spec.unit}]`)
+                if (spec.description) parts.push(`— ${spec.description}`)
+                return parts.join(' ')
+              }
+              return `Output ${index + 1}`
+            })()}
             onMouseEnter={(e) => {
               const target = e.target as HTMLElement
               Object.assign(target.style, handleHoverStyle)

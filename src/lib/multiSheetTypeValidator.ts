@@ -169,9 +169,15 @@ function getRequiredInputCount(block: { type: string; parameters?: Record<string
     case 'sheet_label_sink':
     case 'square':
       return 1
-    case 'subsystem':
+    case 'subsystem': {
+      // Count only required (non-optional) input ports when port specs are declared
+      const specs = block.parameters?.inputPortSpecs as Array<{ optional?: boolean; defaultValue?: string }> | undefined
+      if (Array.isArray(specs) && specs.length > 0) {
+        return specs.filter((s) => !s?.optional && !(typeof s?.defaultValue === 'string' && s.defaultValue.trim().length > 0)).length
+      }
       // One per declared input port; a subsystem may have none
       return Array.isArray(block.parameters?.inputPorts) ? (block.parameters.inputPorts as unknown[]).length : 1
+    }
     default:
       return 0
   }

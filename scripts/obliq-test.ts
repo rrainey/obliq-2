@@ -35,6 +35,8 @@ Options:
   --junit <file>    Also write JUnit XML (for CI)
   --keep            Keep each generated C project and print where
   --timeout <s>     Stop a model's run after this many seconds (default 600)
+  --library-path <d> Extra library search directory (repeatable; also OBLIQ_LIBRARY_PATH)
+  --strict-clean    Fail if any library component comes from a dirty working tree
   --help            This message
 
 Models come from OBLIQ_HOME (default ~/.config/obliq-2). The C compiler is $CC, else cc.
@@ -44,7 +46,16 @@ Exit code: 0 all passed; 1 a test failed or a model has none; 2 a model could no
 }
 
 function parseArgs(argv: string[]) {
-  const opts = { models: [] as string[], all: false, json: false, junit: undefined as string | undefined, keep: false, timeoutS: 600 }
+  const opts = {
+    models: [] as string[],
+    all: false,
+    json: false,
+    junit: undefined as string | undefined,
+    keep: false,
+    timeoutS: 600,
+    libraryPaths: [] as string[],
+    strictClean: false,
+  }
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i]!
     const value = () => {
@@ -59,6 +70,8 @@ function parseArgs(argv: string[]) {
     else if (a === '--all') opts.all = true
     else if (a === '--json') opts.json = true
     else if (a === '--keep') opts.keep = true
+    else if (a === '--strict-clean') opts.strictClean = true
+    else if (a === '--library-path') opts.libraryPaths.push(value())
     else if (a === '--junit') opts.junit = value()
     else if (a === '--timeout') {
       opts.timeoutS = Number(value())
@@ -77,7 +90,11 @@ function parseArgs(argv: string[]) {
 
 function main(): void {
   const opts = parseArgs(process.argv.slice(2))
-  const { targets, errors } = resolveTestTargets(opts.models, { all: opts.all })
+  const { targets, errors } = resolveTestTargets(opts.models, {
+    all: opts.all,
+    libraryPaths: opts.libraryPaths,
+    strictClean: opts.strictClean,
+  })
 
   const reports: ModelTestReport[] = errors.map(e => ({
     name: e.arg,

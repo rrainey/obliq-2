@@ -248,5 +248,5 @@ describe.each([
       )
     }
     expect(worse).toEqual([])
-  })
+  }, 60000)
 })

@@ -23,6 +23,7 @@ export function useWireValidation(
   const [allWarnings, setAllWarnings] = useState<TypeCompatibilityError[]>([])
   const [isValidating, setIsValidating] = useState(false)
   const sheets = useModelStore(state => state.sheets)
+  const componentSnapshots = useModelStore(state => state.componentSnapshots)
 
   // Memoize the validation function
 const validate = useMemo(() => {
@@ -69,7 +70,7 @@ const validate = useMemo(() => {
       setIsValidating(false)
     }
   }
-}, [blocks, wires, sheets])
+  }, [blocks, wires, sheets, componentSnapshots])
 
   // Run validation when blocks or wires change
   useEffect(() => {

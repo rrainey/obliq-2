@@ -17,7 +17,11 @@ import { DataStoreDeclaration, refineDataStoreTypes } from '@/lib/dataStoreUtils
 import { SubsystemCodeGenerator, SubsystemCodeResult } from './SubsystemCodeGenerator'
 import type { SubsystemInfo } from './SubsystemInfo'
 import { generateDebugMathPreamble } from './DebugMathRuntime'
-import { generateAssertFunctions, reportedAssertBlocks, unsupportedAssertBlocks } from './AssertResults'
+import {
+  collectAllAssertEntries,
+  generateAssertFunctions,
+  unsupportedAssertBlocks
+} from './AssertResults'
 import { hasModelReferences, ModelReferenceError } from '@/lib/modelReferences'
 
 /**
@@ -196,7 +200,7 @@ export class CodeGenerator {
             continue
           }
           emittedModules.add(modKey)
-          const subGenerator = new SubsystemCodeGenerator(subInfo)
+          const subGenerator = new SubsystemCodeGenerator(subInfo, { asserts: this.options.asserts })
           const subResult = subGenerator.generate()
           subsystemFiles.push(subResult)
 
@@ -261,10 +265,10 @@ export class CodeGenerator {
     // Includes
     source += `#include "${modelName}.h"\n`
     source += '#include <string.h>\n'
+    source += '#include <stdlib.h>\n'
     source += '#include <math.h>\n'
     if (this.options.debugMath) {
       source += '#include <stdio.h>\n'
-      source += '#include <stdlib.h>\n'
     }
     source += '\n'
 
@@ -345,7 +349,7 @@ export class CodeGenerator {
 
     // Assert results table (inside #ifdef OBLIQ_ASSERTS)
     source += '\n'
-    source += generateAssertFunctions(modelName, reportedAssertBlocks(model))
+    source += generateAssertFunctions(modelName, collectAllAssertEntries(model))
 
     // Optional main function
     if (this.options.generateMain) {
@@ -516,8 +520,16 @@ export class CodeGenerator {
             c.targetPortIndex === port.index
         )
         if (!wire) continue
-        const srcType = typeMap.get(wire.sourceBlockId)
-        if (srcType && srcType !== 'double') {
+        // For multi-output sources (especially segregated subsystems), resolve the
+        // specific source port's type rather than port 0 from typeMap.get(blockId).
+        const srcSub = (model.segregatedSubsystems || []).find(
+          (s: any) => s.subsystemId === wire.sourceBlockId
+        )
+        const srcType = srcSub
+          ? srcSub.outputPorts?.[wire.sourcePortIndex]?.dataType
+          : (typeMap.get(`${wire.sourceBlockId}:${wire.sourcePortIndex}`) ||
+              typeMap.get(wire.sourceBlockId))
+        if (srcType && srcType !== 'double' && (!port.dataType || port.dataType === 'double')) {
           port.dataType = srcType
         }
 

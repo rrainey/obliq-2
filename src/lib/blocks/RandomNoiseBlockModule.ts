@@ -21,7 +21,8 @@
 // RK4 minor stages do not evaluate this block.
 
 import { BlockData } from '@/components/BlockNode'
-import { IBlockModule, BlockModuleUtils } from './BlockModule'
+import { IBlockModule, BlockModuleUtils, CodeGenContext } from './BlockModule'
+import { resolveScalarParamExpr } from './paramExpr'
 
 type NumOrVec = number | number[]
 
@@ -58,10 +59,31 @@ export class RandomNoiseBlockModule implements IBlockModule {
     return `{ ${values.map(RandomNoiseBlockModule.cLiteral).join(', ')} }`
   }
 
-  private static seedOf(block: BlockData): string {
-    const raw = Number(block.parameters?.seed ?? 1)
-    const seed = Number.isFinite(raw) ? Math.trunc(Math.abs(raw)) : 1
+  private static seedOf(block: BlockData, allowedParams?: string[]): string {
+    const raw = block.parameters?.seed
+    if (typeof raw === 'string' && raw.trim() !== '' && !Number.isFinite(Number(raw.trim()))) {
+      const spec = resolveScalarParamExpr(raw, 1, allowedParams)
+      return `(unsigned long long)llabs((long long)(${spec.expr}))`
+    }
+    const num = Number(raw ?? 1)
+    const seed = Number.isFinite(num) ? Math.trunc(Math.abs(num)) : 1
     return `${seed.toFixed(0)}ULL`
+  }
+
+  private static elementExprs(
+    value: unknown,
+    width: number,
+    fallback: number,
+    allowedParams?: string[]
+  ): { exprs: string[]; hasParam: boolean } {
+    let hasParam = false
+    const exprs = Array.from({ length: width }, (_, i) => {
+      const v = Array.isArray(value) ? value[i] ?? value[value.length - 1] : value
+      const spec = resolveScalarParamExpr(v, fallback, allowedParams)
+      if (spec.isParam) hasParam = true
+      return spec.expr
+    })
+    return { exprs, hasParam }
   }
 
   private dataTypeOf(block: BlockData): string {
@@ -70,7 +92,12 @@ export class RandomNoiseBlockModule implements IBlockModule {
     return info.isArray && info.arraySize ? `double[${info.arraySize}]` : 'double'
   }
 
-  generateComputation(block: BlockData, _inputs: string[]): string {
+  generateComputation(
+    block: BlockData,
+    _inputs: string[],
+    _inputTypes?: string[],
+    context?: CodeGenContext
+  ): string {
     const name = BlockModuleUtils.sanitizeIdentifier(block.name)
     const outputName = `model->signals.${name}`
     const st = `model->states.${name}`
@@ -80,11 +107,17 @@ export class RandomNoiseBlockModule implements IBlockModule {
     const useDensity = block.parameters?.amplitudeMode === 'density'
     const sampleTime = RandomNoiseBlockModule.sampleTimeOf(block)
 
-    const means = RandomNoiseBlockModule.elementValues(block.parameters?.mean as NumOrVec, width, 0)
-    const amps = RandomNoiseBlockModule.elementValues(
+    const meanSpec = RandomNoiseBlockModule.elementExprs(
+      block.parameters?.mean as NumOrVec,
+      width,
+      0,
+      context?.parameterNames
+    )
+    const ampSpec = RandomNoiseBlockModule.elementExprs(
       (useDensity ? block.parameters?.noiseDensity : block.parameters?.stdDev) as NumOrVec,
       width,
-      useDensity ? 0 : 1
+      useDensity ? 0 : 1,
+      context?.parameterNames
     )
 
     const tsExpr = sampleTime > 0 ? RandomNoiseBlockModule.cLiteral(sampleTime) : 'model->dt'
@@ -95,8 +128,8 @@ export class RandomNoiseBlockModule implements IBlockModule {
 
     let code = `    // Random Noise: ${block.name} (${gaussian ? 'gaussian' : 'uniform'}${sampleTime > 0 ? `, Ts=${sampleTime}` : ''})\n`
     code += `    {\n`
-    code += `        static const double rn_mean[${width}] = ${RandomNoiseBlockModule.cArray(means)};\n`
-    code += `        static const double rn_amp[${width}] = ${RandomNoiseBlockModule.cArray(amps)};\n`
+    code += `        ${meanSpec.hasParam ? 'const' : 'static const'} double rn_mean[${width}] = { ${meanSpec.exprs.join(', ')} };\n`
+    code += `        ${ampSpec.hasParam ? 'const' : 'static const'} double rn_amp[${width}] = { ${ampSpec.exprs.join(', ')} };\n`
     code += `        unsigned long long rn_n = ${periodExpr};\n`
     code += `        if (rn_n < 1ULL) rn_n = 1ULL;\n`
     code += `        if (${st}_drawn_tick != (long long)model->sample_tick &&\n`
@@ -162,10 +195,15 @@ export class RandomNoiseBlockModule implements IBlockModule {
     ]
   }
 
-  generateInitialization(block: BlockData): string {
+  generateInitialization(
+    block: BlockData,
+    _outputType?: string,
+    _initSignalExpr?: string,
+    context?: CodeGenContext
+  ): string {
     const name = BlockModuleUtils.sanitizeIdentifier(block.name)
     let code = `    // Initialize random noise: ${block.name}\n`
-    code += `    model->states.${name}_rng = ${RandomNoiseBlockModule.seedOf(block)};\n`
+    code += `    model->states.${name}_rng = ${RandomNoiseBlockModule.seedOf(block, context?.parameterNames)};\n`
     code += `    model->states.${name}_drawn_tick = -1; /* first draw on the first evaluation */\n`
     return code
   }

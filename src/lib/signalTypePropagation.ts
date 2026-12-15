@@ -7,7 +7,14 @@ import { BlockModuleFactory } from '@/lib/blocks/BlockModuleFactory'
 import { collectSheetsRecursive } from './sheetLabelUtils'
 import { collectAllBlocksFromSheets, isSubsystemLike, isSubsystemReference, resolveSubsystemSheets } from './subsystemReference'
 import { isModelReference } from './modelReferences'
-import { expandedInnerBlocks, expandedReferenceSheets } from './referencedModels'
+import { isLibraryComponentRef } from './externalReferences'
+import {
+  componentSnapshotForBlock,
+  expandedComponentSnapshotSheets,
+  expandedInnerBlocks,
+  expandedReferenceSheets,
+} from './referencedModels'
+import { resolveSheetPortNames } from './portResolution'
 
 /**
  * Every block of the model while a propagation runs, so a subsystem reference
@@ -23,12 +30,30 @@ function subsystemSheets(block: BlockData): any[] {
   if (isModelReference(block)) return expandedReferenceSheets(block)
   const own = block.parameters?.sheets
   if (Array.isArray(own) && own.length > 0) return own
+  if (isLibraryComponentRef(block)) {
+    const snapSheets = expandedComponentSnapshotSheets(block)
+    if (snapSheets.length > 0) return snapSheets
+  }
   if (isSubsystemReference(block) && modelBlocksForReferences) {
     const found = resolveSubsystemSheets(block, modelBlocksForReferences)
     // A reference inside a model reference: its definition is in the expanded copy
     return found.length > 0 ? found : resolveSubsystemSheets(block, expandedInnerBlocks() as BlockData[])
   }
   return Array.isArray(own) ? own : []
+}
+
+function getDeclaredOutputPortSpecType(block: BlockData, outputPortName: string): string | null {
+  const fromBlock = block.parameters?.outputPortSpecs as Array<{ name?: string; dataType?: string }> | undefined
+  if (Array.isArray(fromBlock)) {
+    const spec = fromBlock.find((s) => s?.name === outputPortName)
+    if (spec?.dataType) return spec.dataType
+  }
+  const fromSnap = componentSnapshotForBlock(block)?.outputPortSpecs
+  if (Array.isArray(fromSnap)) {
+    const spec = fromSnap.find((s) => s?.name === outputPortName)
+    if (spec?.dataType) return spec.dataType
+  }
+  return null
 }
 
 /** Run `fn` with `blocks` available for reference resolution, unless an outer call already set them. */
@@ -1434,8 +1459,13 @@ function getSubsystemOutputType(
 ): string | null {
   debugLog(`  getSubsystemOutputType: subsystem="${subsystemBlock.name}", port="${outputPortName}"`)
 
+  const declaredContractType = getDeclaredOutputPortSpecType(subsystemBlock, outputPortName)
   const sheets = subsystemSheets(subsystemBlock)
   if (sheets.length === 0) {
+    if (declaredContractType) {
+      debugLog(`    Using outputPortSpecs contract type: ${declaredContractType}`)
+      return declaredContractType
+    }
     debugLog(`    FAIL: No sheets in subsystem parameters`)
     return null
   }
@@ -1489,9 +1519,9 @@ function getSubsystemOutputType(
           }
 
           if (sourceType) {
-            const declared = block.parameters?.dataType as string | undefined
+            const declared = (block.parameters?.dataType as string | undefined) || declaredContractType || undefined
             // Unresolved From/Goto often types as scalar double while the Outport
-            // correctly declares double[3]/[4][1]. Prefer the richer declared type.
+            // or component port contract declares double[3]/[4][1]. Prefer the richer declared type.
             if (
               declared &&
               declared.includes('[') &&
@@ -1508,13 +1538,22 @@ function getSubsystemOutputType(
           debugLog(`    FAIL: No wire connecting to output_port input`)
         }
 
-        // Fallback: declared dataType (segregated / explicit ports)
+        // Fallback: declared dataType (segregated / explicit ports / component contract)
         if (block.parameters?.dataType) {
           debugLog(`    Using explicit dataType fallback: ${block.parameters.dataType}`)
           return block.parameters.dataType
         }
+        if (declaredContractType) {
+          debugLog(`    Using outputPortSpecs contract fallback: ${declaredContractType}`)
+          return declaredContractType
+        }
       }
     }
+  }
+
+  if (declaredContractType) {
+    debugLog(`    Using outputPortSpecs contract fallback (no matching output_port block): ${declaredContractType}`)
+    return declaredContractType
   }
 
   debugLog(`    FAIL: No matching output_port found for "${outputPortName}"`)
@@ -1522,11 +1561,14 @@ function getSubsystemOutputType(
 }
 
 export function propagateSignalTypesMultiSheet(
-  sheets: Array<{ blocks: BlockData[], connections: WireData[] }>
+  sheets: Array<{ id?: string; blocks: BlockData[], connections: WireData[] }>
 ): TypePropagationResult {
+  const { sheets: resolved } = resolveSheetPortNames(
+    sheets.map((s, i) => ({ ...s, id: s.id ?? `sheet_${i}` }))
+  )
   return withModelBlocks(
-    () => collectAllBlocksFromSheets(sheets),
-    () => propagateAllSheets(sheets)
+    () => collectAllBlocksFromSheets(resolved),
+    () => propagateAllSheets(resolved)
   )
 }
 
@@ -2301,7 +2343,9 @@ function getBlockOutputPortCount(block: BlockData): number {
       return 0
     case 'subsystem':
     case 'for_iterator_subsystem':
-      return block.parameters?.outputPorts?.length || 1
+      if (Array.isArray(block.parameters?.outputPorts)) return block.parameters.outputPorts.length
+      if (Array.isArray(block.parameters?.outputPortSpecs)) return block.parameters.outputPortSpecs.length
+      return 1
     case 'sheet_label_sink':
       return 0
     case 'sheet_label_source':
@@ -2402,7 +2446,9 @@ function getBlockInputPortCount(block: BlockData): number {
     case 'for_iterator_subsystem':
       // Don't count enable port in regular input count
       // A subsystem may have no inputs (e.g. a signal generator)
-      return Array.isArray(block.parameters?.inputPorts) ? block.parameters.inputPorts.length : 1
+      if (Array.isArray(block.parameters?.inputPorts)) return block.parameters.inputPorts.length
+      if (Array.isArray(block.parameters?.inputPortSpecs)) return block.parameters.inputPortSpecs.length
+      return 1
     case 'sheet_label_sink':
       return 1
     case 'sheet_label_source':

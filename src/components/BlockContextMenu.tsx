@@ -7,6 +7,7 @@ import { BlockData } from './BlockNode'
 import { Sheet } from '@/lib/modelStore'
 import { isResizable } from '@/lib/blocks/resizableBlocks'
 import { modelRefOf } from '@/lib/modelReferences'
+import { externalRefOf, isLibraryComponentRef } from '@/lib/externalReferences'
 import { isSubsystemLike } from '@/lib/subsystemReference'
 import { modelEditorUrl } from './ModelReferenceConfig'
 
@@ -26,6 +27,10 @@ interface BlockContextMenuProps {
   /** Flip or unflip the block (inputs on the right, outputs on the left). */
   onToggleFlip?: (blockId: string) => void
   onSheetNavigate: (sheetId: string) => void
+  /** Extract a local subsystem into a reusable library component. */
+  onExtractToLibrary?: (blockId: string) => void
+  /** Open a read-only preview of a library component's internal sheets. */
+  onPeekLibraryComponent?: (blockId: string) => void
 }
 
 export default function BlockContextMenu({
@@ -43,6 +48,8 @@ export default function BlockContextMenu({
   onToggleShowName,
   onToggleFlip,
   onSheetNavigate,
+  onExtractToLibrary,
+  onPeekLibraryComponent,
   ...props
 }: BlockContextMenuProps) {
   const menuRef = useRef<HTMLDivElement>(null)
@@ -92,6 +99,46 @@ export default function BlockContextMenu({
       >
         Properties...
       </button>
+
+      {/* A library component opens in Authoring Mode or read-only Peek Inside */}
+      {isLibraryComponentRef(block) && (() => {
+        const ref = externalRefOf(block)
+        if (!ref || ref.kind !== 'library') return null
+        return (
+          <>
+            {onPeekLibraryComponent && (
+              <button
+                className="w-full px-4 py-2 text-left text-sm text-gray-700 dark:text-gray-200 hover:bg-gray-100 dark:hover:bg-gray-700"
+                onClick={() => onPeekLibraryComponent(block.id)}
+              >
+                Peek Inside (Read-Only)
+              </button>
+            )}
+            <button
+              className="w-full px-4 py-2 text-left text-sm text-gray-700 dark:text-gray-200 hover:bg-gray-100 dark:hover:bg-gray-700"
+              onClick={() => {
+                window.open(
+                  `/libraries/${encodeURIComponent(ref.libraryId)}/components/${encodeURIComponent(ref.componentId)}`,
+                  '_blank',
+                  'noopener'
+                )
+              }}
+            >
+              Open in Authoring Mode ↗
+            </button>
+          </>
+        )
+      })()}
+
+      {/* Local subsystem: Extract to Library Component */}
+      {isSubsystem && hasSheets && !modelRefOf(block) && !isLibraryComponentRef(block) && onExtractToLibrary && (
+        <button
+          className="w-full px-4 py-2 text-left text-sm text-violet-700 dark:text-violet-300 hover:bg-gray-100 dark:hover:bg-gray-700"
+          onClick={() => onExtractToLibrary(block.id)}
+        >
+          Extract to Library Component…
+        </button>
+      )}
 
       {/* A model reference opens its model in a new tab */}
       {modelRefOf(block) && (

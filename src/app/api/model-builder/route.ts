@@ -58,6 +58,14 @@ import {
   handleUpdateBlockParameter,
   handleDeleteBlockParameter
 } from './handlers/block-parameter';
+import {
+  handleListLibraries,
+  handleGetComponent,
+  handleAddComponentReference,
+  handleUpgradeComponentReference,
+  handleSwapComponentReference,
+  handleHydrateComponents
+} from './handlers/block/component-reference';
 
 // Action → handler tables, per HTTP method
 const GET_HANDLERS: Record<string, ActionHandler> = {
@@ -73,7 +81,10 @@ const GET_HANDLERS: Record<string, ActionHandler> = {
   [ModelBuilderActions.LIST_PARAMETERS]: handleListParameters,
   // Block parameter operations (subsystem parameters)
   [ModelBuilderActions.LIST_BLOCK_PARAMETERS]: handleListBlockParameters,
-  [ModelBuilderActions.GET_BLOCK_PARAMETER]: handleGetBlockParameter
+  [ModelBuilderActions.GET_BLOCK_PARAMETER]: handleGetBlockParameter,
+  // Component library operations
+  [ModelBuilderActions.LIST_LIBRARIES]: handleListLibraries,
+  [ModelBuilderActions.GET_COMPONENT]: handleGetComponent
 };
 
 const POST_HANDLERS: Record<string, ActionHandler> = {
@@ -88,7 +99,10 @@ const POST_HANDLERS: Record<string, ActionHandler> = {
   // Creates or updates a model parameter
   [ModelBuilderActions.SET_PARAMETER]: handleSetParameter,
   // Add subsystem parameter
-  [ModelBuilderActions.ADD_BLOCK_PARAMETER]: handleAddBlockParameter
+  [ModelBuilderActions.ADD_BLOCK_PARAMETER]: handleAddBlockParameter,
+  // Component library operations
+  [ModelBuilderActions.ADD_COMPONENT_REFERENCE]: handleAddComponentReference,
+  [ModelBuilderActions.HYDRATE_COMPONENTS]: handleHydrateComponents
 };
 
 const PUT_HANDLERS: Record<string, ActionHandler> = {
@@ -99,7 +113,10 @@ const PUT_HANDLERS: Record<string, ActionHandler> = {
   [ModelBuilderActions.UPDATE_BLOCK_POSITION]: handleUpdateBlockPosition,
   [ModelBuilderActions.RENAME_SHEET]: handleRenameSheet,
   // Update subsystem parameter
-  [ModelBuilderActions.UPDATE_BLOCK_PARAMETER]: handleUpdateBlockParameter
+  [ModelBuilderActions.UPDATE_BLOCK_PARAMETER]: handleUpdateBlockParameter,
+  // Component library operations
+  [ModelBuilderActions.UPGRADE_COMPONENT_REFERENCE]: handleUpgradeComponentReference,
+  [ModelBuilderActions.SWAP_COMPONENT_REFERENCE]: handleSwapComponentReference
 };
 
 async function handleDeleteModel(ctx: HandlerContext): Promise<NextResponse> {

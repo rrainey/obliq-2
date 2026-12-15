@@ -14,6 +14,9 @@ import {
   isModelReference,
   modelRefOf,
 } from '@/lib/modelReferences'
+import { externalRefOf, isLibraryComponentRef } from '@/lib/externalReferences'
+import { makeSnapshotKey } from '@/lib/libraries/types'
+import type { EmbeddedComponentSnapshot } from '@/lib/modelSchema'
 
 export type ReferencedModelStatus = 'loading' | 'ok' | 'missing' | 'error'
 
@@ -123,4 +126,51 @@ export function expandedReferenceSheets(block: any): any[] {
 /** Blocks inside the model references expanded so far. */
 export function expandedInnerBlocks(): any[] {
   return [...innerBlocks.values()]
+}
+
+// ---------------------------------------------------------------------------
+// Published embedded library component snapshots for type propagation
+
+let componentSnapshots: Record<string, EmbeddedComponentSnapshot> = {}
+let componentSnapshotRevision = 0
+
+/** Publishes the active model's embedded library component snapshots (called by the model store). */
+export function publishComponentSnapshots(
+  next: Record<string, EmbeddedComponentSnapshot> | undefined | null
+): void {
+  componentSnapshots = next && typeof next === 'object' ? { ...next } : {}
+  componentSnapshotRevision++
+}
+
+/** Look up the published embedded snapshot for a library component block, if available. */
+export function componentSnapshotForBlock(block: any): EmbeddedComponentSnapshot | undefined {
+  if (!isLibraryComponentRef(block)) return undefined
+  const ref = externalRefOf(block)
+  if (!ref || ref.kind !== 'library') return undefined
+
+  if (ref.snapshotKey && componentSnapshots[ref.snapshotKey]) {
+    return componentSnapshots[ref.snapshotKey]
+  }
+  const directKey = makeSnapshotKey(ref.libraryId, ref.componentId, ref.commit || 'local-dirty')
+  if (componentSnapshots[directKey]) {
+    return componentSnapshots[directKey]
+  }
+
+  let fallback: EmbeddedComponentSnapshot | undefined
+  for (const snap of Object.values(componentSnapshots)) {
+    if (snap.libraryId !== ref.libraryId || snap.componentId !== ref.componentId) continue
+    if (ref.commit && snap.commit === ref.commit) return snap
+    if (!fallback) fallback = snap
+  }
+  return fallback
+}
+
+/**
+ * The internal sheets of a library component reference from its published
+ * embedded snapshot. Empty when no snapshot is published for this component.
+ */
+export function expandedComponentSnapshotSheets(block: any): any[] {
+  void componentSnapshotRevision
+  const snap = componentSnapshotForBlock(block)
+  return Array.isArray(snap?.sheets) ? snap.sheets : []
 }
