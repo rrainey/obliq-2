@@ -33,11 +33,11 @@ function fly(name: string, opts: { sticks?: StickProfile; initialAltitude?: numb
     fpvg_${name}_step(&model);
     if (i % 4) continue;
     const fpvg_${name}_outputs_t *o = &model.outputs;
-    printf("%.6f %.12g %.12g %.12g", model.time - model.dt, o->pos_ned[2], o->vel_ned[2], hypot(o->vel_ned[0], o->vel_ned[1]));
-    for (int k = 0; k < 3; ++k) printf(" %.9g", o->euler[k] * ${R2D});
+    printf("%.6f %.12g %.12g %.12g", model.time - model.dt, o->pos_ned_m[2], o->vel_ned_mps[2], hypot(o->vel_ned_mps[0], o->vel_ned_mps[1]));
+    for (int k = 0; k < 3; ++k) printf(" %.9g", o->euler_rad[k] * ${R2D});
     for (int k = 0; k < 4; ++k) printf(" %.9g", o->motor_cmd[k]);
-    for (int k = 0; k < 3; ++k) printf(" %.9g", o->accel[k]);
-    printf(" %.9g\\n", o->alt_est);
+    for (int k = 0; k < 3; ++k) printf(" %.9g", o->accel_mps2[k]);
+    printf(" %.9g\\n", o->alt_est_m);
   }
   return 0;
 `,

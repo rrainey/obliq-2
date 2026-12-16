@@ -59,10 +59,10 @@ typedef struct {
         return { name, cType: 'double', dims }
       }))
       const outputs = manifest.outputs.map((p: { name: string }) => p.name)
-      for (const name of ['gnss_pos', 'alt_est', 'fc_mode', 'fc_warnings', 'rescue_phase', 'home_distance_m']) {
+      for (const name of ['gnss_pos_m', 'alt_est_m', 'fc_mode', 'fc_warnings', 'rescue_phase', 'home_distance_m', 'gnss_track_deg', 'gnss_ground_speed_mps', 'gnss_track_valid']) {
         expect(outputs).toContain(name)
       }
-      expect(manifest.outputs.find((p: { name: string }) => p.name === 'gnss_pos')).toEqual({ name: 'gnss_pos', cType: 'double', dims: [3] })
+      expect(manifest.outputs.find((p: { name: string }) => p.name === 'gnss_pos_m')).toEqual({ name: 'gnss_pos_m', cType: 'double', dims: [3] })
       const pkg = JSON.parse(fs.readFileSync(path.join(root, 'package.json'), 'utf8'))
       expect(manifest.generator.name).toBe('obliq-2')
       expect(manifest.generator.version).toBe(pkg.version)

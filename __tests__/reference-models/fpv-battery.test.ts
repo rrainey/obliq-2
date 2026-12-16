@@ -35,8 +35,8 @@ function fly(name: string, sticks: StickProfile, seconds: number) {
     if (i % 10) continue;
     const fpvb_${name}_outputs_t *o = &model.outputs;
     printf("%.6f %.12g %.12g %.12g %.9g %.9g %.9g %.9g %.9g\\n", model.time - model.dt,
-      o->battery_voltage, o->battery_current, o->battery_soc,
-      o->motor_omega[0], o->motor_omega[1], o->motor_omega[2], o->motor_omega[3], o->vel_ned[2]);
+      o->battery_V, o->battery_A, o->battery_soc,
+      o->motor_omega_radps[0], o->motor_omega_radps[1], o->motor_omega_radps[2], o->motor_omega_radps[3], o->vel_ned_mps[2]);
   }
   return 0;
 `,

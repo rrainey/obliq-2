@@ -44,7 +44,7 @@ function run(sticks: StickProfile, seconds: number, conditions?: ConditionsProfi
     const ${name}_outputs_t *o = &model.outputs;
     printf("%d %.6f", i, model.time - model.dt);
     for (int k = 0; k < 6; ++k) printf(" %.17g", model.signals.Pilot_Sticks[k]);
-    for (int k = 0; k < 3; ++k) printf(" %.17g", o->pos_ned[k]);
+    for (int k = 0; k < 3; ++k) printf(" %.17g", o->pos_ned_m[k]);
     printf(" %g %g %g %g %.17g %.17g\\n", o->fc_armed, o->fc_angle_mode, o->fc_airmode, o->home_valid, o->home_distance_m, o->home_bearing_deg);
   }
   return 0;

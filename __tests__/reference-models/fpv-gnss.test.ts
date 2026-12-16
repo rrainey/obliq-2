@@ -49,10 +49,10 @@ function run(sticks: StickProfile, seconds: number, opts: { ideal?: boolean; con
     ${name}_step(&model);
     const ${name}_outputs_t *o = &model.outputs;
     printf("%d", i);
-    for (int k = 0; k < 3; ++k) printf(" %.17g", o->pos_ned[k]);
-    for (int k = 0; k < 3; ++k) printf(" %.17g", o->vel_ned[k]);
-    for (int k = 0; k < 3; ++k) printf(" %.17g", o->gnss_pos[k]);
-    for (int k = 0; k < 3; ++k) printf(" %.17g", o->gnss_vel_ned[k]);
+    for (int k = 0; k < 3; ++k) printf(" %.17g", o->pos_ned_m[k]);
+    for (int k = 0; k < 3; ++k) printf(" %.17g", o->vel_ned_mps[k]);
+    for (int k = 0; k < 3; ++k) printf(" %.17g", o->gnss_pos_m[k]);
+    for (int k = 0; k < 3; ++k) printf(" %.17g", o->gnss_vel_ned_mps[k]);
     for (int k = 0; k < 3; ++k) printf(" %.17g", o->gnss_fix[k]);
     printf("\\n");
   }

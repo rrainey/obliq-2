@@ -44,6 +44,7 @@ Use these suffixes:
 | millisecond | `_msec` | milliampere hour | `_mAh` |
 | kilogram | `_kg` | hertz | `_Hz` |
 | microsecond | `_us` | percent | `_pct` |
+| microtesla | `_uT` | | |
 
 Rules:
 - Each suffix has one meaning. Do not use `_ms`: it can mean milliseconds or metres per second.

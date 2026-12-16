@@ -42,6 +42,7 @@ const UNIT_SUFFIXES: Array<[string, string]> = [
   ['_kg', 'kg'],
   ['_Hz', 'Hz'],
   ['_us', 'us'],
+  ['_uT', 'uT'],
   ['_m', 'm'],
   ['_N', 'N'],
   ['_s', 's'],

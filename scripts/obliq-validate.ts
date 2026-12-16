@@ -143,20 +143,36 @@ function main(): void {
   if (errors.length === 0 && hasExternalReferences(sheetsForTypes)) {
     const storage = openStorage(undefined, { referenceModelsDir: null })
     try {
+      const siblingByName = new Map<string, { name: string; data: any }>()
+      const dir = path.dirname(filePath)
+      try {
+        for (const entry of fs.readdirSync(dir)) {
+          if (!entry.endsWith('.json')) continue
+          const full = path.join(dir, entry)
+          if (full === filePath) continue
+          try {
+            const parsed = parseModelDocument(fs.readFileSync(full, 'utf8'), full)
+            if (parsed.name) siblingByName.set(parsed.name, { name: parsed.name, data: parsed.data })
+            siblingByName.set(path.basename(entry, '.json'), { name: parsed.name || path.basename(entry, '.json'), data: parsed.data })
+          } catch {
+            // Skip non-model JSON files in the same folder
+          }
+        }
+      } catch {
+        // Ignore directory read errors
+      }
+
       const siblingLoader = (ref: { modelId: string; version: number | null; name?: string }) => {
-        const dir = path.dirname(filePath)
-        const candidates = [
-          ref.name ? path.join(dir, `${ref.name}.json`) : null,
-          path.join(dir, `${ref.modelId}.json`),
-        ].filter((p): p is string => Boolean(p && fs.existsSync(p)))
-        if (candidates.length > 0) {
-          const parsed = parseModelDocument(fs.readFileSync(candidates[0]!, 'utf8'), candidates[0]!)
+        const hit =
+          (ref.name && siblingByName.get(ref.name)) ||
+          siblingByName.get(ref.modelId)
+        if (hit) {
           return {
             id: ref.modelId,
-            name: parsed.name || ref.name || ref.modelId,
+            name: hit.name,
             version: ref.version,
             hash: '',
-            data: parsed.data,
+            data: hit.data,
           }
         }
         return storageModelLoader(storage)(ref)

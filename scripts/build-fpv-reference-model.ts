@@ -783,7 +783,7 @@ export const VEHICLE_INPUTS: Array<[string, string]> = [
   ['grid_convergence_deg', 'double'],
   ['rc_link_valid', 'double'],
   ['failsafe_procedure', 'double'],
-  ['wind_ned', 'double[3]'],
+  ['wind_ned_mps', 'double[3]'],
 ]
 
 /**
@@ -1031,7 +1031,7 @@ const MOTOR_SIZE = { width: 140, height: 80 }
 const FRAME_SIZE = { width: 160, height: 260 }
 const FC_SIZE = { width: 220, height: 180 }
 const SENSORS_SIZE = { width: 170, height: 150 }
-const FC_OUTPUTS = ['motors', 'setpoint', 'gyro_dps', 'euler_est', 'quat_est', 'heading_deg', 'fc_armed', 'fc_angle_mode', 'fc_airmode', 'home_valid', 'home_distance_m', 'home_bearing_deg', 'fc_mode', 'fc_warnings', 'failsafe_stage', 'alt_est', 'vario_est', 'gps_heading_ok', 'alt_hold_active', 'pos_hold_active', 'rescue_active', 'rescue_phase']
+const FC_OUTPUTS = ['motors', 'setpoint_dps', 'gyro_dps', 'euler_est_rad', 'quat_est', 'heading_deg', 'fc_armed', 'fc_angle_mode', 'fc_airmode', 'home_valid', 'home_distance_m', 'home_bearing_deg', 'fc_mode', 'fc_warnings', 'failsafe_stage', 'alt_est_m', 'vario_est_mps', 'gps_heading_ok', 'alt_hold_active', 'pos_hold_active', 'rescue_active', 'rescue_phase']
 
 // ---------------------------------------------------------------------------
 // Motor / ESC / propeller (one definition, referenced by the other three)
@@ -1039,7 +1039,7 @@ const FC_OUTPUTS = ['motors', 'setpoint', 'gyro_dps', 'euler_est', 'quat_est', '
 function buildMotorSheet(): SheetBuilder {
   const s = new SheetBuilder('motor', 'Motor')
   const cmd = s.input('cmd', 'double')
-  const volts = s.input('voltage', 'double')
+  const volts = s.input('voltage_V', 'double')
   const clamp = s.add('limit', 'CmdLimit', { lowerLimit: 0, upperLimit: 1 })
   s.wire(cmd, clamp)
   // The ESC's speed at a given command scales with supply voltage
@@ -1049,7 +1049,7 @@ function buildMotorSheet(): SheetBuilder {
   const omegaCmd = s.add('scale', 'OmegaMax', { gain: OMEGA_MAX / BATTERY.referenceVoltage })
   s.wire(cmdV, omegaCmd)
   // First-order rotor-speed lag: omega / omega_cmd = 1 / (tau s + 1)
-  const lag = s.add('transfer_function', 'MotorLag', { numerator: [1], denominator: [FPV.motorTau, 1] })
+  const lag = s.add('transfer_function', 'MotorLag_radps', { numerator: [1], denominator: [FPV.motorTau, 1] })
   s.wire(omegaCmd, lag)
   const sq = s.add('square', 'OmegaSq')
   s.wire(lag, sq)
@@ -1067,10 +1067,10 @@ function buildMotorSheet(): SheetBuilder {
   s.wire(lag, tw, 1)
   const power = s.add('scale', 'ElectricalPower', { gain: FPV.torqueToThrust / FPV.driveEfficiency })
   s.wire(tw, power)
-  s.output('omega', lag, 'double')
-  s.output('thrust', thrust, 'double')
-  s.output('omega_dot', accel, 'double')
-  s.output('power', power, 'double')
+  s.output('omega_radps', lag, 'double')
+  s.output('thrust_N', thrust, 'double')
+  s.output('omega_dot_radps2', accel, 'double')
+  s.output('power_W', power, 'double')
   return s
 }
 
@@ -1079,7 +1079,7 @@ function buildMotorSheet(): SheetBuilder {
 
 function buildBatterySheet(): SheetBuilder {
   const s = new SheetBuilder('battery', 'Battery')
-  const power = s.input('motor_power', 'double[4]')
+  const power = s.input('motor_power_W', 'double[4]')
   const b = BATTERY
   const total = s.add('sum', 'TotalPower', { signs: '+', numInputs: 1 })
   s.wire(power, total)
@@ -1106,8 +1106,8 @@ function buildBatterySheet(): SheetBuilder {
   // The motors read the previous step's voltage: a segregated subsystem counts
   // as direct feedthrough, so feeding them the current one would close an
   // algebraic loop (motor power -> current -> voltage -> motor speed)
-  s.output('voltage', vPrev, 'double')
-  s.output('current', current, 'double')
+  s.output('voltage_V', vPrev, 'double')
+  s.output('current_A', current, 'double')
   s.output('soc', soc, 'double')
   return s
 }
@@ -1132,9 +1132,9 @@ function buildFrameSheet(
 ): SheetBuilder {
   const s = new SheetBuilder('frame', 'Frame')
   const { mass, inertia, gravity, rotorXY, rotorYawSign, torqueToThrust, linearDrag } = FPV
-  const T = s.input('thrust', 'double[4]')
-  const rotorAccel = s.input('rotor_accel', 'double[4]')
-  const wind = s.input('wind_ned', 'double[3]')
+  const T = s.input('thrust_N', 'double[4]')
+  const rotorAccel = s.input('rotor_accel_radps2', 'double[4]')
+  const wind = s.input('wind_ned_mps', 'double[3]')
 
   // Rotor forces and moments from the four thrusts (allocation matrices)
   const Bf = s.constant('ThrustDirection', [[0, 0, 0, 0], [0, 0, 0, 0], [-1, -1, -1, -1]], 'double[3][4]')
@@ -1176,7 +1176,7 @@ function buildFrameSheet(
 
   // Translation: body-axis linear drag on the velocity through the air
   // (ground velocity minus wind), rotate to NED, add gravity
-  const vNed = s.add('integrator', 'v_ned', { initialValue: [0, 0, 0] })
+  const vNed = s.add('integrator', 'v_ned_mps', { initialValue: [0, 0, 0] })
   const vAir = s.add('sum', 'v_air', { signs: '+-', numInputs: 2 })
   s.wire(vNed, vAir, 0)
   s.wire(wind, vAir, 1)
@@ -1200,7 +1200,7 @@ function buildFrameSheet(
   s.wire(aForce, aNed, 0)
   s.wire(g, aNed, 1)
   s.wire(aNed, vNed)
-  const pNed = s.add('integrator', 'p_ned', { initialValue: initialPos })
+  const pNed = s.add('integrator', 'p_ned_m', { initialValue: initialPos })
   s.wire(vNed, pNed)
 
   // Ground contact (field plane at z = −elevationM): pushes up, never pulls;
@@ -1237,7 +1237,7 @@ function buildFrameSheet(
   s.wire(fBody, fSpecific)
 
   // Rotation: J w_dot = M - w x (J w)
-  const omega = s.add('integrator', 'omega_body', { initialValue: initialOmega })
+  const omega = s.add('integrator', 'omega_body_radps', { initialValue: initialOmega })
   const J = s.constant('Inertia', inertia, 'double[3]')
   const Jw = s.add('multiply', 'Jw', { numInputs: 2 })
   s.wire(J, Jw, 0)
@@ -1300,12 +1300,12 @@ function buildFrameSheet(
   const euler = s.add('orientation_conversion', 'Euler', { conversionType: 'quat_to_euler' })
   s.wire(qn, euler)
 
-  s.output('pos_ned', pNed, 'double[3]')
-  s.output('vel_ned', vNed, 'double[3]')
+  s.output('pos_ned_m', pNed, 'double[3]')
+  s.output('vel_ned_mps', vNed, 'double[3]')
   s.output('quat', qn, 'double[4][1]')
-  s.output('euler', euler, 'double[3]')
-  s.output('omega', omega, 'double[3]')
-  s.output('accel', fSpecific, 'double[3]')
+  s.output('euler_rad', euler, 'double[3]')
+  s.output('omega_radps', omega, 'double[3]')
+  s.output('accel_mps2', fSpecific, 'double[3]')
   return s
 }
 
@@ -1363,7 +1363,7 @@ function buildConditionsSheet(c: ConditionsProfile = {}): SheetBuilder {
   s.output('failsafe_procedure', scheduled(s, clock, 'FailsafeProcedure', c.failsafeProcedure ?? FAILSAFE_PROCEDURE.gpsRescue), 'double')
   const wind = s.add('mux', 'Wind', { rows: 3, cols: 1, baseType: 'double', outputType: 'double[3]' })
   ;(['north', 'east', 'down'] as const).forEach((axis, k) => s.wire(scheduled(s, clock, `Wind${axis[0]!.toUpperCase()}${axis.slice(1)}`, c.wind?.[axis] ?? 0), wind, k))
-  s.output('wind_ned', wind, 'double[3]')
+  s.output('wind_ned_mps', wind, 'double[3]')
   return s
 }
 
@@ -1406,8 +1406,8 @@ function corrupt(
  */
 function buildImuFrontEndSheet(withNoise: boolean, vibration?: VibrationOptions): SheetBuilder {
   const s = new SheetBuilder('imuFrontEnd', 'ImuFrontEnd')
-  let w = s.input('omega', 'double[3]')
-  let f = s.input('specific_force', 'double[3]')
+  let w = s.input('omega_radps', 'double[3]')
+  let f = s.input('specific_force_mps2', 'double[3]')
   if (vibration) {
     const V = SENSORS.vibration
     const omegaRef = 2 * Math.PI * V.refRotorHz
@@ -1489,8 +1489,8 @@ function buildImuSheet(ideal: boolean): SheetBuilder {
   const g = SENSORS.gyro, a = SENSORS.accel
   const gyro = corrupt(s, 'Gyro', w, 3, { bias: g.bias, lsb: g.lsb, range: g.range }, ideal)
   const acc = corrupt(s, 'Accel', f, 3, { bias: a.bias, lsb: a.lsb, range: a.range }, ideal)
-  s.output('gyro', gyro, 'double[3]')
-  s.output('accel', acc, 'double[3]')
+  s.output('gyro_radps', gyro, 'double[3]')
+  s.output('accel_mps2', acc, 'double[3]')
   return s
 }
 
@@ -1536,13 +1536,13 @@ function buildMagSheet(ideal: boolean): SheetBuilder {
   s.wire(cbn, body, 0)
   s.wire(field, body, 1)
   const out = corrupt(s, 'Mag', body, 3, { bias: m.hardIron, noise: { stdDev: m.noise, seed: m.seed }, lsb: m.lsb }, ideal)
-  s.output('mag', out, 'double[3]')
+  s.output('mag_uT', out, 'double[3]')
   return s
 }
 
 function buildBaroSheet(ideal: boolean, altitude0: number): SheetBuilder {
   const s = new SheetBuilder('baro', 'Barometer')
-  const pos = s.input('pos_ned', 'double[3]')
+  const pos = s.input('pos_ned_m', 'double[3]')
   const b = SENSORS.baro
   const down = s.add('selector', 'Down', { indices: [2] })
   s.wire(pos, down)
@@ -1554,7 +1554,7 @@ function buildBaroSheet(ideal: boolean, altitude0: number): SheetBuilder {
   const p = atm
   const pPort = 2 // Atmosphere outputs: T, a, P, rho
   if (ideal) {
-    s.output('pressure', p, 'double', pPort)
+    s.output('pressure_Pa', p, 'double', pPort)
     return s
   }
   const n = noise(s, 'BaroNoise', 1, { stdDev: b.noise, seed: b.seed })
@@ -1569,7 +1569,7 @@ function buildBaroSheet(ideal: boolean, altitude0: number): SheetBuilder {
   s.wire(sum, lag, 0)
   s.wire(prev, lag, 1)
   s.wire(lag, prev)
-  s.output('pressure', lag, 'double')
+  s.output('pressure_Pa', lag, 'double')
   return s
 }
 
@@ -1582,8 +1582,8 @@ function buildBaroSheet(ideal: boolean, altitude0: number): SheetBuilder {
 function buildGnssSheet(ideal: boolean, altitude0: number): SheetBuilder {
   const g = SENSORS.gnss
   const s = new SheetBuilder('gnss', 'GNSS')
-  const pos = s.input('pos_ned', 'double[3]')
-  const vel = s.input('vel_ned', 'double[3]')
+  const pos = s.input('pos_ned_m', 'double[3]')
+  const vel = s.input('vel_ned_mps', 'double[3]')
   const env = s.input('gnss_env', 'double[4]')
   const gamma = s.input('grid_convergence_deg', 'double')
   const R2D = 180 / Math.PI
@@ -1767,36 +1767,36 @@ function buildGnssSheet(ideal: boolean, altitude0: number): SheetBuilder {
   s.wire(track, trackPrev)
   const trackMag = s.add('evaluate', 'TrackMagnetic', { numInputs: 1, expression: `fmod(in(0) - ${SITE_FIELD.declinationDeg} + 360.0, 360.0)` })
   s.wire(track, trackMag)
-  const course = s.add('mux', 'GnssCourse', { rows: 4, cols: 1, baseType: 'double', outputType: 'double[4]' })
-  s.wire(track, course, 0)
-  s.wire(trackMag, course, 1)
-  s.wire(speed, course, 2)
-  s.wire(valid, course, 3)
+  const trackPair = s.add('mux', 'GnssTrack', { rows: 2, cols: 1, baseType: 'double', outputType: 'double[2]' })
+  s.wire(track, trackPair, 0)
+  s.wire(trackMag, trackPair, 1)
 
-  s.output('gnss_pos', posOutput, 'double[3]')
-  s.output('gnss_vel_ned', velOutput, 'double[3]')
+  s.output('gnss_pos_m', posOutput, 'double[3]')
+  s.output('gnss_vel_ned_mps', velOutput, 'double[3]')
   s.output('gnss_fix', fixOut, 'double[3]')
-  s.output('gnss_course', course, 'double[4]')
+  s.output('gnss_track_deg', trackPair, 'double[2]')
+  s.output('gnss_ground_speed_mps', speed, 'double')
+  s.output('gnss_track_valid', valid, 'double')
   return s
 }
 
 function buildSensorsSheet(mode: SensorMode, altitude0: number, magnetometer = true, vibration?: VibrationOptions): SheetBuilder {
   const ideal = mode !== 'modelled'
   const s = new SheetBuilder('sensors', 'Sensors')
-  const pos = s.input('pos_ned', 'double[3]')
+  const pos = s.input('pos_ned_m', 'double[3]')
   const quat = s.input('quat', 'double[4][1]')
-  const omega = s.input('omega', 'double[3]')
-  const force = s.input('specific_force', 'double[3]')
+  const omega = s.input('omega_radps', 'double[3]')
+  const force = s.input('specific_force_mps2', 'double[3]')
   const gamma = s.input('grid_convergence_deg', 'double')
-  const vel = s.input('vel_ned', 'double[3]')
+  const vel = s.input('vel_ned_mps', 'double[3]')
   const env = s.input('gnss_env', 'double[4]')
-  const imu = s.add('subsystem', 'IMU', { ...subsystem(['gyro_aaf_radps', 'accel_aaf_mps2'], ['gyro', 'accel'], buildImuSheet(ideal)), sampleTimeSec: SENSORS.imu.ts })
+  const imu = s.add('subsystem', 'IMU', { ...subsystem(['gyro_aaf_radps', 'accel_aaf_mps2'], ['gyro_radps', 'accel_mps2'], buildImuSheet(ideal)), sampleTimeSec: SENSORS.imu.ts })
   if (mode === 'ideal') {
     s.wire(omega, imu, 0)
     s.wire(force, imu, 1)
   } else {
     const frontEnd = s.add('subsystem', 'ImuFrontEnd', subsystem(
-      ['omega', 'specific_force', ...(vibration ? ['motor_omega_radps'] : [])], ['gyro_aaf_radps', 'accel_aaf_mps2'],
+      ['omega_radps', 'specific_force_mps2', ...(vibration ? ['motor_omega_radps'] : [])], ['gyro_aaf_radps', 'accel_aaf_mps2'],
       buildImuFrontEndSheet(mode === 'modelled', vibration)))
     s.wire(omega, frontEnd, 0)
     s.wire(force, frontEnd, 1)
@@ -1807,20 +1807,20 @@ function buildSensorsSheet(mode: SensorMode, altitude0: number, magnetometer = t
   // Without a magnetometer the output reads 0 (the estimator does not use it)
   let mag: string
   if (magnetometer) {
-    mag = s.add('subsystem', 'Magnetometer', { ...subsystem(['quat', 'grid_convergence_deg'], ['mag'], buildMagSheet(ideal)), sampleTimeSec: SENSORS.mag.ts })
+    mag = s.add('subsystem', 'Magnetometer', { ...subsystem(['quat', 'grid_convergence_deg'], ['mag_uT'], buildMagSheet(ideal)), sampleTimeSec: SENSORS.mag.ts })
     s.wire(quat, mag, 0)
     s.wire(gamma, mag, 1)
   } else {
     mag = s.constant('NoMagnetometer', [0, 0, 0], 'double[3]')
   }
-  const baro = s.add('subsystem', 'Barometer', { ...subsystem(['pos_ned'], ['pressure'], buildBaroSheet(ideal, altitude0)), sampleTimeSec: SENSORS.baro.ts })
+  const baro = s.add('subsystem', 'Barometer', { ...subsystem(['pos_ned_m'], ['pressure_Pa'], buildBaroSheet(ideal, altitude0)), sampleTimeSec: SENSORS.baro.ts })
   s.wire(pos, baro)
-  s.output('gyro', imu, 'double[3]', 0)
-  s.output('accel', imu, 'double[3]', 1)
-  s.output('mag', mag, 'double[3]')
-  s.output('pressure', baro, 'double')
+  s.output('gyro_radps', imu, 'double[3]', 0)
+  s.output('accel_mps2', imu, 'double[3]', 1)
+  s.output('mag_uT', mag, 'double[3]')
+  s.output('pressure_Pa', baro, 'double')
   const gnss = s.add('subsystem', 'GNSS', {
-    ...subsystem(['pos_ned', 'vel_ned', 'gnss_env', 'grid_convergence_deg'], GNSS_OUTPUTS, buildGnssSheet(ideal, altitude0)),
+    ...subsystem(['pos_ned_m', 'vel_ned_mps', 'gnss_env', 'grid_convergence_deg'], GNSS_OUTPUTS, buildGnssSheet(ideal, altitude0)),
     sampleTimeSec: SENSORS.gnss.ts,
   })
   s.wire(pos, gnss, 0)
@@ -1831,9 +1831,9 @@ function buildSensorsSheet(mode: SensorMode, altitude0: number, magnetometer = t
   return s
 }
 
-/** The GNSS receiver's outputs (Sensors outputs 4–7, published as vehicle outputs). */
-const GNSS_OUTPUTS = ['gnss_pos', 'gnss_vel_ned', 'gnss_fix', 'gnss_course']
-const GNSS_OUTPUT_TYPES = ['double[3]', 'double[3]', 'double[3]', 'double[4]']
+/** The GNSS receiver's outputs (Sensors outputs 4–9, published as vehicle outputs). */
+const GNSS_OUTPUTS = ['gnss_pos_m', 'gnss_vel_ned_mps', 'gnss_fix', 'gnss_track_deg', 'gnss_ground_speed_mps', 'gnss_track_valid']
+const GNSS_OUTPUT_TYPES = ['double[3]', 'double[3]', 'double[3]', 'double[2]', 'double', 'double']
 
 // ---------------------------------------------------------------------------
 // Estimators
@@ -1865,11 +1865,13 @@ const normalize = (s: SheetBuilder, name: string, v: string) => normalizeWithNor
  */
 function buildAttitudeEstimatorSheet(initialQuat: number[][], magnetometer: boolean): SheetBuilder {
   const s = new SheetBuilder('att', 'AttitudeEstimator')
-  const gyro = s.input('gyro', 'double[3]')
-  const acc = s.input('accel', 'double[3]')
-  const mag = s.input('mag', 'double[3]')
+  const gyro = s.input('gyro_radps', 'double[3]')
+  const acc = s.input('accel_mps2', 'double[3]')
+  const mag = s.input('mag_uT', 'double[3]')
   const gamma = s.input('grid_convergence_deg', 'double')
-  const course = s.input('gnss_course', 'double[4]')
+  const trackDeg = s.input('gnss_track_deg', 'double[2]')
+  const groundSpeed = s.input('gnss_ground_speed_mps', 'double')
+  const trackValid = s.input('gnss_track_valid', 'double')
   const fix = s.input('gnss_fix', 'double[3]')
   const yawStick = s.input('yaw_stick', 'double')
   const armed = s.input('armed', 'double')
@@ -1933,8 +1935,8 @@ function buildAttitudeEstimatorSheet(initialQuat: number[][], magnetometer: bool
   const C = ESTIMATOR.cog
   const D2R = Math.PI / 180, R2D = 180 / Math.PI
   const ts = FC.ts
-  const crs = s.add('demux', 'CourseSplit', { outputCount: 4, inputDimensions: [4] })
-  s.wire(course, crs)
+  const trk = s.add('demux', 'TrackSplit', { outputCount: 2, inputDimensions: [2] })
+  s.wire(trackDeg, trk)
   const fixSplit = s.add('demux', 'FixSplit', { outputCount: 3, inputDimensions: [3] })
   s.wire(fix, fixSplit)
   const eulerPrev = s.add('orientation_conversion', 'EulerPrev', { conversionType: 'quat_to_euler' })
@@ -1947,15 +1949,15 @@ function buildAttitudeEstimatorSheet(initialQuat: number[][], magnetometer: bool
   s.wire(fixSplit, cogAllowed, 2, 1)
   // The course in the grid frame (rad): true track − γ
   const cogGrid = s.add('evaluate', 'CourseGrid', { numInputs: 2, expression: `(in(0) - in(1)) * ${D2R}` })
-  s.wire(crs, cogGrid, 0, 0)
+  s.wire(trk, cogGrid, 0, 0)
   s.wire(gamma, cogGrid, 1)
   const snapDonePrev = s.add('unit_delay', 'CogSnapDonePrev', { initialValue: 0, sampleInterval: ts })
   // in(0) allowed, in(1) snapped before, in(2) ground speed, in(3) track valid
   const snapNow = s.add('evaluate', 'CogSnapNow', { numInputs: 4, expression: `(in(0) > 0.5 && in(1) < 0.5 && in(2) > ${C.snapSpeed} && in(3) > 0.5) ? 1.0 : 0.0` })
   s.wire(cogAllowed, snapNow, 0)
   s.wire(snapDonePrev, snapNow, 1)
-  s.wire(crs, snapNow, 2, 2)
-  s.wire(crs, snapNow, 3, 3)
+  s.wire(groundSpeed, snapNow, 2)
+  s.wire(trackValid, snapNow, 3)
   const snapDone = s.add('evaluate', 'CogSnapDone', { numInputs: 2, expression: 'fmax(in(0), in(1))' })
   s.wire(snapNow, snapDone, 0)
   s.wire(snapDonePrev, snapDone, 1)
@@ -1969,7 +1971,7 @@ function buildAttitudeEstimatorSheet(initialQuat: number[][], magnetometer: bool
   s.wire(ePrev, courseErr, 1, 2)
   // Gain: speed × yaw stick (negative-peak, released over yawReleaseS) × roll × nose-down pitch
   const speedF = s.add('evaluate', 'CogSpeedFactor', { numInputs: 1, expression: `(in(0) / ${C.speedRef} <= 1.0) ? (in(0) / ${C.speedRef}) * (in(0) / ${C.speedRef}) : fmin(in(0) / ${C.speedRef}, ${C.maxSpeedFactor}.0)` })
-  s.wire(crs, speedF, 0, 2)
+  s.wire(groundSpeed, speedF, 0)
   const kRel = ts / (C.yawReleaseS + ts)
   const yawPrev = s.add('unit_delay', 'CogYawFactorPrev', { initialValue: 1, sampleInterval: ts })
   const yawF = s.add('evaluate', 'CogYawFactor', { numInputs: 2, expression: `(pow(1.0 - fabs(in(0)), 5.0) < in(1)) ? pow(1.0 - fabs(in(0)), 5.0) : in(1) + ${kRel} * (pow(1.0 - fabs(in(0)), 5.0) - in(1))` })
@@ -2058,7 +2060,7 @@ function buildAttitudeEstimatorSheet(initialQuat: number[][], magnetometer: bool
   const euler = s.add('orientation_conversion', 'Euler', { conversionType: 'quat_to_euler' })
   s.wire(q, euler)
   s.output('quat', q, 'double[4][1]')
-  s.output('euler', euler, 'double[3]')
+  s.output('euler_rad', euler, 'double[3]')
   s.output('gps_heading_ok', headingOk, 'double')
   return s
 }
@@ -2076,8 +2078,8 @@ function buildAltitudeEstimatorSheet(altitude0: number, startArmed: boolean): Sh
   const A = ESTIMATOR.altitude
   const ts = A.ts
   const s = new SheetBuilder('alt', 'AltitudeEstimator')
-  const p = s.input('pressure', 'double')
-  const gnssPos = s.input('gnss_pos', 'double[3]')
+  const p = s.input('pressure_Pa', 'double')
+  const gnssPos = s.input('gnss_pos_m', 'double[3]')
   const gnssFix = s.input('gnss_fix', 'double[3]')
   const armed = s.input('armed', 'double')
   const fixSplit = s.add('demux', 'FixSplit', { outputCount: 3, inputDimensions: [3] })
@@ -2153,8 +2155,8 @@ function buildAltitudeEstimatorSheet(altitude0: number, startArmed: boolean): Sh
   s.wire(altPrev, deriv, 1)
   const vario = pt2('VarioLpf', deriv, A.varioLpfHz)
   void startArmed
-  s.output('alt_est', alt, 'double')
-  s.output('vario_est', vario, 'double')
+  s.output('alt_est_m', alt, 'double')
+  s.output('vario_est_mps', vario, 'double')
   return s
 }
 
@@ -2188,7 +2190,7 @@ function buildRatesSheet(): SheetBuilder {
     s.wire(split, ev, 0, i)
     s.wire(ev, setpoint, i)
   })
-  s.output('setpoint', setpoint, 'double[3]')
+  s.output('setpoint_dps', setpoint, 'double[3]')
   s.output('throttle', split, 'double', 3)
   return s
 }
@@ -2202,14 +2204,14 @@ function buildRatesSheet(): SheetBuilder {
 function buildAngleModeSheet(): SheetBuilder {
   const s = new SheetBuilder('angle', 'AngleMode')
   const sticks = s.input('sticks', 'double[8]')
-  const euler = s.input('euler_est', 'double[3]')
-  const acro = s.input('acro_setpoint', 'double[3]')
+  const euler = s.input('euler_est_rad', 'double[3]')
+  const acro = s.input('acro_setpoint_dps', 'double[3]')
   const posActive = s.input('pos_hold_active', 'double')
   const apInControl = s.input('autopilot_in_control', 'double')
-  const apAngle = s.input('autopilot_angle', 'double[2]')
+  const apAngle = s.input('autopilot_angle_deg', 'double[2]')
   const apSplit = s.add('demux', 'AutopilotAngleSplit', { outputCount: 2, inputDimensions: [2] })
   s.wire(apAngle, apSplit)
-  const rescueAngle = s.input('rescue_angle', 'double[2]')
+  const rescueAngle = s.input('rescue_angle_deg', 'double[2]')
   const rescueSplit = s.add('demux', 'RescueAngleSplit', { outputCount: 2, inputDimensions: [2] })
   s.wire(rescueAngle, rescueSplit)
   const split = s.add('demux', 'StickSplit', { outputCount: 8, inputDimensions: [8] })
@@ -2246,7 +2248,7 @@ function buildAngleModeSheet(): SheetBuilder {
   s.wire(acro, select, 0)
   s.wire(on, select, 1)
   s.wire(level, select, 2)
-  s.output('setpoint', select, 'double[3]')
+  s.output('setpoint_dps', select, 'double[3]')
   const modeFlag = s.add('evaluate', 'AngleModeFlag', { numInputs: 1, expression: '(in(0) > 0.5) ? 1.0 : 0.0' })
   s.wire(on, modeFlag)
   s.output('angle_mode', modeFlag, 'double')
@@ -2323,7 +2325,7 @@ function buildDynamicNotchSheet(): SheetBuilder {
  */
 function buildGyroFilterSheet(): SheetBuilder {
   const s = new SheetBuilder('gyro', 'GyroFilters')
-  const gyro = s.input('gyro', 'double[3]')
+  const gyro = s.input('gyro_radps', 'double[3]')
   const omega = s.input('motor_omega_radps', 'double[4]')
   let last = s.add('scale', 'RadToDeg', { gain: 180 / Math.PI })
   s.wire(gyro, last)
@@ -2359,16 +2361,16 @@ function buildGyroFilterSheet(): SheetBuilder {
  */
 function buildGyroDownsampleSheet(): SheetBuilder {
   const s = new SheetBuilder('gyroDownsample', 'GyroDownsample')
-  const gyro = s.input('gyro', 'double[3]')
+  const gyro = s.input('gyro_radps', 'double[3]')
   const lpf2 = pt1(s, 'GyroLPF2', FC.gyroLpfHz[1]!, SENSORS.imu.ts)
   s.wire(gyro, lpf2)
-  s.output('gyro_filtered', lpf2, 'double[3]')
+  s.output('gyro_filtered_radps', lpf2, 'double[3]')
   return s
 }
 
 function buildRatePidSheet(): SheetBuilder {
   const s = new SheetBuilder('pid', 'RatePID')
-  const sp = s.input('setpoint', 'double[3]')
+  const sp = s.input('setpoint_dps', 'double[3]')
   const gyro = s.input('gyro_dps', 'double[3]')
 
   const err = s.add('sum', 'RateError', { signs: '+-', numInputs: 2 })
@@ -2711,7 +2713,7 @@ function buildArmingSheet(startArmed: boolean): SheetBuilder {
 function buildHomeSheet(): SheetBuilder {
   const s = new SheetBuilder('home', 'Home')
   const armed = s.input('armed', 'double')
-  const pos = s.input('gnss_pos', 'double[3]')
+  const pos = s.input('gnss_pos_m', 'double[3]')
   const fix = s.input('gnss_fix', 'double[3]')
   const gamma = s.input('grid_convergence_deg', 'double')
   const fixSplit = s.add('demux', 'FixSplit', { outputCount: 3, inputDimensions: [3] })
@@ -2750,7 +2752,7 @@ function buildHomeSheet(): SheetBuilder {
   s.wire(home, homePrev)
 
   const vector = s.add('subsystem', 'HomeVector', {
-    ...subsystem(['home', 'valid', 'gnss_pos', 'grid_convergence_deg'], ['distance', 'bearing'], buildHomeVectorSheet()),
+    ...subsystem(['home_m', 'valid', 'gnss_pos_m', 'grid_convergence_deg'], ['distance_m', 'bearing_deg'], buildHomeVectorSheet()),
     sampleTimeSec: SENSORS.gnss.ts,
   })
   s.wire(home, vector, 0)
@@ -2766,9 +2768,9 @@ function buildHomeSheet(): SheetBuilder {
 /** Distance and true bearing from the vehicle to home, on each fix; 0 without a home. */
 function buildHomeVectorSheet(): SheetBuilder {
   const s = new SheetBuilder('homevec', 'HomeVector')
-  const home = s.input('home', 'double[2]')
+  const home = s.input('home_m', 'double[2]')
   const valid = s.input('valid', 'double')
-  const pos = s.input('gnss_pos', 'double[3]')
+  const pos = s.input('gnss_pos_m', 'double[3]')
   const gamma = s.input('grid_convergence_deg', 'double')
   const homeSplit = s.add('demux', 'HomeSplit', { outputCount: 2, inputDimensions: [2] })
   s.wire(home, homeSplit)
@@ -2790,8 +2792,8 @@ function buildHomeVectorSheet(): SheetBuilder {
   })
   wireAll(bearing)
   s.wire(gamma, bearing, 5)
-  s.output('distance', distance, 'double')
-  s.output('bearing', bearing, 'double')
+  s.output('distance_m', distance, 'double')
+  s.output('bearing_deg', bearing, 'double')
   return s
 }
 
@@ -2812,9 +2814,9 @@ function buildAltHoldSheet(startArmed: boolean, throttleMaxUs = FC.autopilot.thr
   const armed = s.input('armed', 'double')
   const stage = s.input('failsafe_stage', 'double')
   const procedure = s.input('failsafe_procedure', 'double')
-  const alt = s.input('alt_est', 'double')
-  const vario = s.input('vario_est', 'double')
-  const euler = s.input('euler_est', 'double[3]')
+  const alt = s.input('alt_est_m', 'double')
+  const vario = s.input('vario_est_mps', 'double')
+  const euler = s.input('euler_est_rad', 'double[3]')
   const rescue = s.input('rescue_active', 'double')
   // GPS Rescue drives the same controller with its own target and per-tick step
   const rescueTarget = s.input('rescue_target_cm', 'double')
@@ -2927,10 +2929,10 @@ function buildPositionControlSheet(): SheetBuilder {
   const s = new SheetBuilder('posctl', 'PositionControl')
   const enabled = s.input('enabled', 'double')
   const run = s.input('run', 'double')
-  const pos = s.input('gnss_pos', 'double[3]')
-  const speed = s.input('ground_speed', 'double')
+  const pos = s.input('gnss_pos_m', 'double[3]')
+  const speed = s.input('ground_speed_mps', 'double')
   const sticksActive = s.input('sticks_active', 'double')
-  const yaw = s.input('yaw_est', 'double')
+  const yaw = s.input('yaw_est_rad', 'double')
   const posSplit = s.add('demux', 'PosSplit', { outputCount: 3, inputDimensions: [3] })
   s.wire(pos, posSplit)
   const delay = (name: string, init: number | number[]) => s.add('unit_delay', `${name}Prev`, { initialValue: init, sampleInterval: ts })
@@ -3022,7 +3024,7 @@ function buildPositionControlSheet(): SheetBuilder {
     `(in(0) > 0.5) ? fmax(${H.sanityMinCm}.0, 2.0 * in(1)) : (((in(2) > 0.5 || in(3) > 0.5) && in(4) < 0.5 && in(5) < 0.5) ? ${Math.max(H.sanityMinCm, 2 * 1000)}.0 : in(6))`,
     [sticksActive, gsCm, terms[0]!.stoppedNow, terms[1]!.stoppedNow, terms[0]!.stopN, terms[1]!.stopN, sanity0])
   s.wire(keep(sanityN, sanity0, 'SanityWrite'), sanityPrev)
-  s.output('angles', angles, 'double[2]')
+  s.output('angles_deg', angles, 'double[2]')
   s.output('sanity_fail', fail, 'double')
   return s
 }
@@ -3045,10 +3047,10 @@ function buildPosHoldSheet(magnetometer: boolean, withoutMag: boolean): SheetBui
   const stage = s.input('failsafe_stage', 'double')
   const procedure = s.input('failsafe_procedure', 'double')
   const raised = s.input('throttle_raised', 'double')
-  const gnssPos = s.input('gnss_pos', 'double[3]')
+  const gnssPos = s.input('gnss_pos_m', 'double[3]')
   const gnssFix = s.input('gnss_fix', 'double[3]')
-  const course = s.input('gnss_course', 'double[4]')
-  const euler = s.input('euler_est', 'double[3]')
+  const groundSpeed = s.input('gnss_ground_speed_mps', 'double')
+  const euler = s.input('euler_est_rad', 'double[3]')
   const headingOk = s.input('gps_heading_ok', 'double')
   const rescue = s.input('rescue_active', 'double')
   const split = s.add('demux', 'StickSplit', { outputCount: 8, inputDimensions: [8] })
@@ -3061,8 +3063,6 @@ function buildPosHoldSheet(magnetometer: boolean, withoutMag: boolean): SheetBui
   const delay = (name: string, init: number) => s.add('unit_delay', `${name}Prev`, { initialValue: init, sampleInterval: ts })
   const fixSplit = s.add('demux', 'FixSplit', { outputCount: 3, inputDimensions: [3] })
   s.wire(gnssFix, fixSplit)
-  const crs = s.add('demux', 'CourseSplit', { outputCount: 4, inputDimensions: [4] })
-  s.wire(course, crs)
   const att = s.add('demux', 'AttitudeSplit', { outputCount: 3, inputDimensions: [3] })
   s.wire(euler, att)
 
@@ -3083,13 +3083,13 @@ function buildPosHoldSheet(magnetometer: boolean, withoutMag: boolean): SheetBui
     [run, stage, [split, 0], [split, 1], entering, saPrev])
   s.wire(sticksActive, saPrev)
   const ctl = s.add('subsystem', 'PositionControl', {
-    ...subsystem(['enabled', 'run', 'gnss_pos', 'ground_speed', 'sticks_active', 'yaw_est'], ['angles', 'sanity_fail'], buildPositionControlSheet()),
+    ...subsystem(['enabled', 'run', 'gnss_pos_m', 'ground_speed_mps', 'sticks_active', 'yaw_est_rad'], ['angles_deg', 'sanity_fail'], buildPositionControlSheet()),
     sampleTimeSec: SENSORS.gnss.ts,
   })
   s.wire(requested, ctl, 0)
   s.wire(run, ctl, 1)
   s.wire(gnssPos, ctl, 2)
-  s.wire(crs, ctl, 3, 2)
+  s.wire(groundSpeed, ctl, 3)
   s.wire(sticksActive, ctl, 4)
   s.wire(att, ctl, 5, 2)
   // Control OK until the sanity check fails; re-armed on entry
@@ -3114,7 +3114,7 @@ function buildPosHoldSheet(magnetometer: boolean, withoutMag: boolean): SheetBui
   }
   s.output('active', requested, 'double')
   s.output('in_control', ev('InControl', '(in(0) > 0.5) ? 0.0 : 1.0', [sticksActive]), 'double')
-  s.output('angle', out, 'double[2]')
+  s.output('angle_deg', out, 'double[2]')
   s.output('fail', fail, 'double')
   return s
 }
@@ -3170,17 +3170,15 @@ function buildGpsRescueSheet(magnetometer: boolean): SheetBuilder {
   const homeValid = s.input('home_valid', 'double')
   const dist = s.input('home_distance_m', 'double')
   const bearing = s.input('home_bearing_deg', 'double')
-  const alt = s.input('alt_est', 'double')
-  const course = s.input('gnss_course', 'double[4]')
+  const alt = s.input('alt_est_m', 'double')
+  const groundSpeed = s.input('gnss_ground_speed_mps', 'double')
   const fix = s.input('gnss_fix', 'double[3]')
-  const accel = s.input('accel', 'double[3]')
+  const accel = s.input('accel_mps2', 'double[3]')
   const E = (name: string, vars: Record<string, Src>, body: string) => namedEval(s, name, vars, body)
   const delay = (name: string, init: number) => s.add('unit_delay', `${name}Prev`, { initialValue: init, sampleInterval: ts })
   const is = (v: string, phase: number) => `(fabs(${v} - ${phase}.0) < 0.5)`
   const split = s.add('demux', 'StickSplit', { outputCount: 8, inputDimensions: [8] })
   s.wire(sticks, split)
-  const crs = s.add('demux', 'CourseSplit', { outputCount: 4, inputDimensions: [4] })
-  s.wire(course, crs)
   const fixS = s.add('demux', 'FixSplit', { outputCount: 3, inputDimensions: [3] })
   s.wire(fix, fixS)
   const t = s.add('clock', 'Time')
@@ -3188,7 +3186,7 @@ function buildGpsRescueSheet(magnetometer: boolean): SheetBuilder {
   const ng = E('NewFix', { t, fx: [fixS, 0] }, `(fmod({t} + 0.005, ${SENSORS.gnss.ts}) < 0.01 && {fx} > 2.5) ? 1.0 : 0.0`)
   const altCm = E('AltitudeCm', { a: alt }, '{a} * 100.0')
   const distCm = E('DistanceCm', { d: dist }, '{d} * 100.0')
-  const gsCm = E('GroundSpeedCm', { g: [crs, 2] }, '{g} * 100.0')
+  const gsCm = E('GroundSpeedCm', { g: groundSpeed }, '{g} * 100.0')
 
   // ---- start
   const req = E('Requested', { armed, aux3: [split, 6], stage, proc: procedure },
@@ -3388,8 +3386,8 @@ function buildGpsRescueSheet(magnetometer: boolean): SheetBuilder {
   const angle = s.add('mux', 'RescueAngle', { rows: 2, cols: 1, baseType: 'double', outputType: 'double[2]' })
   s.wire(E('RollDeg', { r: roll }, '{r} / 100.0'), angle, 0)
   s.wire(E('PitchDeg', { p: pitchOut }, '-{p} / 100.0'), angle, 1)
-  s.output('angle', angle, 'double[2]')
-  s.output('yaw_rate', E('YawRateOut', { y: yaw }, '-{y}'), 'double')
+  s.output('angle_deg', angle, 'double[2]')
+  s.output('yaw_rate_dps', E('YawRateOut', { y: yaw }, '-{y}'), 'double')
   s.output('alt_target_cm', targetN, 'double')
   s.output('alt_step_cm', stepN, 'double')
   s.output('alt_run', run, 'double')
@@ -3403,7 +3401,7 @@ function buildGpsRescueSheet(magnetometer: boolean): SheetBuilder {
 }
 
 /** GPS Rescue's output ports, in order; wired by name. */
-const RESCUE_OUTPUTS = ['active', 'phase', 'angle', 'yaw_rate', 'alt_target_cm', 'alt_step_cm', 'alt_run', 'alt_reset', 'disarm_request', 'mag_disable', 'cog_gain', 'warnings', 'failure']
+const RESCUE_OUTPUTS = ['active', 'phase', 'angle_deg', 'yaw_rate_dps', 'alt_target_cm', 'alt_step_cm', 'alt_run', 'alt_reset', 'disarm_request', 'mag_disable', 'cog_gain', 'warnings', 'failure']
 const rOut = (name: string) => {
   const k = RESCUE_OUTPUTS.indexOf(name)
   if (k < 0) throw new Error(`GpsRescue has no output ${name}`)
@@ -3427,16 +3425,18 @@ function buildFlightControllerSheet(
     s.wire(src, id, 0, port)
     return [id, 0]
   }
-  const gyro = s.input('gyro', 'double[3]')
-  const acc = s.input('accel', 'double[3]')
-  const mag = s.input('mag', 'double[3]')
-  const pressure = s.input('pressure', 'double')
+  const gyro = s.input('gyro_radps', 'double[3]')
+  const acc = s.input('accel_mps2', 'double[3]')
+  const mag = s.input('mag_uT', 'double[3]')
+  const pressure = s.input('pressure_Pa', 'double')
   const gamma = s.input('grid_convergence_deg', 'double')
-  const gnssPos = s.input('gnss_pos', 'double[3]')
+  const gnssPos = s.input('gnss_pos_m', 'double[3]')
   const gnssFix = s.input('gnss_fix', 'double[3]')
   const link = s.input('rc_link_valid', 'double')
   const procedure = s.input('failsafe_procedure', 'double')
-  const gnssCourse = s.input('gnss_course', 'double[4]')
+  const gnssTrack = s.input('gnss_track_deg', 'double[2]')
+  const gnssSpeed = s.input('gnss_ground_speed_mps', 'double')
+  const gnssTrackValid = s.input('gnss_track_valid', 'double')
 
   // Failsafe first: everything below reads the sticks it passes on
   const failsafe = s.add('subsystem', 'Failsafe', subsystem(['sticks', 'rc_link_valid', 'failsafe_procedure'], ['sticks_fs', 'stage', 'disarm_request', 'procedure'], buildFailsafeSheet()))
@@ -3473,8 +3473,8 @@ function buildFlightControllerSheet(
 
   // Estimators
   const att = s.add('subsystem', 'AttitudeEstimator', subsystem(
-    ['gyro', 'accel', 'mag', 'grid_convergence_deg', 'gnss_course', 'gnss_fix', 'yaw_stick', 'armed', 'mag_disable', 'rescue_active', 'rescue_cog_gain'],
-    ['quat', 'euler', 'gps_heading_ok'],
+    ['gyro_radps', 'accel_mps2', 'mag_uT', 'grid_convergence_deg', 'gnss_track_deg', 'gnss_ground_speed_mps', 'gnss_track_valid', 'gnss_fix', 'yaw_stick', 'armed', 'mag_disable', 'rescue_active', 'rescue_cog_gain'],
+    ['quat', 'euler_rad', 'gps_heading_ok'],
     buildAttitudeEstimatorSheet(initialQuat, magnetometer)))
   // As in Betaflight, the estimator reads the filtered gyro (wired below) and the low-passed accelerometer
   const accK = pt2Gain(FC.accLpfHz, FC.ts)
@@ -3487,20 +3487,22 @@ function buildFlightControllerSheet(
   s.wire(accSmooth, att, 1)
   s.wire(mag, att, 2)
   s.wire(gamma, att, 3)
-  s.wire(gnssCourse, att, 4)
-  s.wire(gnssFix, att, 5)
-  s.wire(s.add('selector', 'YawStick', { indices: [2] }), att, 6)
+  s.wire(gnssTrack, att, 4)
+  s.wire(gnssSpeed, att, 5)
+  s.wire(gnssTrackValid, att, 6)
+  s.wire(gnssFix, att, 7)
+  s.wire(s.add('selector', 'YawStick', { indices: [2] }), att, 8)
   const rescueId = `${s.id}__GpsRescue`
   // GPS Rescue disables the magnetometer in its fly-home phase, and supplies the course gain
-  s.wire(fromTask('RescueMagDisable', rescueId, rOut('mag_disable'))[0], att, 8)
-  s.wire(`${s.id}__RescueActiveTask`, att, 9)
-  s.wire(fromTask('RescueCogGain', rescueId, rOut('cog_gain'))[0], att, 10)
+  s.wire(fromTask('RescueMagDisable', rescueId, rOut('mag_disable'))[0], att, 10)
+  s.wire(`${s.id}__RescueActiveTask`, att, 11)
+  s.wire(fromTask('RescueCogGain', rescueId, rOut('cog_gain'))[0], att, 12)
 
   // Setpoint: acro rates, or angle mode on the AUX switch
-  const rates = s.add('subsystem', 'Rates', subsystem(['sticks'], ['setpoint', 'throttle'], buildRatesSheet()))
+  const rates = s.add('subsystem', 'Rates', subsystem(['sticks'], ['setpoint_dps', 'throttle'], buildRatesSheet()))
   s.wire(apSticks, rates)
   const angle = s.add('subsystem', 'AngleMode', subsystem(
-    ['sticks', 'euler_est', 'acro_setpoint', 'pos_hold_active', 'autopilot_in_control', 'autopilot_angle', 'rescue_angle'], ['setpoint', 'angle_mode'], buildAngleModeSheet()))
+    ['sticks', 'euler_est_rad', 'acro_setpoint_dps', 'pos_hold_active', 'autopilot_in_control', 'autopilot_angle_deg', 'rescue_angle_deg'], ['setpoint_dps', 'angle_mode'], buildAngleModeSheet()))
   s.wire(apSticks, angle, 0)
   s.wire(att, angle, 1, 1)
   s.wire(rates, angle, 2, 0)
@@ -3508,7 +3510,7 @@ function buildFlightControllerSheet(
   s.wire(fromTask('PosHoldActive', posHoldId, 0)[0], angle, 3)
   s.wire(fromTask('PosHoldInControl', posHoldId, 1, 1)[0], angle, 4)
   s.wire(fromTask('PosHoldAngle', posHoldId, 2, [0, 0])[0], angle, 5)
-  s.wire(fromTask('RescueAngle', `${s.id}__GpsRescue`, rOut('angle'), [0, 0])[0], angle, 6)
+  s.wire(fromTask('RescueAngle', `${s.id}__GpsRescue`, rOut('angle_deg'), [0, 0])[0], angle, 6)
   // GPS Rescue's yaw rate replaces the yaw setpoint (rc.c)
   const spSplit = s.add('demux', 'SetpointSplit', { outputCount: 3, inputDimensions: [3] })
   s.wire(angle, spSplit, 0, 0)
@@ -3517,12 +3519,12 @@ function buildFlightControllerSheet(
   s.wire(spSplit, setpoint, 1, 1)
   const yawCmd = s.add('evaluate', 'YawSetpointCommand', { numInputs: 3, expression: '(in(0) > 0.5) ? in(1) : in(2)' })
   s.wire(`${s.id}__RescueActiveTask`, yawCmd, 0)
-  s.wire(fromTask('RescueYawRate', `${s.id}__GpsRescue`, rOut('yaw_rate'))[0], yawCmd, 1)
+  s.wire(fromTask('RescueYawRate', `${s.id}__GpsRescue`, rOut('yaw_rate_dps'))[0], yawCmd, 1)
   s.wire(spSplit, yawCmd, 2, 2)
   s.wire(yawCmd, setpoint, 2)
 
   // Rate loop and mixer
-  const filt = s.add('subsystem', 'GyroFilters', subsystem(['gyro', 'motor_omega_radps'], ['gyro_dps'], buildGyroFilterSheet()))
+  const filt = s.add('subsystem', 'GyroFilters', subsystem(['gyro_radps', 'motor_omega_radps'], ['gyro_dps'], buildGyroFilterSheet()))
   s.wire(gyro, filt, 0)
   s.wire(s.input('motor_omega_radps', 'double[4]'), filt, 1)
   const filteredRad = s.add('scale', 'FilteredGyroRad', { gain: Math.PI / 180 })
@@ -3542,11 +3544,11 @@ function buildFlightControllerSheet(
   s.wire(rescueDisarmPrev, disarmReq, 1)
   s.wire(disarmReq, arming, 2)
   s.wire(link, arming, 3)
-  s.wire(arming, att, 7, 0)
+  s.wire(arming, att, 9, 0)
   s.wire(sticks, `${s.id}__YawStick`)
   // Altitude: Betaflight's baro/GPS blend at 100 Hz, relative to the arming point
   const alt = s.add('subsystem', 'AltitudeEstimator', {
-    ...subsystem(['pressure', 'gnss_pos', 'gnss_fix', 'armed'], ['alt_est', 'vario_est'], buildAltitudeEstimatorSheet(altitude0, altitude0 > 0)),
+    ...subsystem(['pressure_Pa', 'gnss_pos_m', 'gnss_fix', 'armed'], ['alt_est_m', 'vario_est_mps'], buildAltitudeEstimatorSheet(altitude0, altitude0 > 0)),
     sampleTimeSec: ESTIMATOR.altitude.ts,
   })
   s.wire(pressure, alt, 0)
@@ -3555,7 +3557,7 @@ function buildFlightControllerSheet(
   s.wire(arming, alt, 3, 0)
   // Altitude Hold and the altitude controller (100 Hz); GPS Rescue (Phase 12) suppresses it
   const altHold = s.add('subsystem', 'AltHold', {
-    ...subsystem(['sticks', 'armed', 'failsafe_stage', 'failsafe_procedure', 'alt_est', 'vario_est', 'euler_est', 'rescue_active',
+    ...subsystem(['sticks', 'armed', 'failsafe_stage', 'failsafe_procedure', 'alt_est_m', 'vario_est_mps', 'euler_est_rad', 'rescue_active',
       'rescue_target_cm', 'rescue_step_cm', 'rescue_run', 'rescue_reset'],
       ['active', 'throttle', 'throttle_raised'], buildAltHoldSheet(altitude0 > 0, apThrottleMaxUs)),
     sampleTimeSec: FC.autopilot.ts,
@@ -3571,7 +3573,7 @@ function buildFlightControllerSheet(
   // GPS Rescue (100 Hz): drives the shared altitude controller, angles, yaw and the IMU
   const rescue = s.add('subsystem', 'GpsRescue', {
     ...subsystem(['sticks', 'armed', 'failsafe_stage', 'failsafe_procedure', 'rc_link_valid', 'heading_deg', 'home_valid', 'home_distance_m',
-      'home_bearing_deg', 'alt_est', 'gnss_course', 'gnss_fix', 'accel'],
+      'home_bearing_deg', 'alt_est_m', 'gnss_ground_speed_mps', 'gnss_fix', 'accel_mps2'],
     RESCUE_OUTPUTS,
     buildGpsRescueSheet(magnetometer)),
     sampleTimeSec: FC.rescue.ts,
@@ -3587,7 +3589,7 @@ function buildFlightControllerSheet(
   s.wire(`${s.id}__Home`, rescue, 7, 1)
   s.wire(`${s.id}__Home`, rescue, 8, 2)
   s.wire(alt, rescue, 9, 0)
-  s.wire(gnssCourse, rescue, 10)
+  s.wire(gnssSpeed, rescue, 10)
   s.wire(gnssFix, rescue, 11)
   s.wire(accSmooth, rescue, 12)
   const rescueActive: [string, number] = [rescue, rOut('active')]
@@ -3598,8 +3600,8 @@ function buildFlightControllerSheet(
   s.wire(rescue, altHold, 11, rOut('alt_reset'))
   // Position Hold (100 Hz, its controller on each fix); also forces angle mode through Alt Hold's switch rules
   const posHold = s.add('subsystem', 'PosHold', {
-    ...subsystem(['sticks', 'armed', 'failsafe_stage', 'failsafe_procedure', 'throttle_raised', 'gnss_pos', 'gnss_fix', 'gnss_course', 'euler_est', 'gps_heading_ok', 'rescue_active'],
-      ['active', 'in_control', 'angle', 'fail'], buildPosHoldSheet(magnetometer, posHoldWithoutMag)),
+    ...subsystem(['sticks', 'armed', 'failsafe_stage', 'failsafe_procedure', 'throttle_raised', 'gnss_pos_m', 'gnss_fix', 'gnss_ground_speed_mps', 'euler_est_rad', 'gps_heading_ok', 'rescue_active'],
+      ['active', 'in_control', 'angle_deg', 'fail'], buildPosHoldSheet(magnetometer, posHoldWithoutMag)),
     sampleTimeSec: FC.autopilot.ts,
   })
   if (posHold !== posHoldId) throw new Error('PosHold id')
@@ -3610,11 +3612,11 @@ function buildFlightControllerSheet(
   s.wire(altHold, posHold, 4, 2)
   s.wire(gnssPos, posHold, 5)
   s.wire(gnssFix, posHold, 6)
-  s.wire(gnssCourse, posHold, 7)
+  s.wire(gnssSpeed, posHold, 7)
   s.wire(att, posHold, 8, 1)
   s.wire(att, posHold, 9, 2)
   s.wire(rescueActive[0], posHold, 10, rescueActive[1])
-  const pid = s.add('subsystem', 'RatePID', subsystem(['setpoint', 'gyro_dps', 'iterm_enable', 'angle_mode', 'throttle'], ['pid'], buildRatePidSheet()))
+  const pid = s.add('subsystem', 'RatePID', subsystem(['setpoint_dps', 'gyro_dps', 'iterm_enable', 'angle_mode', 'throttle'], ['pid'], buildRatePidSheet()))
   s.wire(setpoint, pid, 0)
   s.wire(filt, pid, 1, 0)
   s.wire(arming, pid, 2, 1)
@@ -3629,9 +3631,9 @@ function buildFlightControllerSheet(
   s.wire(arming, motors, 1, 0)
 
   s.output('motors', motors, 'double[4]')
-  s.output('setpoint', setpoint, 'double[3]')
+  s.output('setpoint_dps', setpoint, 'double[3]')
   s.output('gyro_dps', filt, 'double[3]')
-  s.output('euler_est', att, 'double[3]', 1)
+  s.output('euler_est_rad', att, 'double[3]', 1)
   s.output('quat_est', att, 'double[4][1]', 0)
   // True heading: the estimate's grid yaw plus the grid convergence, 0–360°
   const yawEst = s.add('selector', 'YawEstimate', { indices: [2] })
@@ -3642,7 +3644,7 @@ function buildFlightControllerSheet(
   s.output('heading_deg', heading, 'double')
 
   // Home (from GNSS, as Betaflight) and the flight-mode flags
-  const home = s.add('subsystem', 'Home', subsystem(['armed', 'gnss_pos', 'gnss_fix', 'grid_convergence_deg'], ['home_valid', 'home_distance_m', 'home_bearing_deg'], buildHomeSheet()))
+  const home = s.add('subsystem', 'Home', subsystem(['armed', 'gnss_pos_m', 'gnss_fix', 'grid_convergence_deg'], ['home_valid', 'home_distance_m', 'home_bearing_deg'], buildHomeSheet()))
   s.wire(arming, home, 0, 0)
   s.wire(gnssPos, home, 1)
   s.wire(gnssFix, home, 2)
@@ -3672,8 +3674,8 @@ function buildFlightControllerSheet(
   s.wire(`${s.id}__GpsRescue`, warnings, 2, rOut('warnings'))
   s.output('fc_warnings', warnings, 'double')
   s.output('failsafe_stage', failsafe, 'double', 1)
-  s.output('alt_est', alt, 'double', 0)
-  s.output('vario_est', alt, 'double', 1)
+  s.output('alt_est_m', alt, 'double', 0)
+  s.output('vario_est_mps', alt, 'double', 1)
   s.output('gps_heading_ok', att, 'double', 2)
   s.output('alt_hold_active', altHold, 'double', 0)
   s.output('pos_hold_active', posHold, 'double', 0)
@@ -3686,8 +3688,8 @@ function buildFlightControllerSheet(
 // Top level
 
 export const MOTOR_NAMES = ['Motor_RR', 'Motor_FR', 'Motor_RL', 'Motor_FL']
-const MOTOR_OUTPUTS = ['omega', 'thrust', 'omega_dot', 'power']
-const FRAME_OUTPUTS = ['pos_ned', 'vel_ned', 'quat', 'euler', 'omega', 'accel']
+const MOTOR_OUTPUTS = ['omega_radps', 'thrust_N', 'omega_dot_radps2', 'power_W']
+const FRAME_OUTPUTS = ['pos_ned_m', 'vel_ned_mps', 'quat', 'euler_rad', 'omega_radps', 'accel_mps2']
 const FRAME_OUTPUT_TYPES = ['double[3]', 'double[3]', 'double[4][1]', 'double[3]', 'double[3]', 'double[3]']
 
 /** The vehicle model's name; test models reference it by this name. */
@@ -3795,7 +3797,7 @@ export function buildFpvModel(opts: FpvModelOptions = {}): { name: string; data:
       : main.add('subsystem', 'Pilot', subsystem([], ['sticks'], buildPilotSheet(opts.sticks ?? DEMO_STICKS)))
 
     fc = main.add('subsystem', 'FlightController', {
-      ...subsystem(['sticks', 'gyro', 'accel', 'mag', 'pressure', 'grid_convergence_deg', 'gnss_pos', 'gnss_fix', 'rc_link_valid', 'failsafe_procedure', 'gnss_course', 'motor_omega_radps'], FC_OUTPUTS,
+      ...subsystem(['sticks', 'gyro_radps', 'accel_mps2', 'mag_uT', 'pressure_Pa', 'grid_convergence_deg', 'gnss_pos_m', 'gnss_fix', 'rc_link_valid', 'failsafe_procedure', 'gnss_track_deg', 'gnss_ground_speed_mps', 'gnss_track_valid', 'motor_omega_radps'], FC_OUTPUTS,
         buildFlightControllerSheet(magnetometer ? initialQuat : eulerToQuat([...(opts.initialEuler ?? [0, 0, 0]).slice(0, 2), 0]), altitude0, magnetometer, opts.posHoldWithoutMag ?? FC.posHold.withoutMag, opts.apThrottleMaxUs), FC_SIZE),
       sampleTimeSec: FC.ts,
     })
@@ -3807,10 +3809,10 @@ export function buildFpvModel(opts: FpvModelOptions = {}): { name: string; data:
   const motorIds = MOTOR_NAMES.map((name, i) => {
     const params =
       i === 0
-        ? subsystem(['cmd', 'voltage'], MOTOR_OUTPUTS, motorDef, MOTOR_SIZE)
+        ? subsystem(['cmd', 'voltage_V'], MOTOR_OUTPUTS, motorDef, MOTOR_SIZE)
         : {
             ...MOTOR_SIZE,
-            inputPorts: ['cmd', 'voltage'],
+            inputPorts: ['cmd', 'voltage_V'],
             outputPorts: MOTOR_OUTPUTS,
             showPortNames: true,
             isReference: true,
@@ -3840,29 +3842,29 @@ export function buildFpvModel(opts: FpvModelOptions = {}): { name: string; data:
   if (opts.openLoop) {
     supply = main.constant('SupplyVoltage', BATTERY.referenceVoltage, 'double')
   } else {
-    supply = main.add('subsystem', 'Battery', subsystem(['motor_power'], ['voltage', 'current', 'soc'], buildBatterySheet()))
+    supply = main.add('subsystem', 'Battery', subsystem(['motor_power_W'], ['voltage_V', 'current_A', 'soc'], buildBatterySheet()))
     main.wire(powerVec, supply)
-    publish('battery_voltage', supply, 'double', 0)
-    publish('battery_current', supply, 'double', 1)
+    publish('battery_V', supply, 'double', 0)
+    publish('battery_A', supply, 'double', 1)
     publish('battery_soc', supply, 'double', 2)
     // Charge drawn, as Betaflight's mAh counter: (1 − SOC) × capacity
     const mah = main.add('evaluate', 'MahDrawn', { numInputs: 1, expression: `(1.0 - in(0)) * ${BATTERY.capacityAh * 1000}` })
     main.wire(supply, mah, 0, 2)
-    publish('battery_mah_drawn', mah, 'double')
+    publish('battery_drawn_mAh', mah, 'double')
   }
   motorIds.forEach(id => main.wire(supply, id, 1, 0))
 
   const z0 = altitude0 > 0 ? -LOCATION.elevationM - altitude0 : -LOCATION.elevationM + GROUND_REST_Z
-  const frame = main.add('subsystem', 'Frame', subsystem(['thrust', 'rotor_accel', 'wind_ned'], FRAME_OUTPUTS, buildFrameSheet(opts.initialOmega, initialQuat, [0, 0, z0]), FRAME_SIZE))
+  const frame = main.add('subsystem', 'Frame', subsystem(['thrust_N', 'rotor_accel_radps2', 'wind_ned_mps'], FRAME_OUTPUTS, buildFrameSheet(opts.initialOmega, initialQuat, [0, 0, z0]), FRAME_SIZE))
   main.wire(thrustVec, frame, 0)
   main.wire(accelVec, frame, 1)
-  wireCondition('wind_ned', frame, 2)
+  wireCondition('wind_ned_mps', frame, 2)
   if (fc) {
     const sensors = main.add('subsystem', 'Sensors', subsystem(
-      ['pos_ned', 'quat', 'omega', 'specific_force', 'grid_convergence_deg', 'vel_ned', 'gnss_env', ...(vibration ? ['motor_omega_radps'] : [])], ['gyro', 'accel', 'mag', 'pressure', ...GNSS_OUTPUTS],
+      ['pos_ned_m', 'quat', 'omega_radps', 'specific_force_mps2', 'grid_convergence_deg', 'vel_ned_mps', 'gnss_env', ...(vibration ? ['motor_omega_radps'] : [])], ['gyro_radps', 'accel_mps2', 'mag_uT', 'pressure_Pa', ...GNSS_OUTPUTS],
       buildSensorsSheet(opts.sensors ?? 'modelled', altitude0, magnetometer, vibration), SENSORS_SIZE))
     if (vibration) main.wire(omegaVec, sensors, 7)
-    main.wire(omegaVec, fc, 11)
+    main.wire(omegaVec, fc, 13)
     main.wire(frame, sensors, 0, 0)
     main.wire(frame, sensors, 1, 2)
     main.wire(frame, sensors, 2, 4)
@@ -3871,7 +3873,7 @@ export function buildFpvModel(opts: FpvModelOptions = {}): { name: string; data:
     main.wire(frame, sensors, 5, 1)
     wireCondition('gnss_env', sensors, 6)
     if (imuOversampled()) {
-      const downsample = main.add('subsystem', 'GyroDownsample', { ...subsystem(['gyro'], ['gyro_filtered'], buildGyroDownsampleSheet()), sampleTimeSec: SENSORS.imu.ts })
+      const downsample = main.add('subsystem', 'GyroDownsample', { ...subsystem(['gyro_radps'], ['gyro_filtered_radps'], buildGyroDownsampleSheet()), sampleTimeSec: SENSORS.imu.ts })
       main.wire(sensors, downsample, 0, 0)
       main.wire(downsample, fc, 1)
     } else {
@@ -3884,39 +3886,41 @@ export function buildFpvModel(opts: FpvModelOptions = {}): { name: string; data:
     wireCondition('rc_link_valid', fc, 8)
     wireCondition('failsafe_procedure', fc, 9)
     main.wire(sensors, fc, 10, 7)
-    publish('imu_gyro', sensors, 'double[3]', 0)
-    publish('imu_accel', sensors, 'double[3]', 1)
-    publish('mag', sensors, 'double[3]', 2)
-    publish('pressure', sensors, 'double', 3)
+    main.wire(sensors, fc, 11, 8)
+    main.wire(sensors, fc, 12, 9)
+    publish('imu_gyro_radps', sensors, 'double[3]', 0)
+    publish('imu_accel_mps2', sensors, 'double[3]', 1)
+    publish('mag_uT', sensors, 'double[3]', 2)
+    publish('pressure_Pa', sensors, 'double', 3)
     GNSS_OUTPUTS.forEach((name, k) => publish(name, sensors, GNSS_OUTPUT_TYPES[k]!, 4 + k))
   }
 
   FRAME_OUTPUTS.forEach((name, i) => publish(name, frame, FRAME_OUTPUT_TYPES[i]!, i))
-  publish('motor_omega', omegaVec, 'double[4]')
+  publish('motor_omega_radps', omegaVec, 'double[4]')
   if (fc) {
     // Flight-controller outputs, published under their port names
     const fcOut = (name: string) => FC_OUTPUTS.indexOf(name)
     publish('motor_cmd', fc, 'double[4]', fcOut('motors'))
-    publish('rate_setpoint', fc, 'double[3]', fcOut('setpoint'))
+    publish('rate_setpoint_dps', fc, 'double[3]', fcOut('setpoint_dps'))
     publish('gyro_dps', fc, 'double[3]', fcOut('gyro_dps'))
-    publish('euler_est', fc, 'double[3]', fcOut('euler_est'))
+    publish('euler_est_rad', fc, 'double[3]', fcOut('euler_est_rad'))
     publish('quat_est', fc, 'double[4][1]', fcOut('quat_est'))
-    for (const name of ['heading_deg', 'fc_armed', 'fc_angle_mode', 'fc_airmode', 'home_valid', 'home_distance_m', 'home_bearing_deg', 'fc_mode', 'fc_warnings', 'failsafe_stage', 'alt_est', 'vario_est', 'gps_heading_ok', 'alt_hold_active', 'pos_hold_active', 'rescue_active', 'rescue_phase']) {
+    for (const name of ['heading_deg', 'fc_armed', 'fc_angle_mode', 'fc_airmode', 'home_valid', 'home_distance_m', 'home_bearing_deg', 'fc_mode', 'fc_warnings', 'failsafe_stage', 'alt_est_m', 'vario_est_mps', 'gps_heading_ok', 'alt_hold_active', 'pos_hold_active', 'rescue_active', 'rescue_phase']) {
       publish(name, fc, 'double', fcOut(name))
     }
   }
 
   // Scopes (not on the vehicle alone), on Main beside the outputs
   const displays: Array<[string, string]> = [
-    ['Position', 'pos_ned'],
-    ['Attitude', 'euler'],
-    ['RotorSpeed', 'motor_omega'],
+    ['Position', 'pos_ned_m'],
+    ['Attitude', 'euler_rad'],
+    ['RotorSpeed', 'motor_omega_radps'],
   ]
   if (fc) {
-    displays.push(['RateSetpoint', 'rate_setpoint'], ['GyroRate', 'gyro_dps'], ['MotorCommand', 'motor_cmd'],
-      ['AttitudeEstimate', 'euler_est'], ['AltitudeEstimate', 'alt_est'], ['Battery', 'battery_voltage'])
+    displays.push(['RateSetpoint', 'rate_setpoint_dps'], ['GyroRate', 'gyro_dps'], ['MotorCommand', 'motor_cmd'],
+      ['AttitudeEstimate', 'euler_est_rad'], ['AltitudeEstimate', 'alt_est_m'], ['Battery', 'battery_V'])
   } else {
-    displays.push(['BodyRates', 'omega'])
+    displays.push(['BodyRates', 'omega_radps'])
   }
   if (!opts.vehicleOnly) {
     for (const [label, signal] of displays) {
@@ -3996,7 +4000,7 @@ export function buildFpvModel(opts: FpvModelOptions = {}): { name: string; data:
       'Frame and 6-DOF body, four motor/propeller subsystems, 4S battery, IMU/magnetometer/barometer models, ground contact ' +
       `and a Betaflight-style flight controller (acro and angle modes, arming, Mahony and altitude estimators) at ${LOCATION.name}. ` +
       'Inputs: sticks = [roll, pitch, yaw, throttle, AUX1 angle mode, AUX2 arm, AUX3 GPS rescue, AUX4 hold (3-position)] (double[8], sticks -1..1, throttle 0..1, switches above 0.5 on); ' +
-      'gnss_env = [satellites, HDOP, VDOP, UERE scale]; grid_convergence_deg; rc_link_valid; failsafe_procedure (0 drop, 1 auto-land, 2 GPS rescue); wind_ned (m/s). ' +
+      'gnss_env = [satellites, HDOP, VDOP, UERE scale]; grid_convergence_deg; rc_link_valid; failsafe_procedure (0 drop, 1 auto-land, 2 GPS rescue); wind_ned_mps (m/s). ' +
       'Outputs (Output Ports on the Main sheet): the true state, sensor readings, motor commands and speeds, rate setpoints, estimates and battery. ' +
       'Test models such as "FPV Demo Flight" drive it and check it with Assert blocks. Built by scripts/build-fpv-reference-model.ts; ' +
       'see docs/fpv-reference-model.md.'
@@ -4104,9 +4108,9 @@ export function buildFpvTestModel(spec: FpvTestSpec): { name: string; data: Reco
 export const FPV_VEHICLE_REF_ID = 'reference-model:fpv-vehicle'
 
 const DEMO_DISPLAYS: Array<[string, string]> = [
-  ['Position', 'pos_ned'], ['Attitude', 'euler'], ['RotorSpeed', 'motor_omega'], ['RateSetpoint', 'rate_setpoint'],
-  ['GyroRate', 'gyro_dps'], ['MotorCommand', 'motor_cmd'], ['AttitudeEstimate', 'euler_est'],
-  ['AltitudeEstimate', 'alt_est'], ['Battery', 'battery_voltage'],
+  ['Position', 'pos_ned_m'], ['Attitude', 'euler_rad'], ['RotorSpeed', 'motor_omega_radps'], ['RateSetpoint', 'rate_setpoint_dps'],
+  ['GyroRate', 'gyro_dps'], ['MotorCommand', 'motor_cmd'], ['AttitudeEstimate', 'euler_est_rad'],
+  ['AltitudeEstimate', 'alt_est_m'], ['Battery', 'battery_V'],
 ]
 
 /** The default demo flight as a test model: the original FPV model's Pilot, scopes and Tests sheet. */
@@ -4171,9 +4175,9 @@ function buildAcroStepTestsSheet(): SheetBuilder {
     if (expected) s.wire(expected, id, 1)
   }
   const gyro = from('gyro_dps')
-  const setpoint = from('rate_setpoint')
+  const setpoint = from('rate_setpoint_dps')
   const eulerDeg = s.add('scale', 'EulerDeg', { gain: R2D })
-  s.wire(from('euler'), eulerDeg)
+  s.wire(from('euler_rad'), eulerDeg)
   const rollRate = pick('RollRate', gyro, [0])
   const rollSetpoint = pick('RollRateSetpoint', setpoint, [0])
   const pitchYawRate = pick('PitchYawRate', gyro, [1, 2])
@@ -4200,7 +4204,7 @@ export function buildFpvAcroRateStepModel() {
       '(npm run obliq:test -- "FPV Acro Rate Step").',
     sticks: ACRO_STEP_STICKS,
     duration: 3,
-    displays: [['GyroRate', 'gyro_dps'], ['RateSetpoint', 'rate_setpoint'], ['Attitude', 'euler'], ['MotorCommand', 'motor_cmd']],
+    displays: [['GyroRate', 'gyro_dps'], ['RateSetpoint', 'rate_setpoint_dps'], ['Attitude', 'euler_rad'], ['MotorCommand', 'motor_cmd']],
     tests: buildAcroStepTestsSheet,
   })
 }
@@ -4380,9 +4384,9 @@ function buildGridConvergenceTestsSheet(): SheetBuilder {
     const id = s.add('assert', name, { mode: 'bounds', checkFrom: 0, checkUntil: null, onFailure: 'record', ...params })
     s.wire(input, id, 0)
   }
-  const euler = from('euler')
+  const euler = from('euler_rad')
   const yawTrue = pick('YawTrue', euler, [2])
-  const yawEst = pick('YawEstimate', from('euler_est'), [2])
+  const yawEst = pick('YawEstimate', from('euler_est_rad'), [2])
   const heading = from('heading_deg')
   /** wrap(a − b·R2D − offset) to ±180° */
   const angleError = (name: string, a: string, b: string, aScale: number, offsetDeg: number) => {
@@ -4416,7 +4420,7 @@ export function buildFpvGridConvergenceTestModel() {
       'grid yaw plus γ, the attitude estimate stays on grid yaw, and heading follows the change of γ.',
     sticks: GRID_TEST_STICKS,
     duration: GRID_TEST.duration,
-    displays: [['Attitude', 'euler'], ['AttitudeEstimate', 'euler_est'], ['Heading', 'heading_deg']],
+    displays: [['Attitude', 'euler_rad'], ['AttitudeEstimate', 'euler_est_rad'], ['Heading', 'heading_deg']],
     tests: buildGridConvergenceTestsSheet,
     conditions: { gridConvergenceDeg: [[0, LOCATION.gridConvergenceDeg], [GRID_TEST.gammaStepTime, LOCATION.gridConvergenceDeg], [GRID_TEST.gammaStepTime + 0.001, 0]] },
   })
@@ -4455,7 +4459,7 @@ function testsSheet() {
   /** `until` (s): a check that ends at a disarm in the air, because a falling quad tumbles. */
   const upright = (until: number | null = null) => {
     const deg = s.add('scale', 'RollPitchDeg', { gain: 180 / Math.PI })
-    s.wire(pick('RollPitch', from('euler'), [0, 1]), deg)
+    s.wire(pick('RollPitch', from('euler_rad'), [0, 1]), deg)
     check('StaysUpright', deg, -60, 60, 0, until, 'stop')
   }
   /** 1 when the given fc_warnings bit is set. */
@@ -4501,7 +4505,7 @@ export function buildFpvGnssStatisticsTestModel() {
   const sig = GNSS_SIGMA
   const tests = () => {
     const { s, h, from, pick, expr, check, upright } = testsSheet()
-    const g = from('gnss_pos'), p = from('pos_ned'), gv = from('gnss_vel_ned'), v = from('vel_ned')
+    const g = from('gnss_pos_m'), p = from('pos_ned_m'), gv = from('gnss_vel_ned_mps'), v = from('vel_ned_mps')
     const err = (name: string, k: number, alt: boolean) =>
       expr(name, alt ? 'in(0) + in(1)' : 'in(0) - in(1)', [pick(`${name}Fix`, g, [k]), pick(`${name}Truth`, p, [k])])
     const errs: Array<[string, string, number, number]> = [
@@ -4538,7 +4542,7 @@ export function buildFpvGnssStatisticsTestModel() {
       'centimetre grid and stays 3D. Exact DOP and UERE-scale scaling is checked in __tests__/reference-models/fpv-gnss.test.ts.',
     sticks: REST_STICKS,
     duration: t.duration,
-    displays: [['GnssPosition', 'gnss_pos'], ['GnssVelocity', 'gnss_vel_ned']],
+    displays: [['GnssPosition', 'gnss_pos_m'], ['GnssVelocity', 'gnss_vel_ned_mps']],
     tests,
   })
 }
@@ -4564,7 +4568,7 @@ export function buildFpvGnssConditionsTestModel() {
   const reacq = SENSORS.gnss.reacquireS
   const tests = () => {
     const { s, h, from, pick, expr, check, upright } = testsSheet()
-    const g = from('gnss_pos'), gv = from('gnss_vel_ned'), fix = from('gnss_fix')
+    const g = from('gnss_pos_m'), gv = from('gnss_vel_ned_mps'), fix = from('gnss_fix')
     const fixType = pick('FixType', fix, [0])
     const e = 0.05 // window margin around each change (half a GNSS sample)
     check('Fix3DBefore', fixType, 3, 3, 0, t.to2D - e)
@@ -4596,7 +4600,7 @@ export function buildFpvGnssConditionsTestModel() {
       `velocity held, then none with every output held, and 3D again ${reacq} s after the satellites return.`,
     sticks: HOVER_STICKS,
     duration: t.duration,
-    displays: [['GnssFix', 'gnss_fix'], ['GnssPosition', 'gnss_pos']],
+    displays: [['GnssFix', 'gnss_fix'], ['GnssPosition', 'gnss_pos_m']],
     tests,
     conditions: { gnssEnv: { satellites: step([[0, 14], [t.to2D, 3], [t.toNone, 2], [t.back, 14]]) } },
   })
@@ -4625,9 +4629,8 @@ export function buildFpvGnssCourseTestModel() {
   const R2D = 180 / Math.PI
   const tests = () => {
     const { s, h, from, pick, expr, check, upright } = testsSheet()
-    const course = from('gnss_course'), v = from('vel_ned')
-    const track = pick('Track', course, [0]), trackMag = pick('TrackMagnetic', course, [1])
-    const speed = pick('GroundSpeed', course, [2]), valid = pick('TrackValid', course, [3])
+    const trackVec = from('gnss_track_deg'), speed = from('gnss_ground_speed_mps'), valid = from('gnss_track_valid'), v = from('vel_ned_mps')
+    const track = pick('Track', trackVec, [0]), trackMag = pick('TrackMagnetic', trackVec, [1])
     const [h0, h1] = t.hover, [f0, f1] = t.flight
     check('TrackInvalidInHover', valid, 0, 0, h0, h1)
     check('TrackHeldInHover', expr('TrackChange', 'in(0) - in(1)', [track, h.heldAt('TrackAtHover', track, h0)]), 0, 0, h0, h1)
@@ -4650,7 +4653,7 @@ export function buildFpvGnssCourseTestModel() {
       'ground speed within 0.5 m/s (the 10 Hz hold lags an accelerating vehicle); the magnetic track is the true track minus the WMM declination.',
     sticks: COURSE_STICKS,
     duration: t.duration,
-    displays: [['GnssCourse', 'gnss_course'], ['Velocity', 'vel_ned']],
+    displays: [['GnssTrack', 'gnss_track_deg'], ['GnssGroundSpeed', 'gnss_ground_speed_mps'], ['Velocity', 'vel_ned_mps']],
     tests,
   })
 }
@@ -4766,7 +4769,7 @@ export function buildFpvFailsafeDropTestModel() {
     check('DisarmedInStage2', armed, 0, 0, t.loss + f.delayS + 0.002)
     void s; void upright
     const deg = s.add('scale', 'RollPitchDeg', { gain: 180 / Math.PI })
-    s.wire(pick('RollPitch', from('euler'), [0, 1]), deg)
+    s.wire(pick('RollPitch', from('euler_rad'), [0, 1]), deg)
     check('StaysUpright', deg, -60, 60, 0, t.loss + f.delayS, 'stop')
     return s
   }
@@ -4778,7 +4781,7 @@ export function buildFpvFailsafeDropTestModel() {
       `at ${t.loss} s: stage 2 exactly ${f.delayS} s later, and the quad disarms.`,
     sticks: CLIMB_STICKS,
     duration: t.duration,
-    displays: [['FailsafeStage', 'failsafe_stage'], ['MotorCommand', 'motor_cmd'], ['Position', 'pos_ned']],
+    displays: [['FailsafeStage', 'failsafe_stage'], ['MotorCommand', 'motor_cmd'], ['Position', 'pos_ned_m']],
     tests,
     conditions: {
       rcLinkValid: [[0, 1], [t.shortLoss[0] - 0.001, 1], [t.shortLoss[0], 0], [t.shortLoss[1] - 0.001, 0], [t.shortLoss[1], 1], [t.loss - 0.001, 1], [t.loss, 0]],
@@ -4794,7 +4797,7 @@ export function buildFpvWindTestModel() {
   const t = WIND_TEST
   const tests = () => {
     const { s, from, pick, check, upright } = testsSheet()
-    const vn = pick('VelNorth', from('vel_ned'), [0])
+    const vn = pick('VelNorth', from('vel_ned_mps'), [0])
     check('CalmBeforeWind', vn, -0.5, 0.5, 0, t.start)
     // Linear drag: the air-relative velocity decays with m/c ≈ 2.5 s, so after 10 s the drift is
     // within 2% of the wind. Angle mode holds the estimated level, and the estimate's small tilt
@@ -4810,7 +4813,7 @@ export function buildFpvWindTestModel() {
       `north wind from ${t.start} s carries the quad north; with linear drag its ground speed approaches the wind's.`,
     sticks: CLIMB_STICKS,
     duration: t.duration,
-    displays: [['Velocity', 'vel_ned'], ['Position', 'pos_ned']],
+    displays: [['Velocity', 'vel_ned_mps'], ['Position', 'pos_ned_m']],
     tests,
     conditions: { wind: { north: [[0, 0], [t.start - 0.001, 0], [t.start, t.speed]] } },
   })
@@ -4831,8 +4834,8 @@ export function buildFpvAltitudeEstimatorTestModel() {
   const highVdop = Math.sqrt(36 - DEFAULT_GNSS_ENV.hdop ** 2) // pDOP 6
   const tests = () => {
     const { s, h, from, pick, expr, check, upright } = testsSheet()
-    const alt = from('alt_est')
-    const height = expr('HeightAboveArming', `-in(0) - ${LOCATION.elevationM - GROUND_REST_Z}`, [pick('Down', from('pos_ned'), [2])])
+    const alt = from('alt_est_m')
+    const height = expr('HeightAboveArming', `-in(0) - ${LOCATION.elevationM - GROUND_REST_Z}`, [pick('Down', from('pos_ned_m'), [2])])
     const err = expr('AltitudeError', 'in(0) - in(1)', [alt, height])
     const arm = DEMO_TESTS.armTime
     check('ZeroUntilArming', alt, 0, 0, 0, arm - 0.01)
@@ -4840,8 +4843,8 @@ export function buildFpvAltitudeEstimatorTestModel() {
     check('TracksAtHighPdop', err, -tol, tol, t.highPdop, t.noFix)
     check('TracksOnBaroWithoutFix', err, -tol, tol, t.noFix, t.fixBack + SENSORS.gnss.reacquireS)
     check('TracksWithFixBack', err, -tol, tol, t.fixBack + SENSORS.gnss.reacquireS)
-    const climb = expr('ClimbRate', '-in(0)', [pick('VelDown', from('vel_ned'), [2])])
-    const varioErr = expr('VarioError', 'in(0) - in(1)', [from('vario_est'), climb])
+    const climb = expr('ClimbRate', '-in(0)', [pick('VelDown', from('vel_ned_mps'), [2])])
+    const varioErr = expr('VarioError', 'in(0) - in(1)', [from('vario_est_mps'), climb])
     check('VarioRmsWithGps', h.windowMeanSquare('VarioMSGps', varioErr, t.varioFrom, t.noFix), 0, t.varioRmsWithGps ** 2, t.noFix + 0.1)
     // From 1 s after the fix is lost (the PT2s forget the GPS steps) until it returns
     check('VarioRmsOnBaro', h.windowMeanSquare('VarioMSBaro', varioErr, t.noFix + 1, t.fixBack), 0, t.varioRmsOnBaro ** 2, t.fixBack + 0.1)
@@ -4856,7 +4859,7 @@ export function buildFpvAltitudeEstimatorTestModel() {
       `on baro alone without a fix from ${t.noFix} s, and with the fix back from ${t.fixBack} s; vario_est follows the climb rate.`,
     sticks: CLIMB_STICKS,
     duration: t.duration,
-    displays: [['AltitudeEstimate', 'alt_est'], ['Vario', 'vario_est'], ['Position', 'pos_ned']],
+    displays: [['AltitudeEstimate', 'alt_est_m'], ['Vario', 'vario_est_mps'], ['Position', 'pos_ned_m']],
     tests,
     conditions: {
       gnssEnv: {
@@ -4894,20 +4897,20 @@ export function buildFpvNoMagHeadingTestModel() {
   const R2D = 180 / Math.PI
   const tests = () => {
     const { s, h, from, pick, expr, check, upright } = testsSheet()
-    const yawEst = expr('YawEstimateDeg', `in(0) * ${R2D}`, [pick('YawEstimate', from('euler_est'), [2])])
-    const yawTrue = expr('YawTrueDeg', `in(0) * ${R2D}`, [pick('YawTrue', from('euler'), [2])])
+    const yawEst = expr('YawEstimateDeg', `in(0) * ${R2D}`, [pick('YawEstimate', from('euler_est_rad'), [2])])
+    const yawTrue = expr('YawTrueDeg', `in(0) * ${R2D}`, [pick('YawTrue', from('euler_rad'), [2])])
     const wrapDiff = (name: string, a: string, b: string) => expr(name, 'fmod(in(0) - in(1) + 540.0, 360.0) - 180.0', [a, b])
     check('EstimateStartsAtZero', yawEst, -1, 1, 0, t.still)
     check('GpsHeadingNotYet', from('gps_heading_ok'), 0, 0, 0, t.still)
     // In forward flight, before Pos Hold stops the quad (a hover has no meaningful course)
-    check('HeadingFollowsCourse', wrapDiff('HeadingMinusTrack', from('heading_deg'), pick('Track', from('gnss_course'), [0])), -t.courseDeg, t.courseDeg, t.converged, t.hold)
+    check('HeadingFollowsCourse', wrapDiff('HeadingMinusTrack', from('heading_deg'), pick('Track', from('gnss_track_deg'), [0])), -t.courseDeg, t.courseDeg, t.converged, t.hold)
     check('EstimateNearTrueYaw', wrapDiff('EstimateYawError', yawEst, yawTrue), -t.truthDeg, t.truthDeg, t.converged)
     check('GpsHeadingEstablished', from('gps_heading_ok'), 1, 1, t.headingOkFrom)
     // Pos Hold without a magnetometer: refused (POSHOLD FAIL) before GPS heading; holds after
     const fail = expr('PosHoldFailBit', `fmod(floor(in(0) / ${FC_WARNING.posHoldFail}.0 + 1e-9), 2.0)`, [from('fc_warnings')])
     check('PosHoldRefusedBeforeHeading', fail, 1, 1, t.earlyHold[0] + 0.02, t.earlyHold[1] - 0.02)
     check('PosHoldOkAfterHeading', fail, 0, 0, t.hold + 0.02)
-    const pos = from('pos_ned')
+    const pos = from('pos_ned_m')
     const north = pick('North', pos, [0]), east = pick('East', pos, [1])
     const dev = expr('HoldDeviation', 'sqrt((in(0) - in(2)) * (in(0) - in(2)) + (in(1) - in(3)) * (in(1) - in(3)))',
       [north, east, h.heldAt('NorthAtSettle', north, t.settled), h.heldAt('EastAtSettle', east, t.settled)])
@@ -4930,7 +4933,7 @@ export function buildFpvNoMagHeadingTestModel() {
         [NO_MAG_TEST.earlyHold[1] + 0.001, 0], [NO_MAG_TEST.hold - 0.001, 0], [NO_MAG_TEST.hold, 1]],
     },
     duration: t.duration,
-    displays: [['Heading', 'heading_deg'], ['GnssCourse', 'gnss_course'], ['Attitude', 'euler']],
+    displays: [['Heading', 'heading_deg'], ['GnssTrack', 'gnss_track_deg'], ['Attitude', 'euler_rad']],
     tests,
     vehicleName: FPV_VEHICLE_NO_MAG_NAME,
   })
@@ -4961,8 +4964,8 @@ export function buildFpvAltHoldTestModel() {
   const tests = () => {
     const { s, h, from, pick, expr, check, upright } = testsSheet()
     const active = from('alt_hold_active')
-    const height = expr('HeightAboveArming', `-in(0) - ${LOCATION.elevationM - GROUND_REST_Z}`, [pick('Down', from('pos_ned'), [2])])
-    const climb = expr('ClimbRate', '-in(0)', [pick('VelDown', from('vel_ned'), [2])])
+    const height = expr('HeightAboveArming', `-in(0) - ${LOCATION.elevationM - GROUND_REST_Z}`, [pick('Down', from('pos_ned_m'), [2])])
+    const climb = expr('ClimbRate', '-in(0)', [pick('VelDown', from('vel_ned_mps'), [2])])
     check('NotBeforeThrottleRaised', active, 0, 0, t.earlySwitch[0], t.earlySwitch[1])
     check('EngagesWithSwitch', active, 1, 1, t.engage + 0.02)
     check('ModeIsAltHold', from('fc_mode'), FC_MODE.altHold, FC_MODE.altHold, t.engage + 0.02)
@@ -4983,7 +4986,7 @@ export function buildFpvAltHoldTestModel() {
       'is underdamped (about ±2 m).',
     sticks,
     duration: t.end,
-    displays: [['AltitudeEstimate', 'alt_est'], ['Position', 'pos_ned'], ['AltHold', 'alt_hold_active']],
+    displays: [['AltitudeEstimate', 'alt_est_m'], ['Position', 'pos_ned_m'], ['AltHold', 'alt_hold_active']],
     tests,
   })
 }
@@ -5013,8 +5016,8 @@ export function buildFpvAutoLandTestModel() {
   const tests = () => {
     const { s, h, from, pick, expr, check } = testsSheet()
     const stage = from('failsafe_stage'), armed = from('fc_armed')
-    const height = expr('HeightAboveArming', `-in(0) - ${LOCATION.elevationM - GROUND_REST_Z}`, [pick('Down', from('pos_ned'), [2])])
-    const sink = pick('VelDown', from('vel_ned'), [2])
+    const height = expr('HeightAboveArming', `-in(0) - ${LOCATION.elevationM - GROUND_REST_Z}`, [pick('Down', from('pos_ned_m'), [2])])
+    const sink = pick('VelDown', from('vel_ned_mps'), [2])
     check('Stage2AfterDelay', h.firstTime('Stage2Time', expr('InStage2', '(in(0) > 1.5) ? 1.0 : 0.0', [stage])), stage2 - 0.002, stage2 + 0.002, stage2 + 0.1)
     check('AltHoldLands', from('alt_hold_active'), 1, 1, stage2 + 0.02, disarmAt - 0.02)
     check('FailsafeModeShown', from('fc_mode'), FC_MODE.failsafe, FC_MODE.failsafe, t.loss + 0.02, disarmAt - 0.02)
@@ -5025,12 +5028,12 @@ export function buildFpvAutoLandTestModel() {
     check('DisarmedAfterLandingTime', armed, 0, 0, disarmAt + 0.01)
     // Pos Hold runs during the landing: after it brakes the stage-1 drift, the quad lands near where it stopped
     check('PosHoldDuringLanding', from('pos_hold_active'), 1, 1, stage2 + 0.02, disarmAt - 0.02)
-    const north = pick('North', from('pos_ned'), [0]), east = pick('East', from('pos_ned'), [1])
+    const north = pick('North', from('pos_ned_m'), [0]), east = pick('East', from('pos_ned_m'), [1])
     const drift = expr('LandingDrift', 'sqrt((in(0) - in(2)) * (in(0) - in(2)) + (in(1) - in(3)) * (in(1) - in(3)))',
       [north, east, h.heldAt('NorthAtArrest', north, t.arrested), h.heldAt('EastAtArrest', east, t.arrested)])
     check('LandsNearArrestPoint', drift, 0, t.driftM, t.arrested, disarmAt)
     const deg = s.add('scale', 'RollPitchDeg', { gain: 180 / Math.PI })
-    s.wire(pick('RollPitch', from('euler'), [0, 1]), deg)
+    s.wire(pick('RollPitch', from('euler_rad'), [0, 1]), deg)
     check('StaysUpright', deg, -60, 60, 0, disarmAt, 'stop')
     return s
   }
@@ -5042,7 +5045,7 @@ export function buildFpvAutoLandTestModel() {
       `stage-1 drop, descends under control and lands within ${t.driftM} m of where it was arrested, Position Hold holding against the wind; the quad disarms ${f.landingTimeS} s into stage 2.`,
     sticks: CLIMB_STICKS,
     duration: t.end,
-    displays: [['Position', 'pos_ned'], ['FailsafeStage', 'failsafe_stage'], ['AltHold', 'alt_hold_active']],
+    displays: [['Position', 'pos_ned_m'], ['FailsafeStage', 'failsafe_stage'], ['AltHold', 'alt_hold_active']],
     tests,
     conditions: {
       rcLinkValid: [[0, 1], [t.loss - 0.001, 1], [t.loss, 0]],
@@ -5065,7 +5068,7 @@ export function buildFpvPosHoldTestModel() {
   const reacq = SENSORS.gnss.reacquireS
   const tests = () => {
     const { s, h, from, pick, expr, check, upright, bit } = testsSheet()
-    const pos = from('pos_ned')
+    const pos = from('pos_ned_m')
     const north = pick('North', pos, [0]), east = pick('East', pos, [1])
     const devFrom = (name: string, at: number) => expr(name, 'sqrt((in(0) - in(2)) * (in(0) - in(2)) + (in(1) - in(3)) * (in(1) - in(3)))',
       [north, east, h.heldAt(`${name}North`, north, at), h.heldAt(`${name}East`, east, at)])
@@ -5089,7 +5092,7 @@ export function buildFpvPosHoldTestModel() {
       `new point; with the fix lost (${t.noFix[0]}–${t.noFix[1]} s) it shows POSHOLD FAIL and holds its last angle, then returns.`,
     sticks: { ...CLIMB_STICKS, roll: [[0, 0], [t.roll[0] - 0.001, 0], [t.roll[0], 0.3], [t.roll[1], 0.3], [t.roll[1] + 0.001, 0]], hold: [[0, 0], [t.engage - 0.001, 0], [t.engage, 1]] },
     duration: t.resumed[1],
-    displays: [['Position', 'pos_ned'], ['Mode', 'fc_mode'], ['Warnings', 'fc_warnings']],
+    displays: [['Position', 'pos_ned_m'], ['Mode', 'fc_mode'], ['Warnings', 'fc_warnings']],
     tests,
     conditions: {
       wind: { north: t.wind },
@@ -5121,7 +5124,7 @@ export function buildFpvPosHoldSanityTestModel() {
       'the sanity distance, POSHOLD FAIL shows and stays until Pos Hold is re-entered.',
     sticks: { ...CLIMB_STICKS, hold: [[0, 0], [t.engage - 0.001, 0], [t.engage, 1]] },
     duration: t.duration,
-    displays: [['Position', 'pos_ned'], ['Warnings', 'fc_warnings']],
+    displays: [['Position', 'pos_ned_m'], ['Warnings', 'fc_warnings']],
     tests,
     conditions: { wind: { north: [[0, 0], [t.gust - 0.001, 0], [t.gust, t.gustMs]] } },
   })
@@ -5194,19 +5197,19 @@ function rescueReturnChecks(ctx: ReturnType<typeof testsSheet>, o: {
   const t = h.clock()
   const settled = expr('FlyHomeSettled', `(in(0) > 0.5 && in(2) - in(1) > ${o.flyHomeSettleS}) ? 1.0 : 0.0`, [is(P.flyHome), first(P.flyHome), t])
   // The mean shows the return altitude; the swing about it is the altitude controller's (underdamped with Betaflight's gains, as T16)
-  const altErr = expr('ReturnAltitudeError', '(in(0) > 0.5) ? in(1) - in(2) : 0.0', [settled, from('alt_est'), o.returnAltM])
+  const altErr = expr('ReturnAltitudeError', '(in(0) > 0.5) ? in(1) - in(2) : 0.0', [settled, from('alt_est_m'), o.returnAltM])
   check('ReturnAltitude', h.meanWhile('ReturnAltitudeMeanError', altErr, settled), -T.altitudeM, T.altitudeM, end)
   check('ReturnAltitudeSwing', altErr, -T.swingM, T.swingM)
   const headingErr = expr('HeadingToHomeError', 'fmod(in(0) - in(1) + 540.0, 360.0) - 180.0', [from('heading_deg'), from('home_bearing_deg')])
   check('HeadingOnFlyHome', h.heldWhen('HeadingErrorOnFlyHome', headingErr, is(P.flyHome)), -T.headingDeg, T.headingDeg, end)
   if (o.speed) {
-    const gs = pick('GroundSpeed', from('gnss_course'), [2])
+    const gs = from('gnss_ground_speed_mps')
     check('FlyHomeSpeed', h.meanWhile('FlyHomeMeanSpeed', gs, settled), o.speed[0], o.speed[1], end)
   }
   check('DescentDistance', h.heldWhen('DistanceOnDescent', from('home_distance_m'), is(P.descent)),
     o.descentDistM - T.descentDistM, o.descentDistM + 0.01, end)
   // Home is where it armed (0.25 s); touchdown is the final resting place
-  const pos = from('pos_ned')
+  const pos = from('pos_ned_m')
   const north = pick('North', pos, [0]), east = pick('East', pos, [1])
   const fromHome = expr('DistanceFromHome', 'sqrt((in(0) - in(2)) * (in(0) - in(2)) + (in(1) - in(3)) * (in(1) - in(3)))',
     [north, east, h.heldAt('HomeNorth', north, 0.3), h.heldAt('HomeEast', east, 0.3)])
@@ -5228,7 +5231,7 @@ function buildRescueSwitchTestModel(noMag: boolean) {
   const tests = () => {
     const ctx = testsSheet()
     const { s, h, from, expr, upright } = ctx
-    const alt = from('alt_est')
+    const alt = from('alt_est_m')
     // Betaflight's MAX_ALT return altitude: the highest alt_est before the rescue, plus initial_climb
     const ret = expr('ReturnAltitudeM', `in(0) + ${FC.rescue.initialClimbM}.0`, [h.heldAt('MaxAltitudeAtSwitch', h.runMax('MaxAltitude', alt), t.on)])
     rescueReturnChecks(ctx, { on: t.on, duration, returnAltM: ret, descentDistM: FC.rescue.descentDistM, flyHomeSettleS: t.flyHomeSettleS, speed: t.speed })
@@ -5245,7 +5248,7 @@ function buildRescueSwitchTestModel(noMag: boolean) {
       (noMag ? ' Heading comes from GPS course over ground.' : ''),
     sticks: rescueFlyoutSticks(windows([t.on, duration + 1]), t.on),
     duration,
-    displays: [['Position', 'pos_ned'], ['RescuePhase', 'rescue_phase'], ['Altitude', 'alt_est'], ['HomeDistance', 'home_distance_m']],
+    displays: [['Position', 'pos_ned_m'], ['RescuePhase', 'rescue_phase'], ['Altitude', 'alt_est_m'], ['HomeDistance', 'home_distance_m']],
     tests,
     vehicleName: noMag ? FPV_VEHICLE_NO_MAG_NAME : undefined,
   })
@@ -5296,7 +5299,7 @@ export function buildFpvFailsafeRescueTestModel() {
       `does not end it; a 40% roll stick at ${t.stick} s does, and the pilot has control again.`,
     sticks: { ...rescueFlyoutSticks([[0, 0]]), roll: [...rescueFlyoutSticks([[0, 0]]).roll, [t.stick - 0.001, 0], [t.stick, 0.4], [t.stick + 0.5, 0.4], [t.stick + 0.501, 0]] },
     duration: t.duration,
-    displays: [['Position', 'pos_ned'], ['RescuePhase', 'rescue_phase'], ['FailsafeStage', 'failsafe_stage'], ['Mode', 'fc_mode']],
+    displays: [['Position', 'pos_ned_m'], ['RescuePhase', 'rescue_phase'], ['FailsafeStage', 'failsafe_stage'], ['Mode', 'fc_mode']],
     tests,
     conditions: { rcLinkValid: step([[0, 1], [t.loss, 0], [t.linkBack, 1]]), failsafeProcedure: FAILSAFE_PROCEDURE.gpsRescue },
   })
@@ -5330,7 +5333,7 @@ export function buildFpvRescueSwitchOffTestModel() {
       `${t.on} s and off at ${t.off} s, while it is still climbing. The rescue ends at once and the pilot flies in angle mode.`,
     sticks: rescueFlyoutSticks(windows([t.on, t.off]), t.on),
     duration: t.duration,
-    displays: [['RescuePhase', 'rescue_phase'], ['Mode', 'fc_mode'], ['Altitude', 'alt_est']],
+    displays: [['RescuePhase', 'rescue_phase'], ['Mode', 'fc_mode'], ['Altitude', 'alt_est_m']],
     tests,
   })
 }
@@ -5347,7 +5350,7 @@ export function buildFpvRescueTooCloseTestModel() {
     const { s, h, from, expr, check, upright } = ctx
     check('StartsTooClose', h.heldAt('DistanceAtSwitch', from('home_distance_m'), t.on), 0, R.minStartDistM - 0.01, t.on + 0.01)
     // Inside 5 m of home too, but above the landing altitude, so it climbs (T12c is the other side of that gate)
-    const altAtSwitch = h.heldAt('AltitudeAtSwitch', from('alt_est'), t.on)
+    const altAtSwitch = h.heldAt('AltitudeAtSwitch', from('alt_est_m'), t.on)
     check('StartsAboveLandingAltitude', altAtSwitch, R.landingAltitudeM, null, t.on + 0.01)
     const ret = expr('ReturnAltitudeM', `fmax(10.0, in(0) + ${R.initialClimbM}.0)`, [altAtSwitch])
     const { is } = rescueReturnChecks(ctx, { on: t.on, duration: t.duration, returnAltM: ret, descentDistM: 0.5 * R.minStartDistM, flyHomeSettleS: t.flyHomeSettleS })
@@ -5363,7 +5366,7 @@ export function buildFpvRescueTooCloseTestModel() {
       `${R.minStartDistM} m, starts its descent ${0.5 * R.minStartDistM} m out, lands near home and disarms on impact.`,
     sticks: { ...rescueFlyoutSticks(windows([t.on, t.duration + 1]), t.on), roll: [[0, 0], [t.roll[0], 0], [t.roll[0] + 0.2, 0.25], [t.roll[1] + 0.2, 0.25], [t.roll[1] + 0.4, 0]] },
     duration: t.duration,
-    displays: [['Position', 'pos_ned'], ['RescuePhase', 'rescue_phase'], ['Altitude', 'alt_est'], ['HomeDistance', 'home_distance_m']],
+    displays: [['Position', 'pos_ned_m'], ['RescuePhase', 'rescue_phase'], ['Altitude', 'alt_est_m'], ['HomeDistance', 'home_distance_m']],
     tests,
   })
 }
@@ -5387,7 +5390,7 @@ export function buildFpvRescueLowAtHomeTestModel() {
     const { s, h, from, check } = ctx
     const { first } = rescuePhases(ctx)
     check('StartsWithin5mOfHome', h.heldAt('DistanceAtSwitch', from('home_distance_m'), t.on), 0, 4.99, t.on + 0.01)
-    check('StartsBelowLandingAltitude', h.heldAt('AltitudeAtSwitch', from('alt_est'), t.on), 0.5, R.landingAltitudeM - 0.01, t.on + 0.01)
+    check('StartsBelowLandingAltitude', h.heldAt('AltitudeAtSwitch', from('alt_est_m'), t.on), 0.5, R.landingAltitudeM - 0.01, t.on + 0.01)
     check('ArmedInTheAirBefore', from('fc_armed'), 1, 1, t.holdOn, t.on - 0.01)
     check('AbortsAtOnce', first(RESCUE_PHASE.abort), t.on - 0.001, t.on + 0.02, t.on + 0.05)
     check('NeverClimbs', h.phaseVisited('Climbed', from('rescue_phase'), RESCUE_PHASE.attainAlt), 0, 0)
@@ -5407,7 +5410,7 @@ export function buildFpvRescueLowAtHomeTestModel() {
       rescue: windows([t.on, t.duration + 1]),
     },
     duration: t.duration,
-    displays: [['RescuePhase', 'rescue_phase'], ['Altitude', 'alt_est'], ['HomeDistance', 'home_distance_m'], ['Armed', 'fc_armed']],
+    displays: [['RescuePhase', 'rescue_phase'], ['Altitude', 'alt_est_m'], ['HomeDistance', 'home_distance_m'], ['Armed', 'fc_armed']],
     tests,
   })
 }
@@ -5440,7 +5443,7 @@ function buildRescueLowSatsTestModel(linkLost: boolean) {
       // Level: the rescue's angles are 0 (the true attitude, 2 s after entry)
       const levelGate = expr('DoNothingSettled', '(in(0) > 0.5 && in(2) - in(1) > 2.0) ? 1.0 : 0.0', [is(P.doNothing), first(P.doNothing), h.clock()])
       const tiltDeg = expr('TiltDeg', `(in(0) > 0.5) ? fmax(fabs(in(1)), fabs(in(2))) * ${180 / Math.PI} : 0.0`,
-        [levelGate, pick('Roll', from('euler'), [0]), pick('Pitch', from('euler'), [1])])
+        [levelGate, pick('Roll', from('euler_rad'), [0]), pick('Pitch', from('euler_rad'), [1])])
       check('LevelInDoNothing', tiltDeg, 0, RESCUE_SANITY_TEST_TILT_DEG)
       check('DisarmedByAbort', from('fc_armed'), 0, 0, t.failBy[1] + 20.05)
     }
@@ -5459,7 +5462,7 @@ function buildRescueLowSatsTestModel(linkLost: boolean) {
       // DO_NOTHING holds the last throttle and the quad sinks, so a higher climb lets the full 20 s run before ABORT
       : { ...rescueFlyoutSticks(windows([t.on, duration + 1]), t.on), throttle: [[0, 0], [0.5, 0], [0.6, 0.6], [t.climbEndA, 0.6], [t.climbEndA + 0.1, Number(HOVER_THROTTLE.toFixed(4))]] },
     duration,
-    displays: [['Position', 'pos_ned'], ['RescuePhase', 'rescue_phase'], ['Warnings', 'fc_warnings'], ['Altitude', 'alt_est']],
+    displays: [['Position', 'pos_ned_m'], ['RescuePhase', 'rescue_phase'], ['Warnings', 'fc_warnings'], ['Altitude', 'alt_est_m']],
     tests,
     conditions: {
       gnssEnv: { satellites: step([[0, 14], [t.lowSats, 2]]) },
@@ -5520,7 +5523,7 @@ export function buildFpvRescueNoHomeTestModel() {
       rescue: windows([t.onC, t.durationC + 1]),
     },
     duration: t.durationC,
-    displays: [['RescuePhase', 'rescue_phase'], ['Warnings', 'fc_warnings'], ['Altitude', 'alt_est']],
+    displays: [['RescuePhase', 'rescue_phase'], ['Warnings', 'fc_warnings'], ['Altitude', 'alt_est_m']],
     tests,
     conditions: { gnssEnv: { satellites: step([[0, 14], [0.8, 7]]) } },
   })
@@ -5557,7 +5560,7 @@ export function buildFpvRescueFlyawayTestModel() {
       'for 20 s, then aborts and disarms.',
     sticks: rescueFlyoutSticks(windows([t.on, t.duration + 1]), t.on),
     duration: t.duration,
-    displays: [['Position', 'pos_ned'], ['RescuePhase', 'rescue_phase'], ['HomeDistance', 'home_distance_m']],
+    displays: [['Position', 'pos_ned_m'], ['RescuePhase', 'rescue_phase'], ['HomeDistance', 'home_distance_m']],
     tests,
     conditions: { wind: { east: [[0, 0], [t.wind[0], 0], [t.wind[1], t.windMs]] } },
   })
@@ -5603,7 +5606,7 @@ export function buildFpvOsdTestModel() {
     check('RescueNotAvailable', na, 1, 1, t.lowSats[0] + 1.05, t.lowSats[1] - e)
     check('RescueAvailableAgain', na, 0, 0, t.lowSats[1] + SENSORS.gnss.reacquireS + 1.1, t.rescue[0] - e)
     check('MahDrawnMatchesSoc', expr('MahDrawnError', `in(0) - (1.0 - in(1)) * ${BATTERY.capacityAh * 1000}`,
-      [from('battery_mah_drawn'), from('battery_soc')]), -1e-9, 1e-9)
+      [from('battery_drawn_mAh'), from('battery_soc')]), -1e-9, 1e-9)
     upright()
     return s
   }
@@ -5623,7 +5626,7 @@ export function buildFpvOsdTestModel() {
       rescue: windows(t.rescue),
     },
     duration: t.duration,
-    displays: [['Mode', 'fc_mode'], ['Warnings', 'fc_warnings'], ['Airmode', 'fc_airmode'], ['Position', 'pos_ned']],
+    displays: [['Mode', 'fc_mode'], ['Warnings', 'fc_warnings'], ['Airmode', 'fc_airmode'], ['Position', 'pos_ned_m']],
     tests,
     conditions: {
       gnssEnv: { satellites: step([[0, 14], [t.lowSats[0], 2], [t.lowSats[1], 14]]) },
@@ -5707,12 +5710,12 @@ function buildTestsSheet(): SheetBuilder {
   }
 
   const motorCmd = from('motor_cmd')
-  const pos = from('pos_ned')
-  const euler = from('euler')
+  const pos = from('pos_ned_m')
+  const euler = from('euler_rad')
   const eulerDeg = s.add('scale', 'EulerDeg', { gain: R2D })
   s.wire(euler, eulerDeg)
   const eulerEstDeg = s.add('scale', 'EulerEstimateDeg', { gain: R2D })
-  s.wire(from('euler_est'), eulerEstDeg)
+  s.wire(from('euler_est_rad'), eulerEstDeg)
   const rollPitch = pick('RollPitch', eulerDeg, [0, 1])
   const down = pick('Down', pos, [2])
   const height = s.add('evaluate', 'HeightAboveField', { numInputs: 1, expression: `-${LOCATION.elevationM} - in(0)` })
@@ -5729,8 +5732,8 @@ function buildTestsSheet(): SheetBuilder {
   check('PitchFollowsStick', pick('Pitch', eulerDeg, [1]), { lower: t.pitchDeg[0], upper: t.pitchDeg[1], checkFrom: t.pitchWindow[0], checkUntil: t.pitchWindow[1] })
   check('YawTurnCompletes', pick('Yaw', eulerDeg, [2]), { lower: t.yawDeg[0], upper: t.yawDeg[1], checkFrom: t.yawFrom })
   check('AttitudeEstimateTracks', eulerEstDeg, { mode: 'near', absTol: t.attitudeEstimateDeg, relTol: 0 }, eulerDeg)
-  check('AltEstTracks', from('alt_est'), { mode: 'near', absTol: t.altitudeEstimateM, relTol: 0 }, heightAboveArming)
-  check('BatteryAboveCutoff', from('battery_voltage'), { lower: t.minBatteryV, upper: null })
+  check('AltEstTracks', from('alt_est_m'), { mode: 'near', absTol: t.altitudeEstimateM, relTol: 0 }, heightAboveArming)
+  check('BatteryAboveCutoff', from('battery_V'), { lower: t.minBatteryV, upper: null })
   check('StaysUpright', rollPitch, { lower: -t.uprightDeg, upper: t.uprightDeg, onFailure: 'stop' })
 
   // OSD signals (docs/fpv-hud-gnss-test-plan.md, T01): flags, home, GNSS, mAh
@@ -5741,7 +5744,7 @@ function buildTestsSheet(): SheetBuilder {
   const homeValid = from('home_valid')
   check('HomeUnsetBeforeArming', homeValid, { lower: 0, upper: 0, checkUntil: t.armTime - 0.01 })
   check('HomeSetOnArm', homeValid, { lower: 1, upper: 1, checkFrom: t.armTime + 0.01 })
-  const gnss = from('gnss_pos')
+  const gnss = from('gnss_pos_m')
   const horizontal = (name: string, a: string, b: string) => {
     const id = s.add('evaluate', name, { numInputs: 4, expression: 'sqrt((in(0) - in(2)) * (in(0) - in(2)) + (in(1) - in(3)) * (in(1) - in(3)))' })
     s.wire(pick(`${name}A0`, a, [0]), id, 0)
@@ -5760,7 +5763,7 @@ function buildTestsSheet(): SheetBuilder {
   s.wire(trueDistance, distanceError, 1)
   check('HomeDistanceTracks', distanceError, { lower: -t.gnssHorizontalM, upper: t.gnssHorizontalM, checkFrom: t.armTime + SENSORS.gnss.ts + 0.01 })
   const mahError = s.add('evaluate', 'MahDrawnError', { numInputs: 2, expression: `in(0) - (1.0 - in(1)) * ${BATTERY.capacityAh * 1000}` })
-  s.wire(from('battery_mah_drawn'), mahError, 0)
+  s.wire(from('battery_drawn_mAh'), mahError, 0)
   s.wire(from('battery_soc'), mahError, 1)
   check('MahDrawnMatchesSoc', mahError, { lower: -1e-9, upper: 1e-9 })
   return s

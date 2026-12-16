@@ -8,7 +8,7 @@ For the Betaflight behavioral specification, see [docs/fpv-betaflight-gnss-spec.
 
 `scripts/build-fpv-reference-model.ts` builds three shipped models (and their vector PDFs) in `reference-models/`:
 
-- **`fpv-vehicle.json` (FPV Vehicle):** The standalone 5-inch quadcopter vehicle on one top-level sheet (`Main`, 28 sheets total), with 6 Input Ports and 41 Output Ports. Designed to be embedded via a Model Reference block or exported as a C library.
+- **`fpv-vehicle.json` (FPV Vehicle):** The standalone 5-inch quadcopter vehicle on one top-level sheet (`Main`, 28 sheets total), with 6 Input Ports and 43 Output Ports. Designed to be embedded via a Model Reference block or exported as a C library.
 - **`fpv-demo-flight.json` (FPV Demo Flight):** Embeds FPV Vehicle, flies a take-off, hover, angle-mode bank/pitch/yaw demo from Prairie Creek Park, and checks 19 Assert blocks.
 - **`fpv-acro-rate-step.json` (FPV Acro Rate Step):** Embeds FPV Vehicle, runs an acro roll-rate step and reversal, and checks 6 Assert blocks.
 
@@ -36,7 +36,7 @@ Primary sources:
 
 ## 3. Conventions and Site
 
-- **Frames:** Grid-aligned NED world frame (matches Unity host frame); FRD body frame (`x` forward, `y` right, `z` down); scalar-first quaternion (`quat_to_dcm` gives `C_bn`, NED → body). True-north outputs (`heading_deg`, `home_bearing_deg`, `gnss_vel_ned`, `gnss_course[0]`) apply grid convergence `γ`.
+- **Frames:** Grid-aligned NED world frame (matches Unity host frame); FRD body frame (`x` forward, `y` right, `z` down); scalar-first quaternion (`quat_to_dcm` gives `C_bn`, NED → body). True-north outputs (`heading_deg`, `home_bearing_deg`, `gnss_vel_ned_mps`, `gnss_track_deg[0]`) apply grid convergence `γ`.
 - **Site (Prairie Creek Park, Texas):** `32.98562480100526° N`, `96.71872529973575° W`, field elevation `178.133 m` NAVD88. NED `z = 0` is `0 m` MSL; the field plane is `z = −178.133 m`. Grid convergence `γ = +1.2425°` (grid north east of true north).
 - **Magnetic field (WMM2025, epoch 2026.80):** North `23.066 µT`, East `1.001 µT`, Down `41.901 µT` (declination `2.48° E`, inclination `61.15°`), rotated into grid NED by `γ`.
 - **Motor order (Betaflight Quad X):** `0` rear-right (`Motor_RR`), `1` front-right (`Motor_FR`), `2` rear-left (`Motor_RL`), `3` front-left (`Motor_FL`) at `x = ±0.0775 m`, `y = ±0.10 m`. Front-right and rear-left spin CCW from above (+M_z yaw reaction).
@@ -48,7 +48,7 @@ Primary sources:
 ### 4.1 Rigid Frame (`Frame`)
 
 - Mass `m = 0.75 kg`; inertia `J = diag(2.5, 2.1, 4.3) × 10⁻³ kg·m²`.
-- Linear aerodynamic drag `k_v = (0.3, 0.3, 0.15) N·s/m` driven by air-relative velocity (`vel_ned − wind_ned`).
+- Linear aerodynamic drag `k_v = (0.3, 0.3, 0.15) N·s/m` driven by air-relative velocity (`vel_ned_mps − wind_ned_mps`).
 - Rotor-inertia yaw reaction torque `M_z += Σ s_i · J_r · ω̇_i` with `J_r = 8.5 × 10⁻⁶ kg·m²` (est.).
 - Ground contact at field plane `z = −178.133 m`: one-sided spring-damper (`k = mg / 1 mm`, `c = 150 N·s/m`), viscous horizontal friction, and landing-leg righting torque (est.).
 
@@ -62,7 +62,7 @@ Implemented as one shared `segregated_atomic` definition (`Motor_RR`) plus three
 
 ### 4.3 Battery (`Battery`)
 
-- 4S 1300 mAh LiPo: resting open-circuit voltage lookup table vs. state of charge (est.), `0.02 Ω` internal resistance (est.), state of charge integrated from current, and `battery_mah_drawn = (1 − SOC) × 1300`.
+- 4S 1300 mAh LiPo: resting open-circuit voltage lookup table vs. state of charge (est.), `0.02 Ω` internal resistance (est.), state of charge integrated from current, and `battery_drawn_mAh = (1 − SOC) × 1300`.
 - Motors read the previous step's voltage (`unit_delay`) to avoid an algebraic loop across segregated motor modules.
 
 ## 5. Sensors and Vibration
@@ -99,7 +99,7 @@ Added before the anti-alias filter when `sensors: 'modelled'`; amplitudes scale 
 - **Rates:** Betaflight "Actual" rates (`center = 70 dps`, `max = 670 dps`, `expo = 0`).
 - **Gyro chain (2 kHz):** `LPF2 (500 Hz)` → `RPM filter` (3 harmonics × 4 motors, `Q = 5`, 150 Hz PT1 on rotor speed, fades below 100 Hz) → `LPF1 (250 Hz)` → `Dynamic notch` (3 notches/axis, `Q = 3`, 100–600 Hz, tracked by `Spectrum Peaks` 72-sample sliding DFT). Not modelled: D-term notches, dynamic gyro/D-term LPF.
 - **Rate PID:** Roll/Pitch/Yaw P `45/47/45`, I `80/84/80`, D `40/46/0` (150 Hz PT1 on measurement, TPA attenuating D), FF `120/125/120`, `iterm_relax` (RP, setpoint, 15 Hz). Mixer: Quad X 4×4 matrix + airmode desaturation + clamp `[0.055, 1.0]`.
-- **Estimators:** Mahony attitude filter (`Kp = 0.25`, `Ki = 0`, filtered gyro + 25 Hz PT2 accelerometer gated to `0.9–1.1 g`, yaw-only mag or GPS course-over-ground correction when mag is absent/disabled). Altitude estimator: 100 Hz Betaflight baro + GPS blend (`alt_est` relative to arming point, `vario_est` via 1 Hz PT2).
+- **Estimators:** Mahony attitude filter (`Kp = 0.25`, `Ki = 0`, filtered gyro + 25 Hz PT2 accelerometer gated to `0.9–1.1 g`, yaw-only mag or GPS course-over-ground correction when mag is absent/disabled). Altitude estimator: 100 Hz Betaflight baro + GPS blend (`alt_est_m` relative to arming point, `vario_est_mps` via 1 Hz PT2).
 - **Outer loops and safety:** Latched arming with Betaflight pre-arm checks, 2-stage failsafe (`0` DROP, `1` AUTO-LAND, `2` GPS-RESCUE), Angle Mode, Altitude Hold, Position Hold, GPS Rescue, and OSD flags/warnings (see [docs/fpv-betaflight-gnss-spec.md](fpv-betaflight-gnss-spec.md)).
 
 ### 6.2 Tuned Gains vs. Betaflight Defaults
@@ -148,38 +148,39 @@ Write all 6 inputs **before** `FPV_Vehicle_seed_from_inputs()` and on every step
 | `grid_convergence_deg` | `double` | Meridian convergence `γ` (deg), positive when grid north is east of true north | `+1.2425` (Prairie Creek) |
 | `rc_link_valid` | `double` | `1` link OK, `0` link lost (on loss, keep the last `sticks` values) | `1` |
 | `failsafe_procedure` | `double` | `0` DROP, `1` AUTO-LAND, `2` GPS-RESCUE | `2` |
-| `wind_ned` | `double[3]` | Wind velocity in grid NED (m/s) | `[0, 0, 0]` |
+| `wind_ned_mps` | `double[3]` | Wind velocity in grid NED (m/s) | `[0, 0, 0]` |
 
-### 7.2 Outputs (`FPV_Vehicle_outputs_t` — 41 fields)
+### 7.2 Outputs (`FPV_Vehicle_outputs_t` — 43 fields)
 
-All boolean/enum flags are `double`. Truth outputs (`pos_ned`, `vel_ned`, `quat`, `euler`) and `euler_est` yaw are in the grid frame; `heading_deg`, `home_bearing_deg`, `gnss_vel_ned` and `gnss_course[0]` are true north (OSD home arrow = `home_bearing_deg − heading_deg`).
+All boolean/enum flags are `double`. Truth outputs (`pos_ned_m`, `vel_ned_mps`, `quat`, `euler_rad`) and `euler_est_rad` yaw are in the grid frame; `heading_deg`, `home_bearing_deg`, `gnss_vel_ned_mps` and `gnss_track_deg[0]` are true north (OSD home arrow = `home_bearing_deg − heading_deg`).
 
 | Group | Field | C type | Units / meaning | Rate |
 |---|---|---|---|---|
-| **Battery (4)** | `battery_voltage`, `battery_current`, `battery_soc`, `battery_mah_drawn` | `double` | V, A, 0–1, mAh drawn (1300 mAh pack) | 2 kHz |
-| **Sensors (8)** | `imu_gyro`, `imu_accel`, `mag` | `double[3]` | rad/s, m/s², µT (body frame) | 2 kHz / 100 Hz |
-| | `pressure` | `double` | Barometer pressure (Pa) | 50 Hz |
-| | `gnss_pos` | `double[3]` | `[grid north m, grid east m, alt m MSL]`, 1 cm (holds when invalid) | 10 Hz |
-| | `gnss_vel_ned` | `double[3]` | True-north NED velocity (m/s), 1 cm/s (2D: `vd = 0`) | 10 Hz |
+| **Battery (4)** | `battery_V`, `battery_A`, `battery_soc`, `battery_drawn_mAh` | `double` | V, A, 0–1, mAh drawn (1300 mAh pack) | 2 kHz |
+| **Sensors (10)** | `imu_gyro_radps`, `imu_accel_mps2`, `mag_uT` | `double[3]` | rad/s, m/s², µT (body frame) | 2 kHz / 100 Hz |
+| | `pressure_Pa` | `double` | Barometer pressure (Pa) | 50 Hz |
+| | `gnss_pos_m` | `double[3]` | `[grid north m, grid east m, alt m MSL]`, 1 cm (holds when invalid) | 10 Hz |
+| | `gnss_vel_ned_mps` | `double[3]` | True-north NED velocity (m/s), 1 cm/s (2D: `vd = 0`) | 10 Hz |
 | | `gnss_fix` | `double[3]` | `[fix type 0/2/3, satellites, pDOP]` | 10 Hz |
-| | `gnss_course` | `double[4]` | `[track true °, track mag °, ground speed m/s, valid 0/1]` | 10 Hz |
-| **Frame (6)** | `pos_ned`, `vel_ned`, `euler`, `omega`, `accel` | `double[3]` | m (grid NED, `z = −MSL`), m/s, rad (R/P/Y), rad/s, m/s² | 2 kHz |
+| | `gnss_track_deg` | `double[2]` | `[track true °, track magnetic °]` | 10 Hz |
+| | `gnss_ground_speed_mps`, `gnss_track_valid` | `double` | Ground speed (m/s), track valid flag (`0`/`1`) | 10 Hz |
+| **Frame (6)** | `pos_ned_m`, `vel_ned_mps`, `euler_rad`, `omega_radps`, `accel_mps2` | `double[3]` | m (grid NED, `z = −MSL`), m/s, rad (R/P/Y), rad/s, m/s² | 2 kHz |
 | | `quat` | `double[4]` | Scalar-first body attitude quaternion `[w, x, y, z]` | 2 kHz |
-| **Motors (1)** | `motor_omega` | `double[4]` | Rotor speeds `[RR, FR, RL, FL]` (rad/s) | 2 kHz |
+| **Motors (1)** | `motor_omega_radps` | `double[4]` | Rotor speeds `[RR, FR, RL, FL]` (rad/s) | 2 kHz |
 | **FC (22)** | `motor_cmd` | `double[4]` | Motor commands `[0..1]` | 2 kHz |
-| | `rate_setpoint`, `gyro_dps`, `euler_est` | `double[3]` | deg/s, deg/s (filtered), rad (estimated) | 2 kHz |
+| | `rate_setpoint_dps`, `gyro_dps`, `euler_est_rad` | `double[3]` | deg/s, deg/s (filtered), rad (estimated) | 2 kHz |
 | | `quat_est` | `double[4][1]` | Estimated attitude quaternion | 2 kHz |
 | | `heading_deg` | `double` | True heading, `0–360°` | 2 kHz |
 | | `fc_armed`, `fc_angle_mode`, `fc_airmode`, `gps_heading_ok` | `double` | Flags (`0` / `1`) | 2 kHz |
 | | `home_valid`, `home_distance_m`, `home_bearing_deg` | `double` | Home flag (`0`/`1`), distance (m), true bearing (`0–360°`) | 2 kHz / 10 Hz |
 | | `fc_mode`, `fc_warnings`, `failsafe_stage` | `double` | Mode code, warning bitmask, failsafe stage (`0`/`1`/`2`) | 2 kHz |
-| | `alt_est`, `vario_est` | `double` | Altitude above arming point (m), climb rate (m/s, +up) | 100 Hz |
+| | `alt_est_m`, `vario_est_mps` | `double` | Altitude above arming point (m), climb rate (m/s, +up) | 100 Hz |
 | | `alt_hold_active`, `pos_hold_active`, `rescue_active`, `rescue_phase` | `double` | Autopilot flags (`0`/`1`) and rescue phase enum | 2 kHz |
 
 ### 7.3 Latitude/Longitude Conversion (PROJ)
 
 - Source CRS: read from the DEM sidecar `crs` WKT (do not hard-code an EPSG code). Target CRS: NAD83(2011) geographic (`EPSG:6318`, within ~1 m of WGS-84).
-- `easting = origin_easting_m + gnss_pos[1]`, `northing = origin_northing_m + gnss_pos[0]`, altitude = `gnss_pos[2]` (MSL).
+- `easting = origin_easting_m + gnss_pos_m[1]`, `northing = origin_northing_m + gnss_pos_m[0]`, altitude = `gnss_pos_m[2]` (MSL).
 - Use `proj_normalize_for_visualization()` or handle latitude-first EPSG axis order. Quantize lat/lon to `1e-7°`.
 - Compute `γ` with `proj_factors()` at the origin, convert to degrees, and verify sign against `+1.2425°` (a point 500 m grid-north must have longitude ~`+1.16e-4°` greater than the origin).
 
@@ -187,10 +188,11 @@ All boolean/enum flags are `double`. Truth outputs (`pos_ned`, `vel_ned`, `quat`
 
 - Always keep `dt = 0.0005 s` and restart `time` and `sample_tick` at `0` on reset (multi-rate blocks gate on `sample_tick % (Ts/dt) == 0`).
 - All SplitMix64 noise-generator states live inside `FPV_Vehicle_t`, so `memcpy` clones produce identical streams and `_init` re-seeds them.
+- Continuous state fields for rigid-body and rotor trim: `Frame_q_states`, `Frame_p_ned_m_states`, `Frame_v_ned_mps_states`, `Frame_omega_body_radps_states`, and `Motor_RR.states.MotorLag_radps_states` (on each motor instance).
 - For an armed hover start (`fpv_sim_impose_level_hover`), write these states in addition to the rigid-body/rotor trim states:
   - `Sensors_GNSS_HoldPrev_state[6]` = `[north, east, msl, 0, 0, 0]` (so a no-fix start holds the hover position).
   - `FlightController_Arming_ArmedPrev_state = 1`, `FlightController_Arming_ArmSwitchPrev_state = 1`, `FlightController_Arming_EverArmedPrev_state = 1`.
   - `FlightController_AltHold_ThrottleRaisedPrev_state = 1` (enables Alt/Pos Hold from hover).
   - `FlightController_AltitudeEstimator_BaroOffsetPrev_state` = `(1 − (P/101325)^0.190295) × 44330` at hover pressure `P`, and `GpsZeroValidPrev_state = 0`.
   - Leave `FlightController_Home_ArmedPrev_state = 0` (so home latches on the first step), `AttitudeEstimator_qPrev_state` = identity (grid frame), and all filter, failsafe, rescue and GNSS noise states at their `_init` defaults.
-- Host acceptance checks: (1) rest `gnss_fix = [3, 14, 1.526]`; (2) nose-north rest `heading_deg ≈ γ`; (3) rest `gnss_pos` within 6 m of `[0, 0, 178.133]`; (4) arming with ≥8 sats sets `home_valid = 1` and `alt_est ≈ 0`; (5) dropping to 2 sats sets `gnss_fix[0] = 0` and holds `gnss_pos`, returning to 3D after `1.0 s` at 14 sats; (6) PROJ origin and 500 m north checks pass.
+- Host acceptance checks: (1) rest `gnss_fix = [3, 14, 1.526]`; (2) nose-north rest `heading_deg ≈ γ`; (3) rest `gnss_pos_m` within 6 m of `[0, 0, 178.133]`; (4) arming with ≥8 sats sets `home_valid = 1` and `alt_est_m ≈ 0`; (5) dropping to 2 sats sets `gnss_fix[0] = 0` and holds `gnss_pos_m`, returning to 3D after `1.0 s` at 14 sats; (6) PROJ origin and 500 m north checks pass.

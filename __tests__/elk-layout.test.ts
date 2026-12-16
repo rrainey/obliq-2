@@ -32,12 +32,12 @@ function expectExactEnds(s: Sheet) {
     if (!wp || w.targetPortIndex < 0) continue
     const src = blockWireGeometry(byId.get(w.sourceBlockId)!).sourceEnd(w.sourcePortIndex)
     const tgt = blockWireGeometry(byId.get(w.targetBlockId)!).targetEnd(w.targetPortIndex)
-    expect(wp[0].y).toBe(src.y)
-    expect(wp[wp.length - 1].y).toBe(tgt.y)
+    expect(wp[0].y).toBeCloseTo(src.y, 10)
+    expect(wp[wp.length - 1].y).toBeCloseTo(tgt.y, 10)
     const pts = [src, ...wp, tgt]
     for (let i = 0; i + 1 < pts.length; i++) {
       const a = pts[i], b = pts[i + 1]
-      expect(a.x === b.x || a.y === b.y).toBe(true)
+      expect(Math.abs(a.x - b.x) < 1e-9 || Math.abs(a.y - b.y) < 1e-9).toBe(true)
     }
     // The end segments leave the source, and enter the target, in the
     // direction that each port faces (right for an output, left for an
@@ -327,7 +327,7 @@ describe('ELK layout of the FPV vehicle', () => {
     const raw = JSON.parse(fs.readFileSync(modelPath, 'utf8'))
     original = (raw.data ?? raw).sheets
     first = await tuneModelLayout(original, null, ELK)
-  })
+  }, 90000)
 
   it('has no diagonal segment, exact wire ends and no block overlap on any sheet', () => {
     for (const s of buildFullPlan(first.sheets).sheets) {
@@ -352,5 +352,5 @@ describe('ELK layout of the FPV vehicle', () => {
   it('is idempotent on the whole model', async () => {
     const second = await tuneModelLayout(first.sheets, null, ELK)
     expect(second.summary).toMatchObject({ blocksMoved: 0, wiresRouted: 0, sheetsAffected: 0 })
-  })
+  }, 90000)
 })

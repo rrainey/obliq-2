@@ -25,7 +25,7 @@
             "name": "Pilot",
             "position": {
               "x": 248,
-              "y": -63
+              "y": -62
             },
             "parameters": {
               "showName": true,
@@ -433,7 +433,7 @@
             "name": "Vehicle",
             "position": {
               "x": 488,
-              "y": -198.42857142857142
+              "y": -197.42857142857142
             },
             "parameters": {
               "showName": true,
@@ -445,32 +445,34 @@
                 "grid_convergence_deg",
                 "rc_link_valid",
                 "failsafe_procedure",
-                "wind_ned"
+                "wind_ned_mps"
               ],
               "outputPorts": [
-                "battery_voltage",
-                "battery_current",
+                "battery_V",
+                "battery_A",
                 "battery_soc",
-                "battery_mah_drawn",
-                "imu_gyro",
-                "imu_accel",
-                "mag",
-                "pressure",
-                "gnss_pos",
-                "gnss_vel_ned",
+                "battery_drawn_mAh",
+                "imu_gyro_radps",
+                "imu_accel_mps2",
+                "mag_uT",
+                "pressure_Pa",
+                "gnss_pos_m",
+                "gnss_vel_ned_mps",
                 "gnss_fix",
-                "gnss_course",
-                "pos_ned",
-                "vel_ned",
+                "gnss_track_deg",
+                "gnss_ground_speed_mps",
+                "gnss_track_valid",
+                "pos_ned_m",
+                "vel_ned_mps",
                 "quat",
-                "euler",
-                "omega",
-                "accel",
-                "motor_omega",
+                "euler_rad",
+                "omega_radps",
+                "accel_mps2",
+                "motor_omega_radps",
                 "motor_cmd",
-                "rate_setpoint",
+                "rate_setpoint_dps",
                 "gyro_dps",
-                "euler_est",
+                "euler_est_rad",
                 "quat_est",
                 "heading_deg",
                 "fc_armed",
@@ -482,8 +484,8 @@
                 "fc_mode",
                 "fc_warnings",
                 "failsafe_stage",
-                "alt_est",
-                "vario_est",
+                "alt_est_m",
+                "vario_est_mps",
                 "gps_heading_ok",
                 "alt_hold_active",
                 "pos_hold_active",
@@ -506,7 +508,7 @@
             "name": "Conditions",
             "position": {
               "x": 100,
-              "y": 124.42857142857142
+              "y": 125.42857142857142
             },
             "parameters": {
               "showName": true,
@@ -516,7 +518,7 @@
                 "grid_convergence_deg",
                 "rc_link_valid",
                 "failsafe_procedure",
-                "wind_ned"
+                "wind_ned_mps"
               ],
               "showPortNames": true,
               "codeGenStrategy": "flatten",
@@ -764,16 +766,16 @@
                       }
                     },
                     {
-                      "id": "conditions__wind_ned",
+                      "id": "conditions__wind_ned_mps",
                       "type": "output_port",
-                      "name": "wind_ned",
+                      "name": "wind_ned_mps",
                       "position": {
                         "x": 666,
                         "y": 251.5
                       },
                       "parameters": {
                         "showName": false,
-                        "portName": "wind_ned",
+                        "portName": "wind_ned_mps",
                         "dataType": "double[3]"
                       }
                     }
@@ -860,10 +862,10 @@
                       "targetPortIndex": 2
                     },
                     {
-                      "id": "w_12_conditions__Wind_conditions__wind_ned",
+                      "id": "w_12_conditions__Wind_conditions__wind_ned_mps",
                       "sourceBlockId": "conditions__Wind",
                       "sourcePortIndex": 0,
-                      "targetBlockId": "conditions__wind_ned",
+                      "targetBlockId": "conditions__wind_ned_mps",
                       "targetPortIndex": 0
                     }
                   ],
@@ -876,16 +878,16 @@
             }
           },
           {
-            "id": "main__Tag_battery_voltage",
+            "id": "main__Tag_battery_V",
             "type": "sheet_label_sink",
-            "name": "Tag_battery_voltage",
+            "name": "Tag_battery_V",
             "position": {
-              "x": 848,
-              "y": -201.85714285714283
+              "x": 873,
+              "y": -202.15584415584414
             },
             "parameters": {
               "showName": false,
-              "signalName": "battery_voltage"
+              "signalName": "battery_V"
             }
           },
           {
@@ -893,8 +895,8 @@
             "type": "sheet_label_sink",
             "name": "Tag_battery_soc",
             "position": {
-              "x": 984,
-              "y": -149.42857142857142
+              "x": 1009,
+              "y": -153.42857142857142
             },
             "parameters": {
               "showName": false,
@@ -902,68 +904,68 @@
             }
           },
           {
-            "id": "main__Tag_battery_mah_drawn",
+            "id": "main__Tag_battery_drawn_mAh",
             "type": "sheet_label_sink",
-            "name": "Tag_battery_mah_drawn",
+            "name": "Tag_battery_drawn_mAh",
             "position": {
-              "x": 848,
-              "y": -111.42857142857142
+              "x": 873,
+              "y": -115.42857142857142
             },
             "parameters": {
               "showName": false,
-              "signalName": "battery_mah_drawn"
+              "signalName": "battery_drawn_mAh"
             }
           },
           {
-            "id": "main__Tag_gnss_pos",
+            "id": "main__Tag_gnss_pos_m",
             "type": "sheet_label_sink",
-            "name": "Tag_gnss_pos",
+            "name": "Tag_gnss_pos_m",
             "position": {
-              "x": 984,
-              "y": 26.714285714285694
+              "x": 1009,
+              "y": 16.02597402597405
             },
             "parameters": {
               "showName": false,
-              "signalName": "gnss_pos"
+              "signalName": "gnss_pos_m"
             }
           },
           {
-            "id": "main__Tag_pos_ned",
+            "id": "main__Tag_pos_ned_m",
             "type": "sheet_label_sink",
-            "name": "Tag_pos_ned",
+            "name": "Tag_pos_ned_m",
             "position": {
-              "x": 848,
-              "y": 141.00000000000003
+              "x": 873,
+              "y": 179.66233766233765
             },
             "parameters": {
               "showName": false,
-              "signalName": "pos_ned"
+              "signalName": "pos_ned_m"
             }
           },
           {
-            "id": "main__Tag_euler",
+            "id": "main__Tag_euler_rad",
             "type": "sheet_label_sink",
-            "name": "Tag_euler",
+            "name": "Tag_euler_rad",
             "position": {
-              "x": 984,
-              "y": 226.71428571428567
+              "x": 1009,
+              "y": 261.48051948051955
             },
             "parameters": {
               "showName": false,
-              "signalName": "euler"
+              "signalName": "euler_rad"
             }
           },
           {
-            "id": "main__Tag_motor_omega",
+            "id": "main__Tag_motor_omega_radps",
             "type": "sheet_label_sink",
-            "name": "Tag_motor_omega",
+            "name": "Tag_motor_omega_radps",
             "position": {
-              "x": 848,
-              "y": 293.57142857142856
+              "x": 873,
+              "y": 321.57142857142856
             },
             "parameters": {
               "showName": false,
-              "signalName": "motor_omega"
+              "signalName": "motor_omega_radps"
             }
           },
           {
@@ -971,8 +973,8 @@
             "type": "sheet_label_sink",
             "name": "Tag_motor_cmd",
             "position": {
-              "x": 984,
-              "y": 331.57142857142856
+              "x": 1009,
+              "y": 359.57142857142856
             },
             "parameters": {
               "showName": false,
@@ -980,16 +982,16 @@
             }
           },
           {
-            "id": "main__Tag_rate_setpoint",
+            "id": "main__Tag_rate_setpoint_dps",
             "type": "sheet_label_sink",
-            "name": "Tag_rate_setpoint",
+            "name": "Tag_rate_setpoint_dps",
             "position": {
-              "x": 848,
-              "y": 369.57142857142856
+              "x": 873,
+              "y": 397.8441558441558
             },
             "parameters": {
               "showName": false,
-              "signalName": "rate_setpoint"
+              "signalName": "rate_setpoint_dps"
             }
           },
           {
@@ -997,8 +999,8 @@
             "type": "sheet_label_sink",
             "name": "Tag_gyro_dps",
             "position": {
-              "x": 984,
-              "y": 407.57142857142856
+              "x": 1009,
+              "y": 435.57142857142856
             },
             "parameters": {
               "showName": false,
@@ -1006,16 +1008,16 @@
             }
           },
           {
-            "id": "main__Tag_euler_est",
+            "id": "main__Tag_euler_est_rad",
             "type": "sheet_label_sink",
-            "name": "Tag_euler_est",
+            "name": "Tag_euler_est_rad",
             "position": {
-              "x": 848,
-              "y": 445.57142857142856
+              "x": 873,
+              "y": 473.57142857142856
             },
             "parameters": {
               "showName": false,
-              "signalName": "euler_est"
+              "signalName": "euler_est_rad"
             }
           },
           {
@@ -1023,8 +1025,8 @@
             "type": "sheet_label_sink",
             "name": "Tag_fc_armed",
             "position": {
-              "x": 984,
-              "y": 507.57142857142856
+              "x": 1009,
+              "y": 528.5714285714286
             },
             "parameters": {
               "showName": false,
@@ -1036,8 +1038,8 @@
             "type": "sheet_label_sink",
             "name": "Tag_fc_angle_mode",
             "position": {
-              "x": 848,
-              "y": 545.5714285714286
+              "x": 873,
+              "y": 566.5714285714286
             },
             "parameters": {
               "showName": false,
@@ -1049,8 +1051,8 @@
             "type": "sheet_label_sink",
             "name": "Tag_home_valid",
             "position": {
-              "x": 984,
-              "y": 593.5714285714286
+              "x": 1009,
+              "y": 610.5714285714286
             },
             "parameters": {
               "showName": false,
@@ -1062,8 +1064,8 @@
             "type": "sheet_label_sink",
             "name": "Tag_home_distance_m",
             "position": {
-              "x": 848,
-              "y": 631.5714285714286
+              "x": 873,
+              "y": 648.5714285714286
             },
             "parameters": {
               "showName": false,
@@ -1071,16 +1073,16 @@
             }
           },
           {
-            "id": "main__Tag_alt_est",
+            "id": "main__Tag_alt_est_m",
             "type": "sheet_label_sink",
-            "name": "Tag_alt_est",
+            "name": "Tag_alt_est_m",
             "position": {
-              "x": 984,
-              "y": 769.5714285714286
+              "x": 1009,
+              "y": 779.6623376623377
             },
             "parameters": {
               "showName": false,
-              "signalName": "alt_est"
+              "signalName": "alt_est_m"
             }
           }
         ],
@@ -1140,10 +1142,10 @@
             }
           },
           {
-            "id": "w_7_main__Vehicle_main__Tag_battery_voltage",
+            "id": "w_7_main__Vehicle_main__Tag_battery_V",
             "sourceBlockId": "main__Vehicle",
             "sourcePortIndex": 0,
-            "targetBlockId": "main__Tag_battery_voltage",
+            "targetBlockId": "main__Tag_battery_V",
             "targetPortIndex": 0
           },
           {
@@ -1153,138 +1155,138 @@
             "targetBlockId": "main__Tag_battery_soc",
             "targetPortIndex": 0,
             "routing": {
-              "midpointOffset": -36
+              "midpointOffset": -23.5
             }
           },
           {
-            "id": "w_9_main__Vehicle_main__Tag_battery_mah_drawn",
+            "id": "w_9_main__Vehicle_main__Tag_battery_drawn_mAh",
             "sourceBlockId": "main__Vehicle",
             "sourcePortIndex": 3,
-            "targetBlockId": "main__Tag_battery_mah_drawn",
+            "targetBlockId": "main__Tag_battery_drawn_mAh",
             "targetPortIndex": 0,
             "routing": {
-              "midpointOffset": 64
+              "midpointOffset": 76.5
             }
           },
           {
-            "id": "w_10_main__Vehicle_main__Tag_gnss_pos",
+            "id": "w_10_main__Vehicle_main__Tag_gnss_pos_m",
             "sourceBlockId": "main__Vehicle",
             "sourcePortIndex": 8,
-            "targetBlockId": "main__Tag_gnss_pos",
+            "targetBlockId": "main__Tag_gnss_pos_m",
             "targetPortIndex": 0
           },
           {
-            "id": "w_11_main__Vehicle_main__Tag_pos_ned",
+            "id": "w_11_main__Vehicle_main__Tag_pos_ned_m",
             "sourceBlockId": "main__Vehicle",
-            "sourcePortIndex": 12,
-            "targetBlockId": "main__Tag_pos_ned",
+            "sourcePortIndex": 14,
+            "targetBlockId": "main__Tag_pos_ned_m",
             "targetPortIndex": 0
           },
           {
-            "id": "w_12_main__Vehicle_main__Tag_euler",
+            "id": "w_12_main__Vehicle_main__Tag_euler_rad",
             "sourceBlockId": "main__Vehicle",
-            "sourcePortIndex": 15,
-            "targetBlockId": "main__Tag_euler",
+            "sourcePortIndex": 17,
+            "targetBlockId": "main__Tag_euler_rad",
             "targetPortIndex": 0
           },
           {
-            "id": "w_13_main__Vehicle_main__Tag_motor_omega",
+            "id": "w_13_main__Vehicle_main__Tag_motor_omega_radps",
             "sourceBlockId": "main__Vehicle",
-            "sourcePortIndex": 18,
-            "targetBlockId": "main__Tag_motor_omega",
+            "sourcePortIndex": 20,
+            "targetBlockId": "main__Tag_motor_omega_radps",
             "targetPortIndex": 0,
             "routing": {
-              "midpointOffset": 40
+              "midpointOffset": 52.5
             }
           },
           {
             "id": "w_14_main__Vehicle_main__Tag_motor_cmd",
             "sourceBlockId": "main__Vehicle",
-            "sourcePortIndex": 19,
+            "sourcePortIndex": 21,
             "targetBlockId": "main__Tag_motor_cmd",
             "targetPortIndex": 0,
             "routing": {
-              "midpointOffset": -20
+              "midpointOffset": -7.5
             }
           },
           {
-            "id": "w_15_main__Vehicle_main__Tag_rate_setpoint",
+            "id": "w_15_main__Vehicle_main__Tag_rate_setpoint_dps",
             "sourceBlockId": "main__Vehicle",
-            "sourcePortIndex": 20,
-            "targetBlockId": "main__Tag_rate_setpoint",
+            "sourcePortIndex": 22,
+            "targetBlockId": "main__Tag_rate_setpoint_dps",
             "targetPortIndex": 0
           },
           {
             "id": "w_16_main__Vehicle_main__Tag_gyro_dps",
             "sourceBlockId": "main__Vehicle",
-            "sourcePortIndex": 21,
+            "sourcePortIndex": 23,
             "targetBlockId": "main__Tag_gyro_dps",
             "targetPortIndex": 0,
             "routing": {
-              "midpointOffset": -12
+              "midpointOffset": 0.5
             }
           },
           {
-            "id": "w_17_main__Vehicle_main__Tag_euler_est",
+            "id": "w_17_main__Vehicle_main__Tag_euler_est_rad",
             "sourceBlockId": "main__Vehicle",
-            "sourcePortIndex": 22,
-            "targetBlockId": "main__Tag_euler_est",
+            "sourcePortIndex": 24,
+            "targetBlockId": "main__Tag_euler_est_rad",
             "targetPortIndex": 0,
             "routing": {
-              "midpointOffset": 48
+              "midpointOffset": 60.5
             }
           },
           {
             "id": "w_18_main__Vehicle_main__Tag_fc_armed",
             "sourceBlockId": "main__Vehicle",
-            "sourcePortIndex": 25,
+            "sourcePortIndex": 27,
             "targetBlockId": "main__Tag_fc_armed",
             "targetPortIndex": 0,
             "routing": {
-              "midpointOffset": -12
+              "midpointOffset": 0.5
             }
           },
           {
             "id": "w_19_main__Vehicle_main__Tag_fc_angle_mode",
             "sourceBlockId": "main__Vehicle",
-            "sourcePortIndex": 26,
+            "sourcePortIndex": 28,
             "targetBlockId": "main__Tag_fc_angle_mode",
             "targetPortIndex": 0,
             "routing": {
-              "midpointOffset": 40
+              "midpointOffset": 52.5
             }
           },
           {
             "id": "w_20_main__Vehicle_main__Tag_home_valid",
             "sourceBlockId": "main__Vehicle",
-            "sourcePortIndex": 28,
+            "sourcePortIndex": 30,
             "targetBlockId": "main__Tag_home_valid",
             "targetPortIndex": 0,
             "routing": {
-              "midpointOffset": -4
+              "midpointOffset": 8.5
             }
           },
           {
             "id": "w_21_main__Vehicle_main__Tag_home_distance_m",
             "sourceBlockId": "main__Vehicle",
-            "sourcePortIndex": 29,
+            "sourcePortIndex": 31,
             "targetBlockId": "main__Tag_home_distance_m",
             "targetPortIndex": 0,
             "routing": {
-              "midpointOffset": 32
+              "midpointOffset": 44.5
             }
           },
           {
-            "id": "w_22_main__Vehicle_main__Tag_alt_est",
+            "id": "w_22_main__Vehicle_main__Tag_alt_est_m",
             "sourceBlockId": "main__Vehicle",
-            "sourcePortIndex": 34,
-            "targetBlockId": "main__Tag_alt_est",
+            "sourcePortIndex": 36,
+            "targetBlockId": "main__Tag_alt_est_m",
             "targetPortIndex": 0
           }
         ],
         "extents": {
-          "width": 1284,
-          "height": 970
+          "width": 1309,
+          "height": 980
         }
       },
       {
@@ -1292,16 +1294,16 @@
         "name": "Telemetry",
         "blocks": [
           {
-            "id": "telemetry__From_pos_ned",
+            "id": "telemetry__From_pos_ned_m",
             "type": "sheet_label_source",
-            "name": "From_pos_ned",
+            "name": "From_pos_ned_m",
             "position": {
               "x": 100,
               "y": 192
             },
             "parameters": {
               "showName": false,
-              "signalName": "pos_ned"
+              "signalName": "pos_ned_m"
             }
           },
           {
@@ -1309,7 +1311,7 @@
             "type": "signal_display",
             "name": "Position",
             "position": {
-              "x": 240,
+              "x": 248,
               "y": 192
             },
             "parameters": {
@@ -1318,16 +1320,16 @@
             }
           },
           {
-            "id": "telemetry__From_euler",
+            "id": "telemetry__From_euler_rad",
             "type": "sheet_label_source",
-            "name": "From_euler",
+            "name": "From_euler_rad",
             "position": {
               "x": 100,
               "y": 280
             },
             "parameters": {
               "showName": false,
-              "signalName": "euler"
+              "signalName": "euler_rad"
             }
           },
           {
@@ -1335,7 +1337,7 @@
             "type": "signal_display",
             "name": "Attitude",
             "position": {
-              "x": 212,
+              "x": 248,
               "y": 280
             },
             "parameters": {
@@ -1344,16 +1346,16 @@
             }
           },
           {
-            "id": "telemetry__From_motor_omega",
+            "id": "telemetry__From_motor_omega_radps",
             "type": "sheet_label_source",
-            "name": "From_motor_omega",
+            "name": "From_motor_omega_radps",
             "position": {
               "x": 100,
               "y": 368
             },
             "parameters": {
               "showName": false,
-              "signalName": "motor_omega"
+              "signalName": "motor_omega_radps"
             }
           },
           {
@@ -1370,16 +1372,16 @@
             }
           },
           {
-            "id": "telemetry__From_rate_setpoint",
+            "id": "telemetry__From_rate_setpoint_dps",
             "type": "sheet_label_source",
-            "name": "From_rate_setpoint",
+            "name": "From_rate_setpoint_dps",
             "position": {
               "x": 100,
               "y": 456
             },
             "parameters": {
               "showName": false,
-              "signalName": "rate_setpoint"
+              "signalName": "rate_setpoint_dps"
             }
           },
           {
@@ -1448,16 +1450,16 @@
             }
           },
           {
-            "id": "telemetry__From_euler_est",
+            "id": "telemetry__From_euler_est_rad",
             "type": "sheet_label_source",
-            "name": "From_euler_est",
+            "name": "From_euler_est_rad",
             "position": {
               "x": 372,
               "y": 280
             },
             "parameters": {
               "showName": false,
-              "signalName": "euler_est"
+              "signalName": "euler_est_rad"
             }
           },
           {
@@ -1465,7 +1467,7 @@
             "type": "signal_display",
             "name": "AttitudeEstimate",
             "position": {
-              "x": 520,
+              "x": 524,
               "y": 280
             },
             "parameters": {
@@ -1474,16 +1476,16 @@
             }
           },
           {
-            "id": "telemetry__From_alt_est",
+            "id": "telemetry__From_alt_est_m",
             "type": "sheet_label_source",
-            "name": "From_alt_est",
+            "name": "From_alt_est_m",
             "position": {
               "x": 372,
               "y": 368
             },
             "parameters": {
               "showName": false,
-              "signalName": "alt_est"
+              "signalName": "alt_est_m"
             }
           },
           {
@@ -1491,7 +1493,7 @@
             "type": "signal_display",
             "name": "AltitudeEstimate",
             "position": {
-              "x": 512,
+              "x": 520,
               "y": 368
             },
             "parameters": {
@@ -1500,16 +1502,16 @@
             }
           },
           {
-            "id": "telemetry__From_battery_voltage",
+            "id": "telemetry__From_battery_V",
             "type": "sheet_label_source",
-            "name": "From_battery_voltage",
+            "name": "From_battery_V",
             "position": {
               "x": 372,
               "y": 456
             },
             "parameters": {
               "showName": false,
-              "signalName": "battery_voltage"
+              "signalName": "battery_V"
             }
           },
           {
@@ -1517,7 +1519,7 @@
             "type": "signal_display",
             "name": "Battery",
             "position": {
-              "x": 524,
+              "x": 520,
               "y": 456
             },
             "parameters": {
@@ -1528,29 +1530,29 @@
         ],
         "connections": [
           {
-            "id": "w_1_telemetry__From_pos_ned_telemetry__Position",
-            "sourceBlockId": "telemetry__From_pos_ned",
+            "id": "w_1_telemetry__From_pos_ned_m_telemetry__Position",
+            "sourceBlockId": "telemetry__From_pos_ned_m",
             "sourcePortIndex": 0,
             "targetBlockId": "telemetry__Position",
             "targetPortIndex": 0
           },
           {
-            "id": "w_2_telemetry__From_euler_telemetry__Attitude",
-            "sourceBlockId": "telemetry__From_euler",
+            "id": "w_2_telemetry__From_euler_rad_telemetry__Attitude",
+            "sourceBlockId": "telemetry__From_euler_rad",
             "sourcePortIndex": 0,
             "targetBlockId": "telemetry__Attitude",
             "targetPortIndex": 0
           },
           {
-            "id": "w_3_telemetry__From_motor_omega_telemetry__RotorSpeed",
-            "sourceBlockId": "telemetry__From_motor_omega",
+            "id": "w_3_telemetry__From_motor_omega_radps_telemetry__RotorSpeed",
+            "sourceBlockId": "telemetry__From_motor_omega_radps",
             "sourcePortIndex": 0,
             "targetBlockId": "telemetry__RotorSpeed",
             "targetPortIndex": 0
           },
           {
-            "id": "w_4_telemetry__From_rate_setpoint_telemetry__RateSetpoint",
-            "sourceBlockId": "telemetry__From_rate_setpoint",
+            "id": "w_4_telemetry__From_rate_setpoint_dps_telemetry__RateSetpoint",
+            "sourceBlockId": "telemetry__From_rate_setpoint_dps",
             "sourcePortIndex": 0,
             "targetBlockId": "telemetry__RateSetpoint",
             "targetPortIndex": 0
@@ -1570,22 +1572,22 @@
             "targetPortIndex": 0
           },
           {
-            "id": "w_7_telemetry__From_euler_est_telemetry__AttitudeEstimate",
-            "sourceBlockId": "telemetry__From_euler_est",
+            "id": "w_7_telemetry__From_euler_est_rad_telemetry__AttitudeEstimate",
+            "sourceBlockId": "telemetry__From_euler_est_rad",
             "sourcePortIndex": 0,
             "targetBlockId": "telemetry__AttitudeEstimate",
             "targetPortIndex": 0
           },
           {
-            "id": "w_8_telemetry__From_alt_est_telemetry__AltitudeEstimate",
-            "sourceBlockId": "telemetry__From_alt_est",
+            "id": "w_8_telemetry__From_alt_est_m_telemetry__AltitudeEstimate",
+            "sourceBlockId": "telemetry__From_alt_est_m",
             "sourcePortIndex": 0,
             "targetBlockId": "telemetry__AltitudeEstimate",
             "targetPortIndex": 0
           },
           {
-            "id": "w_9_telemetry__From_battery_voltage_telemetry__Battery",
-            "sourceBlockId": "telemetry__From_battery_voltage",
+            "id": "w_9_telemetry__From_battery_V_telemetry__Battery",
+            "sourceBlockId": "telemetry__From_battery_V",
             "sourcePortIndex": 0,
             "targetBlockId": "telemetry__Battery",
             "targetPortIndex": 0
@@ -1605,7 +1607,7 @@
             "type": "sheet_label_source",
             "name": "From_motor_cmd",
             "position": {
-              "x": 868,
+              "x": 864,
               "y": -248
             },
             "parameters": {
@@ -1614,29 +1616,29 @@
             }
           },
           {
-            "id": "tests__From_pos_ned",
+            "id": "tests__From_pos_ned_m",
             "type": "sheet_label_source",
-            "name": "From_pos_ned",
+            "name": "From_pos_ned_m",
             "position": {
               "x": 104,
               "y": 984
             },
             "parameters": {
               "showName": false,
-              "signalName": "pos_ned"
+              "signalName": "pos_ned_m"
             }
           },
           {
-            "id": "tests__From_euler",
+            "id": "tests__From_euler_rad",
             "type": "sheet_label_source",
-            "name": "From_euler",
+            "name": "From_euler_rad",
             "position": {
-              "x": 676,
+              "x": 644,
               "y": 15
             },
             "parameters": {
               "showName": false,
-              "signalName": "euler"
+              "signalName": "euler_rad"
             }
           },
           {
@@ -1644,7 +1646,7 @@
             "type": "scale",
             "name": "EulerDeg",
             "position": {
-              "x": 788,
+              "x": 792,
               "y": 15
             },
             "parameters": {
@@ -1657,7 +1659,7 @@
             "type": "scale",
             "name": "EulerEstimateDeg",
             "position": {
-              "x": 788,
+              "x": 792,
               "y": -80
             },
             "parameters": {
@@ -1666,16 +1668,16 @@
             }
           },
           {
-            "id": "tests__From_euler_est",
+            "id": "tests__From_euler_est_rad",
             "type": "sheet_label_source",
-            "name": "From_euler_est",
+            "name": "From_euler_est_rad",
             "position": {
               "x": 640,
               "y": -80
             },
             "parameters": {
               "showName": false,
-              "signalName": "euler_est"
+              "signalName": "euler_est_rad"
             }
           },
           {
@@ -1683,7 +1685,7 @@
             "type": "selector",
             "name": "RollPitch",
             "position": {
-              "x": 900,
+              "x": 904,
               "y": 183
             },
             "parameters": {
@@ -1699,7 +1701,7 @@
             "type": "selector",
             "name": "Down",
             "position": {
-              "x": 254,
+              "x": 262,
               "y": 816
             },
             "parameters": {
@@ -1714,7 +1716,7 @@
             "type": "evaluate",
             "name": "HeightAboveField",
             "position": {
-              "x": 366,
+              "x": 374,
               "y": 695
             },
             "parameters": {
@@ -1728,7 +1730,7 @@
             "type": "evaluate",
             "name": "HeightAboveArming",
             "position": {
-              "x": 366,
+              "x": 374,
               "y": 816
             },
             "parameters": {
@@ -1742,7 +1744,7 @@
             "type": "assert",
             "name": "DisarmedMotorsOff",
             "position": {
-              "x": 1016,
+              "x": 1012,
               "y": -248
             },
             "parameters": {
@@ -1760,7 +1762,7 @@
             "type": "assert",
             "name": "ArmedMotorsAtIdle",
             "position": {
-              "x": 1016,
+              "x": 1012,
               "y": -164
             },
             "parameters": {
@@ -1778,7 +1780,7 @@
             "type": "assert",
             "name": "ClimbsAfterTakeoff",
             "position": {
-              "x": 550,
+              "x": 558,
               "y": 695
             },
             "parameters": {
@@ -1796,7 +1798,7 @@
             "type": "assert",
             "name": "LevelClimb",
             "position": {
-              "x": 1012,
+              "x": 1016,
               "y": 267
             },
             "parameters": {
@@ -1814,7 +1816,7 @@
             "type": "selector",
             "name": "Roll",
             "position": {
-              "x": 900,
+              "x": 904,
               "y": 15
             },
             "parameters": {
@@ -1829,7 +1831,7 @@
             "type": "assert",
             "name": "BankFollowsStick",
             "position": {
-              "x": 1012,
+              "x": 1016,
               "y": 15
             },
             "parameters": {
@@ -1847,7 +1849,7 @@
             "type": "selector",
             "name": "Pitch",
             "position": {
-              "x": 900,
+              "x": 904,
               "y": 99
             },
             "parameters": {
@@ -1862,7 +1864,7 @@
             "type": "assert",
             "name": "PitchFollowsStick",
             "position": {
-              "x": 1012,
+              "x": 1016,
               "y": 99
             },
             "parameters": {
@@ -1880,7 +1882,7 @@
             "type": "selector",
             "name": "Yaw",
             "position": {
-              "x": 900,
+              "x": 904,
               "y": 351
             },
             "parameters": {
@@ -1895,7 +1897,7 @@
             "type": "assert",
             "name": "YawTurnCompletes",
             "position": {
-              "x": 1012,
+              "x": 1016,
               "y": 351
             },
             "parameters": {
@@ -1913,7 +1915,7 @@
             "type": "assert",
             "name": "AttitudeEstimateTracks",
             "position": {
-              "x": 900,
+              "x": 904,
               "y": -69.33333333333333
             },
             "parameters": {
@@ -1927,16 +1929,16 @@
             }
           },
           {
-            "id": "tests__From_alt_est",
+            "id": "tests__From_alt_est_m",
             "type": "sheet_label_source",
-            "name": "From_alt_est",
+            "name": "From_alt_est_m",
             "position": {
-              "x": 560,
+              "x": 568,
               "y": 778.3333333333334
             },
             "parameters": {
               "showName": false,
-              "signalName": "alt_est"
+              "signalName": "alt_est_m"
             }
           },
           {
@@ -1944,7 +1946,7 @@
             "type": "assert",
             "name": "AltEstTracks",
             "position": {
-              "x": 700,
+              "x": 716,
               "y": 805.3333333333334
             },
             "parameters": {
@@ -1958,16 +1960,16 @@
             }
           },
           {
-            "id": "tests__From_battery_voltage",
+            "id": "tests__From_battery_V",
             "type": "sheet_label_source",
-            "name": "From_battery_voltage",
+            "name": "From_battery_V",
             "position": {
               "x": 110,
               "y": -248
             },
             "parameters": {
               "showName": false,
-              "signalName": "battery_voltage"
+              "signalName": "battery_V"
             }
           },
           {
@@ -1975,7 +1977,7 @@
             "type": "assert",
             "name": "BatteryAboveCutoff",
             "position": {
-              "x": 262,
+              "x": 258,
               "y": -248
             },
             "parameters": {
@@ -1993,7 +1995,7 @@
             "type": "assert",
             "name": "StaysUpright",
             "position": {
-              "x": 1012,
+              "x": 1016,
               "y": 183
             },
             "parameters": {
@@ -2011,7 +2013,7 @@
             "type": "sheet_label_source",
             "name": "From_fc_armed",
             "position": {
-              "x": 624,
+              "x": 620,
               "y": -248
             },
             "parameters": {
@@ -2024,7 +2026,7 @@
             "type": "assert",
             "name": "ArmedFlagOffBeforeArming",
             "position": {
-              "x": 768,
+              "x": 764,
               "y": -164
             },
             "parameters": {
@@ -2042,7 +2044,7 @@
             "type": "assert",
             "name": "ArmedFlagOnAfterArming",
             "position": {
-              "x": 768,
+              "x": 764,
               "y": -248
             },
             "parameters": {
@@ -2060,7 +2062,7 @@
             "type": "sheet_label_source",
             "name": "From_fc_angle_mode",
             "position": {
-              "x": 372,
+              "x": 368,
               "y": -248
             },
             "parameters": {
@@ -2073,7 +2075,7 @@
             "type": "assert",
             "name": "ModeIsAngle",
             "position": {
-              "x": 524,
+              "x": 520,
               "y": -248
             },
             "parameters": {
@@ -2091,7 +2093,7 @@
             "type": "sheet_label_source",
             "name": "From_home_valid",
             "position": {
-              "x": 1116,
+              "x": 1112,
               "y": -248
             },
             "parameters": {
@@ -2104,7 +2106,7 @@
             "type": "assert",
             "name": "HomeUnsetBeforeArming",
             "position": {
-              "x": 1268,
+              "x": 1264,
               "y": -164
             },
             "parameters": {
@@ -2122,7 +2124,7 @@
             "type": "assert",
             "name": "HomeSetOnArm",
             "position": {
-              "x": 1268,
+              "x": 1264,
               "y": -248
             },
             "parameters": {
@@ -2136,16 +2138,16 @@
             }
           },
           {
-            "id": "tests__From_gnss_pos",
+            "id": "tests__From_gnss_pos_m",
             "type": "sheet_label_source",
-            "name": "From_gnss_pos",
+            "name": "From_gnss_pos_m",
             "position": {
               "x": 100,
               "y": 519
             },
             "parameters": {
               "showName": false,
-              "signalName": "gnss_pos"
+              "signalName": "gnss_pos_m"
             }
           },
           {
@@ -2153,7 +2155,7 @@
             "type": "evaluate",
             "name": "GnssHorizontalError",
             "position": {
-              "x": 366,
+              "x": 374,
               "y": 575
             },
             "parameters": {
@@ -2167,7 +2169,7 @@
             "type": "selector",
             "name": "GnssHorizontalErrorA0",
             "position": {
-              "x": 244,
+              "x": 252,
               "y": 435
             },
             "parameters": {
@@ -2182,7 +2184,7 @@
             "type": "selector",
             "name": "GnssHorizontalErrorA1",
             "position": {
-              "x": 244,
+              "x": 252,
               "y": 519
             },
             "parameters": {
@@ -2197,7 +2199,7 @@
             "type": "selector",
             "name": "GnssHorizontalErrorB0",
             "position": {
-              "x": 244,
+              "x": 252,
               "y": 603
             },
             "parameters": {
@@ -2212,7 +2214,7 @@
             "type": "selector",
             "name": "GnssHorizontalErrorB1",
             "position": {
-              "x": 244,
+              "x": 252,
               "y": 732
             },
             "parameters": {
@@ -2227,7 +2229,7 @@
             "type": "assert",
             "name": "GnssTracksTruth",
             "position": {
-              "x": 698,
+              "x": 706,
               "y": 593
             },
             "parameters": {
@@ -2245,7 +2247,7 @@
             "type": "evaluate",
             "name": "TrueDistanceHome",
             "position": {
-              "x": 356,
+              "x": 364,
               "y": 973.3333333333334
             },
             "parameters": {
@@ -2259,7 +2261,7 @@
             "type": "selector",
             "name": "TruthNorth",
             "position": {
-              "x": 244,
+              "x": 252,
               "y": 900
             },
             "parameters": {
@@ -2274,7 +2276,7 @@
             "type": "selector",
             "name": "TruthEast",
             "position": {
-              "x": 244,
+              "x": 252,
               "y": 984
             },
             "parameters": {
@@ -2289,7 +2291,7 @@
             "type": "evaluate",
             "name": "HomeDistanceError",
             "position": {
-              "x": 835,
+              "x": 843,
               "y": 962.6666666666667
             },
             "parameters": {
@@ -2303,7 +2305,7 @@
             "type": "sheet_label_source",
             "name": "From_home_distance_m",
             "position": {
-              "x": 683,
+              "x": 691,
               "y": 935.6666666666667
             },
             "parameters": {
@@ -2316,7 +2318,7 @@
             "type": "assert",
             "name": "HomeDistanceTracks",
             "position": {
-              "x": 998,
+              "x": 1006,
               "y": 962.6666666666667
             },
             "parameters": {
@@ -2344,16 +2346,16 @@
             }
           },
           {
-            "id": "tests__From_battery_mah_drawn",
+            "id": "tests__From_battery_drawn_mAh",
             "type": "sheet_label_source",
-            "name": "From_battery_mah_drawn",
+            "name": "From_battery_drawn_mAh",
             "position": {
               "x": 110,
               "y": -80
             },
             "parameters": {
               "showName": false,
-              "signalName": "battery_mah_drawn"
+              "signalName": "battery_drawn_mAh"
             }
           },
           {
@@ -2390,15 +2392,15 @@
         ],
         "connections": [
           {
-            "id": "w_1_tests__From_euler_tests__EulerDeg",
-            "sourceBlockId": "tests__From_euler",
+            "id": "w_1_tests__From_euler_rad_tests__EulerDeg",
+            "sourceBlockId": "tests__From_euler_rad",
             "sourcePortIndex": 0,
             "targetBlockId": "tests__EulerDeg",
             "targetPortIndex": 0
           },
           {
-            "id": "w_2_tests__From_euler_est_tests__EulerEstimateDeg",
-            "sourceBlockId": "tests__From_euler_est",
+            "id": "w_2_tests__From_euler_est_rad_tests__EulerEstimateDeg",
+            "sourceBlockId": "tests__From_euler_est_rad",
             "sourcePortIndex": 0,
             "targetBlockId": "tests__EulerEstimateDeg",
             "targetPortIndex": 0
@@ -2411,8 +2413,8 @@
             "targetPortIndex": 0
           },
           {
-            "id": "w_4_tests__From_pos_ned_tests__Down",
-            "sourceBlockId": "tests__From_pos_ned",
+            "id": "w_4_tests__From_pos_ned_m_tests__Down",
+            "sourceBlockId": "tests__From_pos_ned_m",
             "sourcePortIndex": 0,
             "targetBlockId": "tests__Down",
             "targetPortIndex": 0,
@@ -2519,8 +2521,8 @@
             "targetPortIndex": 1
           },
           {
-            "id": "w_19_tests__From_alt_est_tests__AltEstTracks",
-            "sourceBlockId": "tests__From_alt_est",
+            "id": "w_19_tests__From_alt_est_m_tests__AltEstTracks",
+            "sourceBlockId": "tests__From_alt_est_m",
             "sourcePortIndex": 0,
             "targetBlockId": "tests__AltEstTracks",
             "targetPortIndex": 0
@@ -2533,8 +2535,8 @@
             "targetPortIndex": 1
           },
           {
-            "id": "w_21_tests__From_battery_voltage_tests__BatteryAboveCutoff",
-            "sourceBlockId": "tests__From_battery_voltage",
+            "id": "w_21_tests__From_battery_V_tests__BatteryAboveCutoff",
+            "sourceBlockId": "tests__From_battery_V",
             "sourcePortIndex": 0,
             "targetBlockId": "tests__BatteryAboveCutoff",
             "targetPortIndex": 0
@@ -2582,8 +2584,8 @@
             "targetPortIndex": 0
           },
           {
-            "id": "w_28_tests__From_gnss_pos_tests__GnssHorizontalErrorA0",
-            "sourceBlockId": "tests__From_gnss_pos",
+            "id": "w_28_tests__From_gnss_pos_m_tests__GnssHorizontalErrorA0",
+            "sourceBlockId": "tests__From_gnss_pos_m",
             "sourcePortIndex": 0,
             "targetBlockId": "tests__GnssHorizontalErrorA0",
             "targetPortIndex": 0
@@ -2599,8 +2601,8 @@
             }
           },
           {
-            "id": "w_30_tests__From_gnss_pos_tests__GnssHorizontalErrorA1",
-            "sourceBlockId": "tests__From_gnss_pos",
+            "id": "w_30_tests__From_gnss_pos_m_tests__GnssHorizontalErrorA1",
+            "sourceBlockId": "tests__From_gnss_pos_m",
             "sourcePortIndex": 0,
             "targetBlockId": "tests__GnssHorizontalErrorA1",
             "targetPortIndex": 0
@@ -2616,8 +2618,8 @@
             }
           },
           {
-            "id": "w_32_tests__From_pos_ned_tests__GnssHorizontalErrorB0",
-            "sourceBlockId": "tests__From_pos_ned",
+            "id": "w_32_tests__From_pos_ned_m_tests__GnssHorizontalErrorB0",
+            "sourceBlockId": "tests__From_pos_ned_m",
             "sourcePortIndex": 0,
             "targetBlockId": "tests__GnssHorizontalErrorB0",
             "targetPortIndex": 0
@@ -2630,8 +2632,8 @@
             "targetPortIndex": 2
           },
           {
-            "id": "w_34_tests__From_pos_ned_tests__GnssHorizontalErrorB1",
-            "sourceBlockId": "tests__From_pos_ned",
+            "id": "w_34_tests__From_pos_ned_m_tests__GnssHorizontalErrorB1",
+            "sourceBlockId": "tests__From_pos_ned_m",
             "sourcePortIndex": 0,
             "targetBlockId": "tests__GnssHorizontalErrorB1",
             "targetPortIndex": 0
@@ -2654,8 +2656,8 @@
             "targetPortIndex": 0
           },
           {
-            "id": "w_37_tests__From_pos_ned_tests__TruthNorth",
-            "sourceBlockId": "tests__From_pos_ned",
+            "id": "w_37_tests__From_pos_ned_m_tests__TruthNorth",
+            "sourceBlockId": "tests__From_pos_ned_m",
             "sourcePortIndex": 0,
             "targetBlockId": "tests__TruthNorth",
             "targetPortIndex": 0
@@ -2668,8 +2670,8 @@
             "targetPortIndex": 0
           },
           {
-            "id": "w_39_tests__From_pos_ned_tests__TruthEast",
-            "sourceBlockId": "tests__From_pos_ned",
+            "id": "w_39_tests__From_pos_ned_m_tests__TruthEast",
+            "sourceBlockId": "tests__From_pos_ned_m",
             "sourcePortIndex": 0,
             "targetBlockId": "tests__TruthEast",
             "targetPortIndex": 0
@@ -2703,8 +2705,8 @@
             "targetPortIndex": 0
           },
           {
-            "id": "w_44_tests__From_battery_mah_drawn_tests__MahDrawnError",
-            "sourceBlockId": "tests__From_battery_mah_drawn",
+            "id": "w_44_tests__From_battery_drawn_mAh_tests__MahDrawnError",
+            "sourceBlockId": "tests__From_battery_drawn_mAh",
             "sourcePortIndex": 0,
             "targetBlockId": "tests__MahDrawnError",
             "targetPortIndex": 0
@@ -2725,7 +2727,7 @@
           }
         ],
         "extents": {
-          "width": 1568,
+          "width": 1564,
           "height": 1184
         }
       }

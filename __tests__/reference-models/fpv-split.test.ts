@@ -26,8 +26,8 @@ describe('FPV vehicle model', () => {
   test('takes the sticks as an Input Port and publishes its outputs as Output Ports on Main', () => {
     expect(vehicle.name).toBe(FPV_VEHICLE_NAME)
     const iface = modelInterface(vehicle.data as any)
-    expect(iface.inputs).toEqual(['sticks', 'gnss_env', 'grid_convergence_deg', 'rc_link_valid', 'failsafe_procedure', 'wind_ned'])
-    expect(iface.outputs).toEqual(expect.arrayContaining(['pos_ned', 'euler', 'gyro_dps', 'rate_setpoint', 'motor_cmd', 'alt_est', 'vario_est', 'battery_voltage']))
+    expect(iface.inputs).toEqual(['sticks', 'gnss_env', 'grid_convergence_deg', 'rc_link_valid', 'failsafe_procedure', 'wind_ned_mps'])
+    expect(iface.outputs).toEqual(expect.arrayContaining(['pos_ned_m', 'euler_rad', 'gyro_dps', 'rate_setpoint_dps', 'motor_cmd', 'alt_est_m', 'vario_est_mps', 'battery_V', 'gnss_track_deg', 'gnss_ground_speed_mps', 'gnss_track_valid']))
     const sheets = (vehicle.data as any).sheets as any[]
     // One sheet: the Output Ports are on Main, each wired directly from the
     // block output that computes it (no Telemetry sheet, no Sheet Labels)
@@ -35,7 +35,7 @@ describe('FPV vehicle model', () => {
     const main = sheets[0]
     const outputs = main.blocks.filter((b: any) => b.type === 'output_port')
     expect(outputs.map((b: any) => b.parameters.portName)).toEqual(iface.outputs)
-    expect(outputs).toHaveLength(41)
+    expect(outputs).toHaveLength(43)
     const byId = new Map(main.blocks.map((b: any) => [b.id, b]))
     for (const o of outputs) {
       const feed = main.connections.filter((w: any) => w.targetBlockId === o.id)

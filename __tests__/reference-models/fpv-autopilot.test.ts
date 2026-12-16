@@ -49,8 +49,8 @@ describe('FPV altitude controller (Betaflight autopilot)', () => {
     const ${name}_outputs_t *o = &model.outputs;
     const ${name}_signals_t *g = &model.signals;
     printf("%.17g %.17g %.17g %.17g %.17g %.17g %.17g %.17g %.17g %.17g %.17g %.17g %.17g %.17g %.17g %.17g\\n",
-      ${g}Active, prevActive, g->FlightController_FailsafeStickSplit_3, o->failsafe_stage, ${g}AltitudeCm, o->vario_est,
-      o->euler_est[0], o->euler_est[1], ${g}StickFactor, ${g}TargetVelocity, ${g}TargetCm, prevTarget,
+      ${g}Active, prevActive, g->FlightController_FailsafeStickSplit_3, o->failsafe_stage, ${g}AltitudeCm, o->vario_est_mps,
+      o->euler_est_rad[0], o->euler_est_rad[1], ${g}StickFactor, ${g}TargetVelocity, ${g}TargetCm, prevTarget,
       ${g}AltitudeErrorCm, ${g}ITerm, prevI, ${g}Throttle);
     prevActive = ${g}Active; prevTarget = ${g}TargetCm; prevI = ${g}ITerm;
   }

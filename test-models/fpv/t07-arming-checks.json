@@ -25,7 +25,7 @@
             "name": "Pilot",
             "position": {
               "x": 248,
-              "y": 64
+              "y": 50
             },
             "parameters": {
               "showName": true,
@@ -479,7 +479,7 @@
             "name": "Vehicle",
             "position": {
               "x": 488,
-              "y": -20
+              "y": -39.71428571428571
             },
             "parameters": {
               "showName": true,
@@ -491,32 +491,34 @@
                 "grid_convergence_deg",
                 "rc_link_valid",
                 "failsafe_procedure",
-                "wind_ned"
+                "wind_ned_mps"
               ],
               "outputPorts": [
-                "battery_voltage",
-                "battery_current",
+                "battery_V",
+                "battery_A",
                 "battery_soc",
-                "battery_mah_drawn",
-                "imu_gyro",
-                "imu_accel",
-                "mag",
-                "pressure",
-                "gnss_pos",
-                "gnss_vel_ned",
+                "battery_drawn_mAh",
+                "imu_gyro_radps",
+                "imu_accel_mps2",
+                "mag_uT",
+                "pressure_Pa",
+                "gnss_pos_m",
+                "gnss_vel_ned_mps",
                 "gnss_fix",
-                "gnss_course",
-                "pos_ned",
-                "vel_ned",
+                "gnss_track_deg",
+                "gnss_ground_speed_mps",
+                "gnss_track_valid",
+                "pos_ned_m",
+                "vel_ned_mps",
                 "quat",
-                "euler",
-                "omega",
-                "accel",
-                "motor_omega",
+                "euler_rad",
+                "omega_radps",
+                "accel_mps2",
+                "motor_omega_radps",
                 "motor_cmd",
-                "rate_setpoint",
+                "rate_setpoint_dps",
                 "gyro_dps",
-                "euler_est",
+                "euler_est_rad",
                 "quat_est",
                 "heading_deg",
                 "fc_armed",
@@ -528,8 +530,8 @@
                 "fc_mode",
                 "fc_warnings",
                 "failsafe_stage",
-                "alt_est",
-                "vario_est",
+                "alt_est_m",
+                "vario_est_mps",
                 "gps_heading_ok",
                 "alt_hold_active",
                 "pos_hold_active",
@@ -543,7 +545,7 @@
               },
               "modelRefName": "FPV Vehicle",
               "width": 200,
-              "height": 840
+              "height": 880
             }
           },
           {
@@ -552,7 +554,7 @@
             "name": "Conditions",
             "position": {
               "x": 100,
-              "y": 200
+              "y": 191.71428571428572
             },
             "parameters": {
               "showName": true,
@@ -562,7 +564,7 @@
                 "grid_convergence_deg",
                 "rc_link_valid",
                 "failsafe_procedure",
-                "wind_ned"
+                "wind_ned_mps"
               ],
               "showPortNames": true,
               "codeGenStrategy": "flatten",
@@ -576,7 +578,7 @@
                       "type": "mux",
                       "name": "GnssEnv",
                       "position": {
-                        "x": 686,
+                        "x": 718,
                         "y": 318
                       },
                       "parameters": {
@@ -592,7 +594,7 @@
                       "type": "lookup_1d",
                       "name": "Satellites",
                       "position": {
-                        "x": 570,
+                        "x": 602,
                         "y": 242
                       },
                       "parameters": {
@@ -619,7 +621,7 @@
                       "type": "clock",
                       "name": "Time",
                       "position": {
-                        "x": 458,
+                        "x": 490,
                         "y": 242
                       },
                       "parameters": {
@@ -631,7 +633,7 @@
                       "type": "source",
                       "name": "HDOP",
                       "position": {
-                        "x": 564,
+                        "x": 596,
                         "y": 326
                       },
                       "parameters": {
@@ -646,7 +648,7 @@
                       "type": "source",
                       "name": "VDOP",
                       "position": {
-                        "x": 564,
+                        "x": 596,
                         "y": 410
                       },
                       "parameters": {
@@ -661,7 +663,7 @@
                       "type": "source",
                       "name": "UereScale",
                       "position": {
-                        "x": 574,
+                        "x": 606,
                         "y": 494
                       },
                       "parameters": {
@@ -676,7 +678,7 @@
                       "type": "output_port",
                       "name": "gnss_env",
                       "position": {
-                        "x": 808,
+                        "x": 840,
                         "y": 345.5
                       },
                       "parameters": {
@@ -719,7 +721,7 @@
                       "type": "lookup_1d",
                       "name": "RcLinkValid",
                       "position": {
-                        "x": 570,
+                        "x": 602,
                         "y": 578
                       },
                       "parameters": {
@@ -746,7 +748,7 @@
                       "type": "output_port",
                       "name": "rc_link_valid",
                       "position": {
-                        "x": 682,
+                        "x": 714,
                         "y": 587.5
                       },
                       "parameters": {
@@ -846,16 +848,16 @@
                       }
                     },
                     {
-                      "id": "conditions__wind_ned",
+                      "id": "conditions__wind_ned_mps",
                       "type": "output_port",
-                      "name": "wind_ned",
+                      "name": "wind_ned_mps",
                       "position": {
                         "x": 334,
                         "y": 335.5
                       },
                       "parameters": {
                         "showName": false,
-                        "portName": "wind_ned",
+                        "portName": "wind_ned_mps",
                         "dataType": "double[3]"
                       }
                     }
@@ -959,15 +961,15 @@
                       "targetPortIndex": 2
                     },
                     {
-                      "id": "w_14_conditions__Wind_conditions__wind_ned",
+                      "id": "w_14_conditions__Wind_conditions__wind_ned_mps",
                       "sourceBlockId": "conditions__Wind",
                       "sourcePortIndex": 0,
-                      "targetBlockId": "conditions__wind_ned",
+                      "targetBlockId": "conditions__wind_ned_mps",
                       "targetPortIndex": 0
                     }
                   ],
                   "extents": {
-                    "width": 1108,
+                    "width": 1140,
                     "height": 788
                   }
                 }
@@ -979,8 +981,8 @@
             "type": "sheet_label_sink",
             "name": "Tag_fc_armed",
             "position": {
-              "x": 816,
-              "y": 468
+              "x": 841,
+              "y": 488.28571428571433
             },
             "parameters": {
               "showName": false,
@@ -992,8 +994,8 @@
             "type": "sheet_label_sink",
             "name": "Tag_home_valid",
             "position": {
-              "x": 952,
-              "y": 528
+              "x": 977,
+              "y": 548.2857142857143
             },
             "parameters": {
               "showName": false,
@@ -1005,8 +1007,8 @@
             "type": "sheet_label_sink",
             "name": "Tag_fc_warnings",
             "position": {
-              "x": 816,
-              "y": 599
+              "x": 841,
+              "y": 619.2857142857143
             },
             "parameters": {
               "showName": false,
@@ -1018,8 +1020,8 @@
             "type": "sheet_label_sink",
             "name": "Tag_failsafe_stage",
             "position": {
-              "x": 952,
-              "y": 637
+              "x": 977,
+              "y": 657.2857142857143
             },
             "parameters": {
               "showName": false,
@@ -1085,41 +1087,41 @@
           {
             "id": "w_7_main__Vehicle_main__Tag_fc_armed",
             "sourceBlockId": "main__Vehicle",
-            "sourcePortIndex": 25,
+            "sourcePortIndex": 27,
             "targetBlockId": "main__Tag_fc_armed",
             "targetPortIndex": 0
           },
           {
             "id": "w_8_main__Vehicle_main__Tag_home_valid",
             "sourceBlockId": "main__Vehicle",
-            "sourcePortIndex": 28,
+            "sourcePortIndex": 30,
             "targetBlockId": "main__Tag_home_valid",
             "targetPortIndex": 0
           },
           {
             "id": "w_9_main__Vehicle_main__Tag_fc_warnings",
             "sourceBlockId": "main__Vehicle",
-            "sourcePortIndex": 32,
+            "sourcePortIndex": 34,
             "targetBlockId": "main__Tag_fc_warnings",
             "targetPortIndex": 0,
             "routing": {
-              "midpointOffset": 48
+              "midpointOffset": 60.5
             }
           },
           {
             "id": "w_10_main__Vehicle_main__Tag_failsafe_stage",
             "sourceBlockId": "main__Vehicle",
-            "sourcePortIndex": 33,
+            "sourcePortIndex": 35,
             "targetBlockId": "main__Tag_failsafe_stage",
             "targetPortIndex": 0,
             "routing": {
-              "midpointOffset": -20
+              "midpointOffset": -7.5
             }
           }
         ],
         "extents": {
-          "width": 1252,
-          "height": 837
+          "width": 1277,
+          "height": 858
         }
       },
       {

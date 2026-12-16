@@ -1,24 +1,24 @@
 {
   "fpv-vehicle": {
     "Main": {
-      "wires": 91,
-      "throughBlock": 8,
-      "overlaps": 48,
-      "crossings": 224,
+      "wires": 95,
+      "throughBlock": 6,
+      "overlaps": 74,
+      "crossings": 256,
       "blockOverlaps": 0,
       "diagonalSegments": 0,
       "portDirection": 7,
       "microJogs": 4
     },
     "Main/FlightController/FlightController": {
-      "wires": 154,
-      "throughBlock": 59,
-      "overlaps": 16,
-      "crossings": 590,
+      "wires": 156,
+      "throughBlock": 78,
+      "overlaps": 18,
+      "crossings": 680,
       "blockOverlaps": 0,
       "diagonalSegments": 0,
       "portDirection": 6,
-      "microJogs": 6
+      "microJogs": 4
     },
     "Main/FlightController/FlightController/Failsafe/Failsafe": {
       "wires": 62,
@@ -32,13 +32,13 @@
     },
     "Main/FlightController/FlightController/AttitudeEstimator/AttitudeEstimator": {
       "wires": 115,
-      "throughBlock": 40,
-      "overlaps": 13,
-      "crossings": 212,
+      "throughBlock": 34,
+      "overlaps": 20,
+      "crossings": 264,
       "blockOverlaps": 0,
       "diagonalSegments": 0,
       "portDirection": 17,
-      "microJogs": 9
+      "microJogs": 5
     },
     "Main/FlightController/FlightController/Rates/Rates": {
       "wires": 9,
@@ -121,20 +121,20 @@
       "microJogs": 0
     },
     "Main/FlightController/FlightController/GpsRescue/GpsRescue": {
-      "wires": 384,
-      "throughBlock": 211,
-      "overlaps": 93,
-      "crossings": 2225,
+      "wires": 383,
+      "throughBlock": 199,
+      "overlaps": 90,
+      "crossings": 2431,
       "blockOverlaps": 0,
       "diagonalSegments": 0,
       "portDirection": 60,
-      "microJogs": 4
+      "microJogs": 5
     },
     "Main/FlightController/FlightController/PosHold/PosHold": {
-      "wires": 79,
+      "wires": 78,
       "throughBlock": 14,
-      "overlaps": 11,
-      "crossings": 135,
+      "overlaps": 13,
+      "crossings": 121,
       "blockOverlaps": 0,
       "diagonalSegments": 0,
       "portDirection": 10,
@@ -221,14 +221,14 @@
       "microJogs": 10
     },
     "Main/Sensors/Sensors": {
-      "wires": 20,
+      "wires": 22,
       "throughBlock": 0,
       "overlaps": 0,
-      "crossings": 1,
+      "crossings": 3,
       "blockOverlaps": 0,
       "diagonalSegments": 0,
       "portDirection": 0,
-      "microJogs": 2
+      "microJogs": 1
     },
     "Main/Sensors/Sensors/IMU/IMU": {
       "wires": 10,
@@ -272,31 +272,31 @@
     },
     "Main/Sensors/Sensors/GNSS/GNSS": {
       "wires": 137,
-      "throughBlock": 33,
-      "overlaps": 13,
-      "crossings": 201,
+      "throughBlock": 26,
+      "overlaps": 20,
+      "crossings": 228,
       "blockOverlaps": 0,
       "diagonalSegments": 0,
       "portDirection": 12,
-      "microJogs": 4
+      "microJogs": 7
     }
   },
   "fpv-vehicle:elk": {
     "Main": {
-      "wires": 91,
+      "wires": 95,
       "throughBlock": 0,
       "overlaps": 0,
-      "crossings": 84,
+      "crossings": 127,
       "blockOverlaps": 0,
       "diagonalSegments": 0,
       "portDirection": 0,
       "microJogs": 0
     },
     "Main/FlightController/FlightController": {
-      "wires": 154,
+      "wires": 156,
       "throughBlock": 0,
       "overlaps": 0,
-      "crossings": 453,
+      "crossings": 450,
       "blockOverlaps": 0,
       "diagonalSegments": 0,
       "portDirection": 0,
@@ -316,7 +316,7 @@
       "wires": 115,
       "throughBlock": 0,
       "overlaps": 0,
-      "crossings": 87,
+      "crossings": 95,
       "blockOverlaps": 0,
       "diagonalSegments": 0,
       "portDirection": 0,
@@ -403,20 +403,20 @@
       "microJogs": 0
     },
     "Main/FlightController/FlightController/GpsRescue/GpsRescue": {
-      "wires": 384,
+      "wires": 383,
       "throughBlock": 0,
       "overlaps": 0,
-      "crossings": 1432,
+      "crossings": 1380,
       "blockOverlaps": 0,
       "diagonalSegments": 0,
       "portDirection": 0,
       "microJogs": 0
     },
     "Main/FlightController/FlightController/PosHold/PosHold": {
-      "wires": 79,
+      "wires": 78,
       "throughBlock": 0,
       "overlaps": 0,
-      "crossings": 94,
+      "crossings": 93,
       "blockOverlaps": 0,
       "diagonalSegments": 0,
       "portDirection": 0,
@@ -503,7 +503,7 @@
       "microJogs": 0
     },
     "Main/Sensors/Sensors": {
-      "wires": 20,
+      "wires": 22,
       "throughBlock": 0,
       "overlaps": 0,
       "crossings": 1,
@@ -556,7 +556,7 @@
       "wires": 137,
       "throughBlock": 0,
       "overlaps": 0,
-      "crossings": 116,
+      "crossings": 114,
       "blockOverlaps": 0,
       "diagonalSegments": 0,
       "portDirection": 0,

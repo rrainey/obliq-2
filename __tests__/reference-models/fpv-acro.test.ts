@@ -54,9 +54,9 @@ function fly(name: string, opts: { sticks?: StickProfile; initialOmega?: number[
     fpv_${name}_step(&model);
     const fpv_${name}_outputs_t *o = &model.outputs;
     printf("%.6f", model.time - model.dt);
-    for (int k = 0; k < 3; ++k) printf(" %.9g", o->rate_setpoint[k]);
-    for (int k = 0; k < 3; ++k) printf(" %.9g", o->omega[k] * ${R2D});
-    for (int k = 0; k < 3; ++k) printf(" %.9g", o->euler[k] * ${R2D});
+    for (int k = 0; k < 3; ++k) printf(" %.9g", o->rate_setpoint_dps[k]);
+    for (int k = 0; k < 3; ++k) printf(" %.9g", o->omega_radps[k] * ${R2D});
+    for (int k = 0; k < 3; ++k) printf(" %.9g", o->euler_rad[k] * ${R2D});
     for (int k = 0; k < 4; ++k) printf(" %.9g", o->motor_cmd[k]);
     printf("\\n");
   }

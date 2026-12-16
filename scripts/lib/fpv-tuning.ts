@@ -66,12 +66,12 @@ export function flyVariant(
     if (i % ${stride}) continue;
     const ${name}_outputs_t *o = &model.outputs;
     printf("%.6f", model.time - model.dt);
-    for (int k = 0; k < 3; ++k) printf(" %.7g", o->rate_setpoint[k]);
-    for (int k = 0; k < 3; ++k) printf(" %.7g", o->omega[k] * ${R2D});
+    for (int k = 0; k < 3; ++k) printf(" %.7g", o->rate_setpoint_dps[k]);
+    for (int k = 0; k < 3; ++k) printf(" %.7g", o->omega_radps[k] * ${R2D});
     for (int k = 0; k < 4; ++k) printf(" %.7g", o->motor_cmd[k]);
-    for (int k = 0; k < 3; ++k) printf(" %.7g", o->imu_gyro[k] * ${R2D});
+    for (int k = 0; k < 3; ++k) printf(" %.7g", o->imu_gyro_radps[k] * ${R2D});
     for (int k = 0; k < 3; ++k) printf(" %.7g", o->gyro_dps[k]);
-    for (int k = 0; k < 4; ++k) printf(" %.7g", o->motor_omega[k] / ${2 * Math.PI});
+    for (int k = 0; k < 4; ++k) printf(" %.7g", o->motor_omega_radps[k] / ${2 * Math.PI});
     printf("\\n");
   }
   return 0;
@@ -273,8 +273,8 @@ export function rescueFlight(variant: FpvVariant): RescueFlight {
     ${name}_step(&model);
     if (i % 10) continue;
     const ${name}_outputs_t *o = &model.outputs;
-    printf("%.3f %.0f %.4f %.4f %.4f %.4f %.4f %.4f %.0f\\n", model.time - model.dt, o->rescue_phase, o->euler[0] * ${R2D}, o->euler[1] * ${R2D},
-      o->pos_ned[0], o->pos_ned[1], o->vel_ned[0], o->vel_ned[1], o->fc_armed);
+    printf("%.3f %.0f %.4f %.4f %.4f %.4f %.4f %.4f %.0f\\n", model.time - model.dt, o->rescue_phase, o->euler_rad[0] * ${R2D}, o->euler_rad[1] * ${R2D},
+      o->pos_ned_m[0], o->pos_ned_m[1], o->vel_ned_mps[0], o->vel_ned_mps[1], o->fc_armed);
   }
   return 0;
 `,

@@ -50,13 +50,13 @@ function fly(name: string, sticks: StickProfile | undefined, seconds: number) {
     fpvs_${name}_step(&model);
     const fpvs_${name}_outputs_t *o = &model.outputs;
     printf("%.6f", model.time - model.dt);
-    for (int k = 0; k < 3; ++k) printf(" %.12g %.12g", o->omega[k], o->imu_gyro[k]);
-    for (int k = 0; k < 3; ++k) printf(" %.12g %.12g", o->accel[k], o->imu_accel[k]);
-    for (int k = 0; k < 3; ++k) printf(" %.12g", o->mag[k]);
-    printf(" %.12g", o->pressure);
-    for (int k = 0; k < 3; ++k) printf(" %.12g", o->pos_ned[k]);
+    for (int k = 0; k < 3; ++k) printf(" %.12g %.12g", o->omega_radps[k], o->imu_gyro_radps[k]);
+    for (int k = 0; k < 3; ++k) printf(" %.12g %.12g", o->accel_mps2[k], o->imu_accel_mps2[k]);
+    for (int k = 0; k < 3; ++k) printf(" %.12g", o->mag_uT[k]);
+    printf(" %.12g", o->pressure_Pa);
+    for (int k = 0; k < 3; ++k) printf(" %.12g", o->pos_ned_m[k]);
     for (int k = 0; k < 4; ++k) printf(" %.12g %.12g", o->quat[k][0], o->quat_est[k][0]);
-    printf(" %.12g\\n", o->alt_est);
+    printf(" %.12g\\n", o->alt_est_m);
   }
   return 0;
 `,
@@ -285,9 +285,9 @@ describe('FPV reference model: grid convergence', () => {
   for (int i = 0; i < ${n}; ++i) {
     fpvg_${name}_step(&model);
     const fpvg_${name}_outputs_t *o = &model.outputs;
-    for (int k = 0; k < 3; ++k) printf("%.17g ", o->mag[k]);
+    for (int k = 0; k < 3; ++k) printf("%.17g ", o->mag_uT[k]);
     for (int k = 0; k < 4; ++k) printf("%.17g ", o->quat[k][0]);
-    printf("%.17g %.17g %.17g\\n", o->euler[2], o->euler_est[2], o->heading_deg);
+    printf("%.17g %.17g %.17g\\n", o->euler_rad[2], o->euler_est_rad[2], o->heading_deg);
   }
   return 0;
 `,

@@ -54,7 +54,7 @@ describe('FPV altitude estimator (Betaflight blend)', () => {
     printf("%.17g %.17g %.17g %.17g %.17g %.17g %.17g %.17g %.17g %.17g\\n", o->fc_armed, o->gnss_fix[0], o->gnss_fix[2],
       g->FlightController_AltitudeEstimator_BaroRelative, g->FlightController_AltitudeEstimator_GpsRelative,
       g->FlightController_AltitudeEstimator_GpsZeroValid, g->FlightController_AltitudeEstimator_GpsTrust,
-      g->FlightController_AltitudeEstimator_AltitudeBlend, o->alt_est, o->vario_est);
+      g->FlightController_AltitudeEstimator_AltitudeBlend, o->alt_est_m, o->vario_est_mps);
   }
   return 0;
 `,
@@ -126,7 +126,7 @@ describe('FPV heading from GPS course over ground (Betaflight imu.c)', () => {
     printf("%.17g %.17g %.17g %.17g %.17g %.17g %.17g %.17g %.17g\\n",
       g->FlightController_AttitudeEstimator_CogAllowed, g->FlightController_AttitudeEstimator_CogSnapDone,
       g->FlightController_AttitudeEstimator_CogGain, g->FlightController_AttitudeEstimator_CourseGrid,
-      o->euler_est[2], o->mag[0], o->mag[1], o->mag[2], o->gnss_course[2]);
+      o->euler_est_rad[2], o->mag_uT[0], o->mag_uT[1], o->mag_uT[2], o->gnss_ground_speed_mps);
   }
   return 0;
 `,

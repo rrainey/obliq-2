@@ -25,7 +25,7 @@
             "name": "Pilot",
             "position": {
               "x": 248,
-              "y": 64
+              "y": 50
             },
             "parameters": {
               "showName": true,
@@ -407,7 +407,7 @@
             "name": "Vehicle",
             "position": {
               "x": 488,
-              "y": -20
+              "y": -39.71428571428571
             },
             "parameters": {
               "showName": true,
@@ -419,32 +419,34 @@
                 "grid_convergence_deg",
                 "rc_link_valid",
                 "failsafe_procedure",
-                "wind_ned"
+                "wind_ned_mps"
               ],
               "outputPorts": [
-                "battery_voltage",
-                "battery_current",
+                "battery_V",
+                "battery_A",
                 "battery_soc",
-                "battery_mah_drawn",
-                "imu_gyro",
-                "imu_accel",
-                "mag",
-                "pressure",
-                "gnss_pos",
-                "gnss_vel_ned",
+                "battery_drawn_mAh",
+                "imu_gyro_radps",
+                "imu_accel_mps2",
+                "mag_uT",
+                "pressure_Pa",
+                "gnss_pos_m",
+                "gnss_vel_ned_mps",
                 "gnss_fix",
-                "gnss_course",
-                "pos_ned",
-                "vel_ned",
+                "gnss_track_deg",
+                "gnss_ground_speed_mps",
+                "gnss_track_valid",
+                "pos_ned_m",
+                "vel_ned_mps",
                 "quat",
-                "euler",
-                "omega",
-                "accel",
-                "motor_omega",
+                "euler_rad",
+                "omega_radps",
+                "accel_mps2",
+                "motor_omega_radps",
                 "motor_cmd",
-                "rate_setpoint",
+                "rate_setpoint_dps",
                 "gyro_dps",
-                "euler_est",
+                "euler_est_rad",
                 "quat_est",
                 "heading_deg",
                 "fc_armed",
@@ -456,8 +458,8 @@
                 "fc_mode",
                 "fc_warnings",
                 "failsafe_stage",
-                "alt_est",
-                "vario_est",
+                "alt_est_m",
+                "vario_est_mps",
                 "gps_heading_ok",
                 "alt_hold_active",
                 "pos_hold_active",
@@ -471,7 +473,7 @@
               },
               "modelRefName": "FPV Vehicle",
               "width": 200,
-              "height": 840
+              "height": 880
             }
           },
           {
@@ -480,7 +482,7 @@
             "name": "Conditions",
             "position": {
               "x": 100,
-              "y": 200
+              "y": 191.71428571428572
             },
             "parameters": {
               "showName": true,
@@ -490,7 +492,7 @@
                 "grid_convergence_deg",
                 "rc_link_valid",
                 "failsafe_procedure",
-                "wind_ned"
+                "wind_ned_mps"
               ],
               "showPortNames": true,
               "codeGenStrategy": "flatten",
@@ -738,16 +740,16 @@
                       }
                     },
                     {
-                      "id": "conditions__wind_ned",
+                      "id": "conditions__wind_ned_mps",
                       "type": "output_port",
-                      "name": "wind_ned",
+                      "name": "wind_ned_mps",
                       "position": {
                         "x": 666,
                         "y": 251.5
                       },
                       "parameters": {
                         "showName": false,
-                        "portName": "wind_ned",
+                        "portName": "wind_ned_mps",
                         "dataType": "double[3]"
                       }
                     }
@@ -834,10 +836,10 @@
                       "targetPortIndex": 2
                     },
                     {
-                      "id": "w_12_conditions__Wind_conditions__wind_ned",
+                      "id": "w_12_conditions__Wind_conditions__wind_ned_mps",
                       "sourceBlockId": "conditions__Wind",
                       "sourcePortIndex": 0,
-                      "targetBlockId": "conditions__wind_ned",
+                      "targetBlockId": "conditions__wind_ned_mps",
                       "targetPortIndex": 0
                     }
                   ],
@@ -850,29 +852,29 @@
             }
           },
           {
-            "id": "main__Tag_gnss_pos",
+            "id": "main__Tag_gnss_pos_m",
             "type": "sheet_label_sink",
-            "name": "Tag_gnss_pos",
+            "name": "Tag_gnss_pos_m",
             "position": {
-              "x": 832,
-              "y": 11
+              "x": 857,
+              "y": 11.285714285714292
             },
             "parameters": {
               "showName": false,
-              "signalName": "gnss_pos"
+              "signalName": "gnss_pos_m"
             }
           },
           {
-            "id": "main__Tag_gnss_vel_ned",
+            "id": "main__Tag_gnss_vel_ned_mps",
             "type": "sheet_label_sink",
-            "name": "Tag_gnss_vel_ned",
+            "name": "Tag_gnss_vel_ned_mps",
             "position": {
-              "x": 832,
-              "y": 83
+              "x": 857,
+              "y": 83.28571428571429
             },
             "parameters": {
               "showName": false,
-              "signalName": "gnss_vel_ned"
+              "signalName": "gnss_vel_ned_mps"
             }
           },
           {
@@ -880,8 +882,8 @@
             "type": "sheet_label_sink",
             "name": "Tag_gnss_fix",
             "position": {
-              "x": 832,
-              "y": 155
+              "x": 857,
+              "y": 155.28571428571428
             },
             "parameters": {
               "showName": false,
@@ -889,42 +891,42 @@
             }
           },
           {
-            "id": "main__Tag_pos_ned",
+            "id": "main__Tag_pos_ned_m",
             "type": "sheet_label_sink",
-            "name": "Tag_pos_ned",
+            "name": "Tag_pos_ned_m",
             "position": {
-              "x": 832,
-              "y": 227
+              "x": 857,
+              "y": 228.28571428571428
             },
             "parameters": {
               "showName": false,
-              "signalName": "pos_ned"
+              "signalName": "pos_ned_m"
             }
           },
           {
-            "id": "main__Tag_vel_ned",
+            "id": "main__Tag_vel_ned_mps",
             "type": "sheet_label_sink",
-            "name": "Tag_vel_ned",
+            "name": "Tag_vel_ned_mps",
             "position": {
-              "x": 832,
-              "y": 299
+              "x": 857,
+              "y": 299.2857142857143
             },
             "parameters": {
               "showName": false,
-              "signalName": "vel_ned"
+              "signalName": "vel_ned_mps"
             }
           },
           {
-            "id": "main__Tag_euler",
+            "id": "main__Tag_euler_rad",
             "type": "sheet_label_sink",
-            "name": "Tag_euler",
+            "name": "Tag_euler_rad",
             "position": {
-              "x": 832,
-              "y": 371
+              "x": 857,
+              "y": 371.2857142857143
             },
             "parameters": {
               "showName": false,
-              "signalName": "euler"
+              "signalName": "euler_rad"
             }
           }
         ],
@@ -984,23 +986,23 @@
             }
           },
           {
-            "id": "w_7_main__Vehicle_main__Tag_gnss_pos",
+            "id": "w_7_main__Vehicle_main__Tag_gnss_pos_m",
             "sourceBlockId": "main__Vehicle",
             "sourcePortIndex": 8,
-            "targetBlockId": "main__Tag_gnss_pos",
+            "targetBlockId": "main__Tag_gnss_pos_m",
             "targetPortIndex": 0,
             "routing": {
-              "midpointOffset": 40
+              "midpointOffset": 52.5
             }
           },
           {
-            "id": "w_8_main__Vehicle_main__Tag_gnss_vel_ned",
+            "id": "w_8_main__Vehicle_main__Tag_gnss_vel_ned_mps",
             "sourceBlockId": "main__Vehicle",
             "sourcePortIndex": 9,
-            "targetBlockId": "main__Tag_gnss_vel_ned",
+            "targetBlockId": "main__Tag_gnss_vel_ned_mps",
             "targetPortIndex": 0,
             "routing": {
-              "midpointOffset": 48
+              "midpointOffset": 60.5
             }
           },
           {
@@ -1010,43 +1012,40 @@
             "targetBlockId": "main__Tag_gnss_fix",
             "targetPortIndex": 0,
             "routing": {
-              "midpointOffset": 56
+              "midpointOffset": 68.5
             }
           },
           {
-            "id": "w_10_main__Vehicle_main__Tag_pos_ned",
+            "id": "w_10_main__Vehicle_main__Tag_pos_ned_m",
             "sourceBlockId": "main__Vehicle",
-            "sourcePortIndex": 12,
-            "targetBlockId": "main__Tag_pos_ned",
-            "targetPortIndex": 0,
-            "routing": {
-              "midpointOffset": 56
-            }
+            "sourcePortIndex": 14,
+            "targetBlockId": "main__Tag_pos_ned_m",
+            "targetPortIndex": 0
           },
           {
-            "id": "w_11_main__Vehicle_main__Tag_vel_ned",
-            "sourceBlockId": "main__Vehicle",
-            "sourcePortIndex": 13,
-            "targetBlockId": "main__Tag_vel_ned",
-            "targetPortIndex": 0,
-            "routing": {
-              "midpointOffset": 48
-            }
-          },
-          {
-            "id": "w_12_main__Vehicle_main__Tag_euler",
+            "id": "w_11_main__Vehicle_main__Tag_vel_ned_mps",
             "sourceBlockId": "main__Vehicle",
             "sourcePortIndex": 15,
-            "targetBlockId": "main__Tag_euler",
+            "targetBlockId": "main__Tag_vel_ned_mps",
             "targetPortIndex": 0,
             "routing": {
-              "midpointOffset": 40
+              "midpointOffset": 60.5
+            }
+          },
+          {
+            "id": "w_12_main__Vehicle_main__Tag_euler_rad",
+            "sourceBlockId": "main__Vehicle",
+            "sourcePortIndex": 17,
+            "targetBlockId": "main__Tag_euler_rad",
+            "targetPortIndex": 0,
+            "routing": {
+              "midpointOffset": 52.5
             }
           }
         ],
         "extents": {
-          "width": 1132,
-          "height": 571
+          "width": 1157,
+          "height": 572
         }
       },
       {
@@ -1054,16 +1053,16 @@
         "name": "Telemetry",
         "blocks": [
           {
-            "id": "telemetry__From_gnss_pos",
+            "id": "telemetry__From_gnss_pos_m",
             "type": "sheet_label_source",
-            "name": "From_gnss_pos",
+            "name": "From_gnss_pos_m",
             "position": {
               "x": 100,
               "y": 324
             },
             "parameters": {
               "showName": false,
-              "signalName": "gnss_pos"
+              "signalName": "gnss_pos_m"
             }
           },
           {
@@ -1071,7 +1070,7 @@
             "type": "signal_display",
             "name": "GnssPosition",
             "position": {
-              "x": 244,
+              "x": 252,
               "y": 324
             },
             "parameters": {
@@ -1080,16 +1079,16 @@
             }
           },
           {
-            "id": "telemetry__From_gnss_vel_ned",
+            "id": "telemetry__From_gnss_vel_ned_mps",
             "type": "sheet_label_source",
-            "name": "From_gnss_vel_ned",
+            "name": "From_gnss_vel_ned_mps",
             "position": {
               "x": 100,
               "y": 412
             },
             "parameters": {
               "showName": false,
-              "signalName": "gnss_vel_ned"
+              "signalName": "gnss_vel_ned_mps"
             }
           },
           {
@@ -1108,15 +1107,15 @@
         ],
         "connections": [
           {
-            "id": "w_1_telemetry__From_gnss_pos_telemetry__GnssPosition",
-            "sourceBlockId": "telemetry__From_gnss_pos",
+            "id": "w_1_telemetry__From_gnss_pos_m_telemetry__GnssPosition",
+            "sourceBlockId": "telemetry__From_gnss_pos_m",
             "sourcePortIndex": 0,
             "targetBlockId": "telemetry__GnssPosition",
             "targetPortIndex": 0
           },
           {
-            "id": "w_2_telemetry__From_gnss_vel_ned_telemetry__GnssVelocity",
-            "sourceBlockId": "telemetry__From_gnss_vel_ned",
+            "id": "w_2_telemetry__From_gnss_vel_ned_mps_telemetry__GnssVelocity",
+            "sourceBlockId": "telemetry__From_gnss_vel_ned_mps",
             "sourcePortIndex": 0,
             "targetBlockId": "telemetry__GnssVelocity",
             "targetPortIndex": 0
@@ -1132,55 +1131,55 @@
         "name": "Tests",
         "blocks": [
           {
-            "id": "tests__From_gnss_pos",
+            "id": "tests__From_gnss_pos_m",
             "type": "sheet_label_source",
-            "name": "From_gnss_pos",
+            "name": "From_gnss_pos_m",
             "position": {
-              "x": 930,
+              "x": 958,
               "y": -563
             },
             "parameters": {
               "showName": false,
-              "signalName": "gnss_pos"
+              "signalName": "gnss_pos_m"
             }
           },
           {
-            "id": "tests__From_pos_ned",
+            "id": "tests__From_pos_ned_m",
             "type": "sheet_label_source",
-            "name": "From_pos_ned",
+            "name": "From_pos_ned_m",
             "position": {
-              "x": 934,
+              "x": 962,
               "y": 148
             },
             "parameters": {
               "showName": false,
-              "signalName": "pos_ned"
+              "signalName": "pos_ned_m"
             }
           },
           {
-            "id": "tests__From_gnss_vel_ned",
+            "id": "tests__From_gnss_vel_ned_mps",
             "type": "sheet_label_source",
-            "name": "From_gnss_vel_ned",
+            "name": "From_gnss_vel_ned_mps",
             "position": {
-              "x": 912,
+              "x": 948,
               "y": 950
             },
             "parameters": {
               "showName": false,
-              "signalName": "gnss_vel_ned"
+              "signalName": "gnss_vel_ned_mps"
             }
           },
           {
-            "id": "tests__From_vel_ned",
+            "id": "tests__From_vel_ned_mps",
             "type": "sheet_label_source",
-            "name": "From_vel_ned",
+            "name": "From_vel_ned_mps",
             "position": {
-              "x": 924,
+              "x": 948,
               "y": 1450
             },
             "parameters": {
               "showName": false,
-              "signalName": "vel_ned"
+              "signalName": "vel_ned_mps"
             }
           },
           {
@@ -1188,7 +1187,7 @@
             "type": "selector",
             "name": "ErrNorthFix",
             "position": {
-              "x": 1074,
+              "x": 1110,
               "y": -563
             },
             "parameters": {
@@ -1203,7 +1202,7 @@
             "type": "selector",
             "name": "ErrNorthTruth",
             "position": {
-              "x": 1074,
+              "x": 1110,
               "y": 148
             },
             "parameters": {
@@ -1218,7 +1217,7 @@
             "type": "evaluate",
             "name": "ErrNorth",
             "position": {
-              "x": 1395,
+              "x": 1431,
               "y": 137.33333333333334
             },
             "parameters": {
@@ -1232,7 +1231,7 @@
             "type": "selector",
             "name": "ErrEastFix",
             "position": {
-              "x": 1074,
+              "x": 1110,
               "y": -395
             },
             "parameters": {
@@ -1247,7 +1246,7 @@
             "type": "selector",
             "name": "ErrEastTruth",
             "position": {
-              "x": 1074,
+              "x": 1110,
               "y": 782
             },
             "parameters": {
@@ -1262,7 +1261,7 @@
             "type": "evaluate",
             "name": "ErrEast",
             "position": {
-              "x": 1196,
+              "x": 1232,
               "y": 771.3333333333334
             },
             "parameters": {
@@ -1276,7 +1275,7 @@
             "type": "selector",
             "name": "ErrAltitudeFix",
             "position": {
-              "x": 1074,
+              "x": 1110,
               "y": -647
             },
             "parameters": {
@@ -1291,7 +1290,7 @@
             "type": "selector",
             "name": "ErrAltitudeTruth",
             "position": {
-              "x": 1074,
+              "x": 1110,
               "y": -311
             },
             "parameters": {
@@ -1306,7 +1305,7 @@
             "type": "evaluate",
             "name": "ErrAltitude",
             "position": {
-              "x": 1216,
+              "x": 1252,
               "y": -321.6666666666667
             },
             "parameters": {
@@ -1320,7 +1319,7 @@
             "type": "selector",
             "name": "VelNorthFix",
             "position": {
-              "x": 1064,
+              "x": 1100,
               "y": 866
             },
             "parameters": {
@@ -1335,7 +1334,7 @@
             "type": "selector",
             "name": "VelNorthTruth",
             "position": {
-              "x": 1064,
+              "x": 1100,
               "y": 1034
             },
             "parameters": {
@@ -1350,7 +1349,7 @@
             "type": "evaluate",
             "name": "ErrVelNorth",
             "position": {
-              "x": 1186,
+              "x": 1222,
               "y": 1023.3333333333333
             },
             "parameters": {
@@ -1364,7 +1363,7 @@
             "type": "selector",
             "name": "VelDownFix",
             "position": {
-              "x": 1064,
+              "x": 1100,
               "y": 950
             },
             "parameters": {
@@ -1379,7 +1378,7 @@
             "type": "selector",
             "name": "VelDownTruth",
             "position": {
-              "x": 1064,
+              "x": 1100,
               "y": 1450
             },
             "parameters": {
@@ -1394,7 +1393,7 @@
             "type": "evaluate",
             "name": "ErrVelDown",
             "position": {
-              "x": 1176,
+              "x": 1212,
               "y": 1439.3333333333333
             },
             "parameters": {
@@ -1408,7 +1407,7 @@
             "type": "evaluate",
             "name": "MSNorthWindow",
             "position": {
-              "x": 1206,
+              "x": 1242,
               "y": -116
             },
             "parameters": {
@@ -1422,7 +1421,7 @@
             "type": "clock",
             "name": "Time",
             "position": {
-              "x": 1084,
+              "x": 1120,
               "y": -479
             },
             "parameters": {
@@ -1434,7 +1433,7 @@
             "type": "unit_delay",
             "name": "MSNorthSumPrev",
             "position": {
-              "x": 2032,
+              "x": 2068,
               "y": -116
             },
             "parameters": {
@@ -1448,7 +1447,7 @@
             "type": "evaluate",
             "name": "MSNorthSum",
             "position": {
-              "x": 1690,
+              "x": 1726,
               "y": -124
             },
             "parameters": {
@@ -1462,7 +1461,7 @@
             "type": "source",
             "name": "MSNorthOne",
             "position": {
-              "x": 1568,
+              "x": 1604,
               "y": -440
             },
             "parameters": {
@@ -1477,7 +1476,7 @@
             "type": "unit_delay",
             "name": "MSNorthCountPrev",
             "position": {
-              "x": 2012,
+              "x": 2048,
               "y": -497
             },
             "parameters": {
@@ -1491,7 +1490,7 @@
             "type": "evaluate",
             "name": "MSNorthCount",
             "position": {
-              "x": 1680,
+              "x": 1716,
               "y": -410
             },
             "parameters": {
@@ -1505,7 +1504,7 @@
             "type": "evaluate",
             "name": "MSNorth",
             "position": {
-              "x": 2022,
+              "x": 2058,
               "y": -412.6666666666667
             },
             "parameters": {
@@ -1519,7 +1518,7 @@
             "type": "assert",
             "name": "RMSNorthMatchesSigma",
             "position": {
-              "x": 2339,
+              "x": 2375,
               "y": -412.6666666666667
             },
             "parameters": {
@@ -1537,7 +1536,7 @@
             "type": "evaluate",
             "name": "MSEastWindow",
             "position": {
-              "x": 1216,
+              "x": 1252,
               "y": 688
             },
             "parameters": {
@@ -1551,7 +1550,7 @@
             "type": "unit_delay",
             "name": "MSEastSumPrev",
             "position": {
-              "x": 2042,
+              "x": 2078,
               "y": 1143
             },
             "parameters": {
@@ -1565,7 +1564,7 @@
             "type": "evaluate",
             "name": "MSEastSum",
             "position": {
-              "x": 1710,
+              "x": 1746,
               "y": 1135
             },
             "parameters": {
@@ -1579,7 +1578,7 @@
             "type": "source",
             "name": "MSEastOne",
             "position": {
-              "x": 1578,
+              "x": 1614,
               "y": 650
             },
             "parameters": {
@@ -1594,7 +1593,7 @@
             "type": "unit_delay",
             "name": "MSEastCountPrev",
             "position": {
-              "x": 2052,
+              "x": 2088,
               "y": 688
             },
             "parameters": {
@@ -1608,7 +1607,7 @@
             "type": "evaluate",
             "name": "MSEastCount",
             "position": {
-              "x": 1690,
+              "x": 1726,
               "y": 680
             },
             "parameters": {
@@ -1622,7 +1621,7 @@
             "type": "evaluate",
             "name": "MSEast",
             "position": {
-              "x": 2052,
+              "x": 2088,
               "y": 959
             },
             "parameters": {
@@ -1636,7 +1635,7 @@
             "type": "assert",
             "name": "RMSEastMatchesSigma",
             "position": {
-              "x": 2369,
+              "x": 2405,
               "y": 959
             },
             "parameters": {
@@ -1654,7 +1653,7 @@
             "type": "evaluate",
             "name": "MSAltitudeWindow",
             "position": {
-              "x": 1216,
+              "x": 1252,
               "y": 14
             },
             "parameters": {
@@ -1668,7 +1667,7 @@
             "type": "unit_delay",
             "name": "MSAltitudeSumPrev",
             "position": {
-              "x": 2032,
+              "x": 2068,
               "y": -301.6666666666667
             },
             "parameters": {
@@ -1682,7 +1681,7 @@
             "type": "evaluate",
             "name": "MSAltitudeSum",
             "position": {
-              "x": 1690,
+              "x": 1726,
               "y": -309.6666666666667
             },
             "parameters": {
@@ -1696,7 +1695,7 @@
             "type": "source",
             "name": "MSAltitudeOne",
             "position": {
-              "x": 1588,
+              "x": 1624,
               "y": -24
             },
             "parameters": {
@@ -1711,7 +1710,7 @@
             "type": "unit_delay",
             "name": "MSAltitudeCountPrev",
             "position": {
-              "x": 2032,
+              "x": 2068,
               "y": 14
             },
             "parameters": {
@@ -1725,7 +1724,7 @@
             "type": "evaluate",
             "name": "MSAltitudeCount",
             "position": {
-              "x": 1700,
+              "x": 1736,
               "y": 6
             },
             "parameters": {
@@ -1739,7 +1738,7 @@
             "type": "evaluate",
             "name": "MSAltitude",
             "position": {
-              "x": 2032,
+              "x": 2068,
               "y": -200
             },
             "parameters": {
@@ -1753,7 +1752,7 @@
             "type": "assert",
             "name": "RMSAltitudeMatchesSigma",
             "position": {
-              "x": 2349,
+              "x": 2385,
               "y": -200
             },
             "parameters": {
@@ -1771,7 +1770,7 @@
             "type": "evaluate",
             "name": "MSVelNorthWindow",
             "position": {
-              "x": 1226,
+              "x": 1262,
               "y": 407
             },
             "parameters": {
@@ -1785,7 +1784,7 @@
             "type": "unit_delay",
             "name": "MSVelNorthSumPrev",
             "position": {
-              "x": 2042,
+              "x": 2078,
               "y": 1043.3333333333333
             },
             "parameters": {
@@ -1799,7 +1798,7 @@
             "type": "evaluate",
             "name": "MSVelNorthSum",
             "position": {
-              "x": 1700,
+              "x": 1736,
               "y": 1035.3333333333333
             },
             "parameters": {
@@ -1813,7 +1812,7 @@
             "type": "source",
             "name": "MSVelNorthOne",
             "position": {
-              "x": 1578,
+              "x": 1614,
               "y": 369
             },
             "parameters": {
@@ -1828,7 +1827,7 @@
             "type": "unit_delay",
             "name": "MSVelNorthCountPrev",
             "position": {
-              "x": 2022,
+              "x": 2058,
               "y": 407
             },
             "parameters": {
@@ -1842,7 +1841,7 @@
             "type": "evaluate",
             "name": "MSVelNorthCount",
             "position": {
-              "x": 1690,
+              "x": 1726,
               "y": 399
             },
             "parameters": {
@@ -1856,7 +1855,7 @@
             "type": "evaluate",
             "name": "MSVelNorth",
             "position": {
-              "x": 2032,
+              "x": 2068,
               "y": 604
             },
             "parameters": {
@@ -1870,7 +1869,7 @@
             "type": "assert",
             "name": "RMSVelNorthMatchesSigma",
             "position": {
-              "x": 2349,
+              "x": 2385,
               "y": 604
             },
             "parameters": {
@@ -1888,7 +1887,7 @@
             "type": "evaluate",
             "name": "MSVelDownWindow",
             "position": {
-              "x": 1196,
+              "x": 1232,
               "y": 939
             },
             "parameters": {
@@ -1902,7 +1901,7 @@
             "type": "unit_delay",
             "name": "MSVelDownSumPrev",
             "position": {
-              "x": 1860,
+              "x": 1896,
               "y": 1459.3333333333333
             },
             "parameters": {
@@ -1916,7 +1915,7 @@
             "type": "evaluate",
             "name": "MSVelDownSum",
             "position": {
-              "x": 1528,
+              "x": 1564,
               "y": 1451.3333333333333
             },
             "parameters": {
@@ -1930,7 +1929,7 @@
             "type": "source",
             "name": "MSVelDownOne",
             "position": {
-              "x": 1558,
+              "x": 1594,
               "y": 1235
             },
             "parameters": {
@@ -1945,7 +1944,7 @@
             "type": "unit_delay",
             "name": "MSVelDownCountPrev",
             "position": {
-              "x": 2002,
+              "x": 2038,
               "y": 1273
             },
             "parameters": {
@@ -1959,7 +1958,7 @@
             "type": "evaluate",
             "name": "MSVelDownCount",
             "position": {
-              "x": 1670,
+              "x": 1706,
               "y": 1265
             },
             "parameters": {
@@ -1973,7 +1972,7 @@
             "type": "evaluate",
             "name": "MSVelDown",
             "position": {
-              "x": 2002,
+              "x": 2038,
               "y": 1375
             },
             "parameters": {
@@ -1987,7 +1986,7 @@
             "type": "assert",
             "name": "RMSVelDownMatchesSigma",
             "position": {
-              "x": 2319,
+              "x": 2355,
               "y": 1375
             },
             "parameters": {
@@ -2005,7 +2004,7 @@
             "type": "unit_delay",
             "name": "CorrNorth1sLag1",
             "position": {
-              "x": 1609,
+              "x": 1645,
               "y": 222
             },
             "parameters": {
@@ -2019,7 +2018,7 @@
             "type": "unit_delay",
             "name": "CorrNorth1sLag2",
             "position": {
-              "x": 1721,
+              "x": 1757,
               "y": 222
             },
             "parameters": {
@@ -2033,7 +2032,7 @@
             "type": "unit_delay",
             "name": "CorrNorth1sLag3",
             "position": {
-              "x": 1833,
+              "x": 1869,
               "y": 222
             },
             "parameters": {
@@ -2047,7 +2046,7 @@
             "type": "unit_delay",
             "name": "CorrNorth1sLag4",
             "position": {
-              "x": 2569,
+              "x": 2605,
               "y": 222
             },
             "parameters": {
@@ -2061,7 +2060,7 @@
             "type": "unit_delay",
             "name": "CorrNorth1sLag5",
             "position": {
-              "x": 2681,
+              "x": 2717,
               "y": 222
             },
             "parameters": {
@@ -2075,7 +2074,7 @@
             "type": "unit_delay",
             "name": "CorrNorth1sLag6",
             "position": {
-              "x": 2793,
+              "x": 2829,
               "y": 222
             },
             "parameters": {
@@ -2089,7 +2088,7 @@
             "type": "unit_delay",
             "name": "CorrNorth1sLag7",
             "position": {
-              "x": 2905,
+              "x": 2941,
               "y": 222
             },
             "parameters": {
@@ -2103,7 +2102,7 @@
             "type": "unit_delay",
             "name": "CorrNorth1sLag8",
             "position": {
-              "x": 3017,
+              "x": 3053,
               "y": 222
             },
             "parameters": {
@@ -2117,7 +2116,7 @@
             "type": "unit_delay",
             "name": "CorrNorth1sLag9",
             "position": {
-              "x": 3129,
+              "x": 3165,
               "y": 222
             },
             "parameters": {
@@ -2131,7 +2130,7 @@
             "type": "unit_delay",
             "name": "CorrNorth1sLag10",
             "position": {
-              "x": 3241,
+              "x": 3277,
               "y": 467
             },
             "parameters": {
@@ -2145,7 +2144,7 @@
             "type": "evaluate",
             "name": "CorrNorth1sWindow",
             "position": {
-              "x": 3021,
+              "x": 3057,
               "y": 551
             },
             "parameters": {
@@ -2159,7 +2158,7 @@
             "type": "unit_delay",
             "name": "CorrNorth1sSabPrev",
             "position": {
-              "x": 3715,
+              "x": 3751,
               "y": 541
             },
             "parameters": {
@@ -2173,7 +2172,7 @@
             "type": "evaluate",
             "name": "CorrNorth1sSab",
             "position": {
-              "x": 3373,
+              "x": 3409,
               "y": 523
             },
             "parameters": {
@@ -2187,7 +2186,7 @@
             "type": "unit_delay",
             "name": "CorrNorth1sSaaPrev",
             "position": {
-              "x": 3715,
+              "x": 3751,
               "y": 284
             },
             "parameters": {
@@ -2201,7 +2200,7 @@
             "type": "evaluate",
             "name": "CorrNorth1sSaa",
             "position": {
-              "x": 3383,
+              "x": 3419,
               "y": 276
             },
             "parameters": {
@@ -2215,7 +2214,7 @@
             "type": "unit_delay",
             "name": "CorrNorth1sSbbPrev",
             "position": {
-              "x": 3715,
+              "x": 3751,
               "y": 651
             },
             "parameters": {
@@ -2229,7 +2228,7 @@
             "type": "evaluate",
             "name": "CorrNorth1sSbb",
             "position": {
-              "x": 3383,
+              "x": 3419,
               "y": 643
             },
             "parameters": {
@@ -2243,7 +2242,7 @@
             "type": "evaluate",
             "name": "CorrNorth1s",
             "position": {
-              "x": 3715,
+              "x": 3751,
               "y": 441
             },
             "parameters": {
@@ -2257,7 +2256,7 @@
             "type": "assert",
             "name": "ErrorCorrelated1s",
             "position": {
-              "x": 4047,
+              "x": 4083,
               "y": 449
             },
             "parameters": {
@@ -2275,7 +2274,7 @@
             "type": "unit_delay",
             "name": "ErrNorthPrevFix",
             "position": {
-              "x": 1558,
+              "x": 1594,
               "y": 137.33333333333334
             },
             "parameters": {
@@ -2289,7 +2288,7 @@
             "type": "evaluate",
             "name": "StepNorth",
             "position": {
-              "x": 1670,
+              "x": 1706,
               "y": 126.66666666666669
             },
             "parameters": {
@@ -2303,7 +2302,7 @@
             "type": "evaluate",
             "name": "MSStepNorthWindow",
             "position": {
-              "x": 2032,
+              "x": 2068,
               "y": 491
             },
             "parameters": {
@@ -2317,7 +2316,7 @@
             "type": "unit_delay",
             "name": "MSStepNorthSumPrev",
             "position": {
-              "x": 2706,
+              "x": 2742,
               "y": 315
             },
             "parameters": {
@@ -2331,7 +2330,7 @@
             "type": "evaluate",
             "name": "MSStepNorthSum",
             "position": {
-              "x": 2374,
+              "x": 2410,
               "y": 307
             },
             "parameters": {
@@ -2345,7 +2344,7 @@
             "type": "source",
             "name": "MSStepNorthOne",
             "position": {
-              "x": 2374,
+              "x": 2410,
               "y": 453
             },
             "parameters": {
@@ -2360,7 +2359,7 @@
             "type": "unit_delay",
             "name": "MSStepNorthCountPrev",
             "position": {
-              "x": 2818,
+              "x": 2854,
               "y": 491
             },
             "parameters": {
@@ -2374,7 +2373,7 @@
             "type": "evaluate",
             "name": "MSStepNorthCount",
             "position": {
-              "x": 2486,
+              "x": 2522,
               "y": 483
             },
             "parameters": {
@@ -2388,7 +2387,7 @@
             "type": "evaluate",
             "name": "MSStepNorth",
             "position": {
-              "x": 2818,
+              "x": 2854,
               "y": 407
             },
             "parameters": {
@@ -2402,7 +2401,7 @@
             "type": "assert",
             "name": "FixToFixStepMatches",
             "position": {
-              "x": 3135,
+              "x": 3171,
               "y": 407
             },
             "parameters": {
@@ -2420,7 +2419,7 @@
             "type": "selector",
             "name": "NorthFix",
             "position": {
-              "x": 1074,
+              "x": 1110,
               "y": -731
             },
             "parameters": {
@@ -2435,7 +2434,7 @@
             "type": "evaluate",
             "name": "NorthOffGrid",
             "position": {
-              "x": 1186,
+              "x": 1222,
               "y": -731
             },
             "parameters": {
@@ -2449,7 +2448,7 @@
             "type": "assert",
             "name": "PositionOnCentimetreGrid",
             "position": {
-              "x": 1518,
+              "x": 1554,
               "y": -731
             },
             "parameters": {
@@ -2513,7 +2512,7 @@
             "type": "scale",
             "name": "RollPitchDeg",
             "position": {
-              "x": 700,
+              "x": 736,
               "y": -731
             },
             "parameters": {
@@ -2522,16 +2521,16 @@
             }
           },
           {
-            "id": "tests__From_euler",
+            "id": "tests__From_euler_rad",
             "type": "sheet_label_source",
-            "name": "From_euler",
+            "name": "From_euler_rad",
             "position": {
               "x": 476,
               "y": -731
             },
             "parameters": {
               "showName": false,
-              "signalName": "euler"
+              "signalName": "euler_rad"
             }
           },
           {
@@ -2539,7 +2538,7 @@
             "type": "selector",
             "name": "RollPitch",
             "position": {
-              "x": 588,
+              "x": 624,
               "y": -731
             },
             "parameters": {
@@ -2555,7 +2554,7 @@
             "type": "assert",
             "name": "StaysUpright",
             "position": {
-              "x": 812,
+              "x": 848,
               "y": -731
             },
             "parameters": {
@@ -2571,15 +2570,15 @@
         ],
         "connections": [
           {
-            "id": "w_1_tests__From_gnss_pos_tests__ErrNorthFix",
-            "sourceBlockId": "tests__From_gnss_pos",
+            "id": "w_1_tests__From_gnss_pos_m_tests__ErrNorthFix",
+            "sourceBlockId": "tests__From_gnss_pos_m",
             "sourcePortIndex": 0,
             "targetBlockId": "tests__ErrNorthFix",
             "targetPortIndex": 0
           },
           {
-            "id": "w_2_tests__From_pos_ned_tests__ErrNorthTruth",
-            "sourceBlockId": "tests__From_pos_ned",
+            "id": "w_2_tests__From_pos_ned_m_tests__ErrNorthTruth",
+            "sourceBlockId": "tests__From_pos_ned_m",
             "sourcePortIndex": 0,
             "targetBlockId": "tests__ErrNorthTruth",
             "targetPortIndex": 0
@@ -2602,15 +2601,15 @@
             "targetPortIndex": 1
           },
           {
-            "id": "w_5_tests__From_gnss_pos_tests__ErrEastFix",
-            "sourceBlockId": "tests__From_gnss_pos",
+            "id": "w_5_tests__From_gnss_pos_m_tests__ErrEastFix",
+            "sourceBlockId": "tests__From_gnss_pos_m",
             "sourcePortIndex": 0,
             "targetBlockId": "tests__ErrEastFix",
             "targetPortIndex": 0
           },
           {
-            "id": "w_6_tests__From_pos_ned_tests__ErrEastTruth",
-            "sourceBlockId": "tests__From_pos_ned",
+            "id": "w_6_tests__From_pos_ned_m_tests__ErrEastTruth",
+            "sourceBlockId": "tests__From_pos_ned_m",
             "sourcePortIndex": 0,
             "targetBlockId": "tests__ErrEastTruth",
             "targetPortIndex": 0
@@ -2633,15 +2632,15 @@
             "targetPortIndex": 1
           },
           {
-            "id": "w_9_tests__From_gnss_pos_tests__ErrAltitudeFix",
-            "sourceBlockId": "tests__From_gnss_pos",
+            "id": "w_9_tests__From_gnss_pos_m_tests__ErrAltitudeFix",
+            "sourceBlockId": "tests__From_gnss_pos_m",
             "sourcePortIndex": 0,
             "targetBlockId": "tests__ErrAltitudeFix",
             "targetPortIndex": 0
           },
           {
-            "id": "w_10_tests__From_pos_ned_tests__ErrAltitudeTruth",
-            "sourceBlockId": "tests__From_pos_ned",
+            "id": "w_10_tests__From_pos_ned_m_tests__ErrAltitudeTruth",
+            "sourceBlockId": "tests__From_pos_ned_m",
             "sourcePortIndex": 0,
             "targetBlockId": "tests__ErrAltitudeTruth",
             "targetPortIndex": 0
@@ -2664,15 +2663,15 @@
             "targetPortIndex": 1
           },
           {
-            "id": "w_13_tests__From_gnss_vel_ned_tests__VelNorthFix",
-            "sourceBlockId": "tests__From_gnss_vel_ned",
+            "id": "w_13_tests__From_gnss_vel_ned_mps_tests__VelNorthFix",
+            "sourceBlockId": "tests__From_gnss_vel_ned_mps",
             "sourcePortIndex": 0,
             "targetBlockId": "tests__VelNorthFix",
             "targetPortIndex": 0
           },
           {
-            "id": "w_14_tests__From_vel_ned_tests__VelNorthTruth",
-            "sourceBlockId": "tests__From_vel_ned",
+            "id": "w_14_tests__From_vel_ned_mps_tests__VelNorthTruth",
+            "sourceBlockId": "tests__From_vel_ned_mps",
             "sourcePortIndex": 0,
             "targetBlockId": "tests__VelNorthTruth",
             "targetPortIndex": 0
@@ -2695,15 +2694,15 @@
             "targetPortIndex": 1
           },
           {
-            "id": "w_17_tests__From_gnss_vel_ned_tests__VelDownFix",
-            "sourceBlockId": "tests__From_gnss_vel_ned",
+            "id": "w_17_tests__From_gnss_vel_ned_mps_tests__VelDownFix",
+            "sourceBlockId": "tests__From_gnss_vel_ned_mps",
             "sourcePortIndex": 0,
             "targetBlockId": "tests__VelDownFix",
             "targetPortIndex": 0
           },
           {
-            "id": "w_18_tests__From_vel_ned_tests__VelDownTruth",
-            "sourceBlockId": "tests__From_vel_ned",
+            "id": "w_18_tests__From_vel_ned_mps_tests__VelDownTruth",
+            "sourceBlockId": "tests__From_vel_ned_mps",
             "sourcePortIndex": 0,
             "targetBlockId": "tests__VelDownTruth",
             "targetPortIndex": 0
@@ -2758,19 +2757,19 @@
             "routing": {
               "waypoints": [
                 {
-                  "x": 2138,
+                  "x": 2174,
                   "y": -84
                 },
                 {
-                  "x": 2138,
+                  "x": 2174,
                   "y": 106
                 },
                 {
-                  "x": 1552,
+                  "x": 1588,
                   "y": 106
                 },
                 {
-                  "x": 1552,
+                  "x": 1588,
                   "y": -64
                 }
               ]
@@ -2809,19 +2808,19 @@
             "routing": {
               "waypoints": [
                 {
-                  "x": 2323,
+                  "x": 2359,
                   "y": -465
                 },
                 {
-                  "x": 2323,
+                  "x": 2359,
                   "y": -210
                 },
                 {
-                  "x": 1542,
+                  "x": 1578,
                   "y": -210
                 },
                 {
-                  "x": 1542,
+                  "x": 1578,
                   "y": -350
                 }
               ]
@@ -2894,19 +2893,19 @@
             "routing": {
               "waypoints": [
                 {
-                  "x": 2138,
+                  "x": 2174,
                   "y": 1175
                 },
                 {
-                  "x": 2138,
+                  "x": 2174,
                   "y": 1365.5
                 },
                 {
-                  "x": 1522,
+                  "x": 1558,
                   "y": 1365.5
                 },
                 {
-                  "x": 1522,
+                  "x": 1558,
                   "y": 1195
                 }
               ]
@@ -2942,19 +2941,19 @@
             "routing": {
               "waypoints": [
                 {
-                  "x": 2148,
+                  "x": 2184,
                   "y": 720
                 },
                 {
-                  "x": 2148,
+                  "x": 2184,
                   "y": 769.5
                 },
                 {
-                  "x": 1552,
+                  "x": 1588,
                   "y": 769.5
                 },
                 {
-                  "x": 1552,
+                  "x": 1588,
                   "y": 740
                 }
               ]
@@ -3030,19 +3029,19 @@
             "routing": {
               "waypoints": [
                 {
-                  "x": 2128,
+                  "x": 2164,
                   "y": -269.6666666666667
                 },
                 {
-                  "x": 2128,
+                  "x": 2164,
                   "y": -220
                 },
                 {
-                  "x": 1674,
+                  "x": 1710,
                   "y": -220
                 },
                 {
-                  "x": 1674,
+                  "x": 1710,
                   "y": -249.66666666666669
                 }
               ]
@@ -3078,19 +3077,19 @@
             "routing": {
               "waypoints": [
                 {
-                  "x": 2128,
+                  "x": 2164,
                   "y": 46
                 },
                 {
-                  "x": 2128,
+                  "x": 2164,
                   "y": 96
                 },
                 {
-                  "x": 1562,
+                  "x": 1598,
                   "y": 96
                 },
                 {
-                  "x": 1562,
+                  "x": 1598,
                   "y": 66
                 }
               ]
@@ -3163,19 +3162,19 @@
             "routing": {
               "waypoints": [
                 {
-                  "x": 2138,
+                  "x": 2174,
                   "y": 1075.3333333333333
                 },
                 {
-                  "x": 2138,
+                  "x": 2174,
                   "y": 1125.5
                 },
                 {
-                  "x": 1684,
+                  "x": 1720,
                   "y": 1125.5
                 },
                 {
-                  "x": 1684,
+                  "x": 1720,
                   "y": 1095.3333333333333
                 }
               ]
@@ -3211,19 +3210,19 @@
             "routing": {
               "waypoints": [
                 {
-                  "x": 2118,
+                  "x": 2154,
                   "y": 439
                 },
                 {
-                  "x": 2118,
+                  "x": 2154,
                   "y": 358.5
                 },
                 {
-                  "x": 1552,
+                  "x": 1588,
                   "y": 358.5
                 },
                 {
-                  "x": 1552,
+                  "x": 1588,
                   "y": 459
                 }
               ]
@@ -3290,19 +3289,19 @@
             "routing": {
               "waypoints": [
                 {
-                  "x": 1956,
+                  "x": 1992,
                   "y": 1491.3333333333333
                 },
                 {
-                  "x": 1956,
+                  "x": 1992,
                   "y": 1541.5
                 },
                 {
-                  "x": 1512,
+                  "x": 1548,
                   "y": 1541.5
                 },
                 {
-                  "x": 1512,
+                  "x": 1548,
                   "y": 1511.3333333333333
                 }
               ]
@@ -3341,19 +3340,19 @@
             "routing": {
               "waypoints": [
                 {
-                  "x": 2098,
+                  "x": 2134,
                   "y": 1305
                 },
                 {
-                  "x": 2098,
+                  "x": 2134,
                   "y": 1355.5
                 },
                 {
-                  "x": 1532,
+                  "x": 1568,
                   "y": 1355.5
                 },
                 {
-                  "x": 1532,
+                  "x": 1568,
                   "y": 1325
                 }
               ]
@@ -3482,19 +3481,19 @@
             "routing": {
               "waypoints": [
                 {
-                  "x": 1542,
+                  "x": 1578,
                   "y": 169.33333333333334
                 },
                 {
-                  "x": 1542,
+                  "x": 1578,
                   "y": 295.5
                 },
                 {
-                  "x": 3357,
+                  "x": 3393,
                   "y": 295.5
                 },
                 {
-                  "x": 3357,
+                  "x": 3393,
                   "y": 543
                 }
               ]
@@ -3523,19 +3522,19 @@
             "routing": {
               "waypoints": [
                 {
-                  "x": 3811,
+                  "x": 3847,
                   "y": 573
                 },
                 {
-                  "x": 3811,
+                  "x": 3847,
                   "y": 632.5
                 },
                 {
-                  "x": 3357,
+                  "x": 3393,
                   "y": 632.5
                 },
                 {
-                  "x": 3357,
+                  "x": 3393,
                   "y": 603
                 }
               ]
@@ -3557,19 +3556,19 @@
             "routing": {
               "waypoints": [
                 {
-                  "x": 1542,
+                  "x": 1578,
                   "y": 169.33333333333334
                 },
                 {
-                  "x": 1542,
+                  "x": 1578,
                   "y": 116
                 },
                 {
-                  "x": 3235,
+                  "x": 3271,
                   "y": 116
                 },
                 {
-                  "x": 3235,
+                  "x": 3271,
                   "y": 296
                 }
               ]
@@ -3594,19 +3593,19 @@
             "routing": {
               "waypoints": [
                 {
-                  "x": 3811,
+                  "x": 3847,
                   "y": 316
                 },
                 {
-                  "x": 3811,
+                  "x": 3847,
                   "y": 365.5
                 },
                 {
-                  "x": 3367,
+                  "x": 3403,
                   "y": 365.5
                 },
                 {
-                  "x": 3367,
+                  "x": 3403,
                   "y": 336
                 }
               ]
@@ -3648,19 +3647,19 @@
             "routing": {
               "waypoints": [
                 {
-                  "x": 3811,
+                  "x": 3847,
                   "y": 683
                 },
                 {
-                  "x": 3811,
+                  "x": 3847,
                   "y": 732.5
                 },
                 {
-                  "x": 3367,
+                  "x": 3403,
                   "y": 732.5
                 },
                 {
-                  "x": 3367,
+                  "x": 3403,
                   "y": 703
                 }
               ]
@@ -3720,19 +3719,19 @@
             "routing": {
               "waypoints": [
                 {
-                  "x": 1542,
+                  "x": 1578,
                   "y": 169.33333333333334
                 },
                 {
-                  "x": 1542,
+                  "x": 1578,
                   "y": 116
                 },
                 {
-                  "x": 1654,
+                  "x": 1690,
                   "y": 116
                 },
                 {
-                  "x": 1654,
+                  "x": 1690,
                   "y": 148.00000000000003
                 }
               ]
@@ -3754,19 +3753,19 @@
             "routing": {
               "waypoints": [
                 {
-                  "x": 1180,
+                  "x": 1216,
                   "y": -447
                 },
                 {
-                  "x": 1180,
+                  "x": 1216,
                   "y": 582.5
                 },
                 {
-                  "x": 2016,
+                  "x": 2052,
                   "y": 582.5
                 },
                 {
-                  "x": 2016,
+                  "x": 2052,
                   "y": 523
                 }
               ]
@@ -3801,19 +3800,19 @@
             "routing": {
               "waypoints": [
                 {
-                  "x": 2802,
+                  "x": 2838,
                   "y": 347
                 },
                 {
-                  "x": 2802,
+                  "x": 2838,
                   "y": 396.5
                 },
                 {
-                  "x": 2358,
+                  "x": 2394,
                   "y": 396.5
                 },
                 {
-                  "x": 2358,
+                  "x": 2394,
                   "y": 367
                 }
               ]
@@ -3849,19 +3848,19 @@
             "routing": {
               "waypoints": [
                 {
-                  "x": 2914,
+                  "x": 2950,
                   "y": 523
                 },
                 {
-                  "x": 2914,
+                  "x": 2950,
                   "y": 572.5
                 },
                 {
-                  "x": 2348,
+                  "x": 2384,
                   "y": 572.5
                 },
                 {
-                  "x": 2348,
+                  "x": 2384,
                   "y": 543
                 }
               ]
@@ -3899,8 +3898,8 @@
             "targetPortIndex": 0
           },
           {
-            "id": "w_124_tests__From_gnss_pos_tests__NorthFix",
-            "sourceBlockId": "tests__From_gnss_pos",
+            "id": "w_124_tests__From_gnss_pos_m_tests__NorthFix",
+            "sourceBlockId": "tests__From_gnss_pos_m",
             "sourcePortIndex": 0,
             "targetBlockId": "tests__NorthFix",
             "targetPortIndex": 0
@@ -3934,8 +3933,8 @@
             "targetPortIndex": 0
           },
           {
-            "id": "w_129_tests__From_euler_tests__RollPitch",
-            "sourceBlockId": "tests__From_euler",
+            "id": "w_129_tests__From_euler_rad_tests__RollPitch",
+            "sourceBlockId": "tests__From_euler_rad",
             "sourcePortIndex": 0,
             "targetBlockId": "tests__RollPitch",
             "targetPortIndex": 0
@@ -3956,7 +3955,7 @@
           }
         ],
         "extents": {
-          "width": 4347,
+          "width": 4383,
           "height": 1660
         }
       }

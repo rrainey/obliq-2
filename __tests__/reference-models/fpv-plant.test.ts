@@ -62,13 +62,13 @@ describe('FPV reference model: plant', () => {
       /* Outputs were published at the start of the step, at time - dt */
       const double t = model.time - model.dt;
       printf("%d %.6f", s, t);
-      for (int k = 0; k < 3; ++k) printf(" %.12g", model.outputs.pos_ned[k]);
-      for (int k = 0; k < 3; ++k) printf(" %.12g", model.outputs.vel_ned[k]);
+      for (int k = 0; k < 3; ++k) printf(" %.12g", model.outputs.pos_ned_m[k]);
+      for (int k = 0; k < 3; ++k) printf(" %.12g", model.outputs.vel_ned_mps[k]);
       for (int k = 0; k < 4; ++k) printf(" %.12g", model.outputs.quat[k][0]);
-      for (int k = 0; k < 3; ++k) printf(" %.12g", model.outputs.euler[k]);
-      for (int k = 0; k < 3; ++k) printf(" %.12g", model.outputs.omega[k]);
-      for (int k = 0; k < 3; ++k) printf(" %.12g", model.outputs.accel[k]);
-      for (int k = 0; k < 4; ++k) printf(" %.12g", model.outputs.motor_omega[k]);
+      for (int k = 0; k < 3; ++k) printf(" %.12g", model.outputs.euler_rad[k]);
+      for (int k = 0; k < 3; ++k) printf(" %.12g", model.outputs.omega_radps[k]);
+      for (int k = 0; k < 3; ++k) printf(" %.12g", model.outputs.accel_mps2[k]);
+      for (int k = 0; k < 4; ++k) printf(" %.12g", model.outputs.motor_omega_radps[k]);
       printf("\\n");
     }
   }

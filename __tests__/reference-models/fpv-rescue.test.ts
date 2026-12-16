@@ -43,7 +43,7 @@ function run(seconds: number, apThrottleMaxUs?: number): Row[] {
   for (int i = 0; i < ${Math.round(seconds / FPV.dt)}; ++i) {
     ${name}_step(&model);
     if (i % 20 != 0) continue;
-    printf("%.6f %g %g %.6f\\n", model.time - model.dt, model.outputs.rescue_phase, model.outputs.fc_armed, model.outputs.alt_est);
+    printf("%.6f %g %g %.6f\\n", model.time - model.dt, model.outputs.rescue_phase, model.outputs.fc_armed, model.outputs.alt_est_m);
   }
   return 0;
 `,

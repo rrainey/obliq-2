@@ -18,6 +18,13 @@ This release adds **Modular Component Subsystem Libraries** (Git-backed componen
 - **Runtime and security updates:**
   - Updated Node.js engine target to `>=26.0.0` (`.nvmrc`, `package.json`, `mcp-server/package.json`, `@types/node` v26) and rebuilt `better-sqlite3` for Node 26.
   - Migrated `zod` to v4 (`^4.6.7`) in `src/lib/modelSchema.ts` and updated transitive dependencies to resolve all high and critical `npm audit` vulnerabilities.
+- **Breaking: FPV Vehicle unit suffixes on signals and continuous-state blocks.** GitHub issue [#3](https://github.com/rrainey/obliq-2/issues/3).
+  - **Unit table:** Added `_uT` (microtesla) to `CLAUDE.md` and `src/lib/portResolution.ts`.
+  - **Top-level input rename:** `wind_ned` → `wind_ned_mps`.
+  - **Top-level output renames (41 → 43 outputs):** `battery_voltage` → `battery_V`, `battery_current` → `battery_A`, `battery_mah_drawn` → `battery_drawn_mAh`, `imu_gyro` → `imu_gyro_radps`, `imu_accel` → `imu_accel_mps2`, `mag` → `mag_uT`, `pressure` → `pressure_Pa`, `gnss_pos` → `gnss_pos_m`, `gnss_vel_ned` → `gnss_vel_ned_mps`, `gnss_course` split into `gnss_track_deg` (`double[2]`), `gnss_ground_speed_mps`, and `gnss_track_valid`, `pos_ned` → `pos_ned_m`, `vel_ned` → `vel_ned_mps`, `euler` → `euler_rad`, `omega` → `omega_radps`, `accel` → `accel_mps2`, `motor_omega` → `motor_omega_radps`, `rate_setpoint` → `rate_setpoint_dps`, `euler_est` → `euler_est_rad`, `alt_est` → `alt_est_m`, `vario_est` → `vario_est_mps`.
+  - **Continuous-state block renames:** `Frame/p_ned` → `p_ned_m`, `Frame/v_ned` → `v_ned_mps`, `Frame/omega_body` → `omega_body_radps`, `Motor_RR/MotorLag` → `MotorLag_radps`.
+  - **Internal subsystem ports:** Added matching unit suffixes across `Motor_RR`, `Battery`, `Frame`, `Sensors` (and child sensor subsystems), and `FlightController` (and child control/estimator/autopilot subsystems).
+  - **Migration note:** Regenerated `reference-models/*.json`, `reference-models/*.pdf`, and `test-models/fpv/*.json`. Existing user models that reference `FPV Vehicle` by port name and C hosts such as `obliq-fpv-unity` must update renamed port and state identifiers (see `docs/fpv-unity-handoff-v3.10.md`). Simulation physics and numeric outputs do not change.
 
 ## What's New in 3.9.1
 

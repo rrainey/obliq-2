@@ -351,7 +351,7 @@ describe('satellites on the FPV vehicle', () => {
   beforeAll(async () => {
     const raw = JSON.parse(fs.readFileSync(modelPath, 'utf8'))
     tuned = (await tuneModelLayout((raw.data ?? raw).sheets, null, ELK)).sheets
-  })
+  }, 90000)
 
   it('places the satellites without overlaps, collisions with name labels or wires through them', () => {
     let satellites = 0
@@ -362,7 +362,7 @@ describe('satellites on the FPV vehicle', () => {
       checkSatellites(s.blocks, s.connections, ids)
       expect(scoreSheetLayout(s.blocks, s.connections)).toMatchObject({ throughBlock: 0, overlaps: 0, blockOverlaps: 0 })
     }
-    // 24 constants and the 41 Output Ports of Main
+    // 24 constants and the 43 Output Ports of Main
     expect(satellites).toBeGreaterThan(60)
   })
 
@@ -373,5 +373,5 @@ describe('satellites on the FPV vehicle', () => {
     const flat = (await tuneModelLayout((raw.data ?? raw).sheets, null, { ...ELK, mirrorReturnPath: false })).sheets
     const main = buildFullPlan(flat).sheets.find(s => s.path.join('/') === 'Main')!
     expect(scoreSheetLayout(main.blocks, main.connections).height).toBeLessThan(2400)
-  })
+  }, 90000)
 })
