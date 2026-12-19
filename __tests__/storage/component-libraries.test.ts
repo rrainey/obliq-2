@@ -13,6 +13,7 @@ import {
 } from '@/lib/server/libraries/GitLibraryService'
 import {
   dismissAutoLibrary,
+  getBundledLibraryDirs,
   inspectComponentLibraryDir,
   scanPeerLibraryDirs,
   syncDiscoveredLibraries,
@@ -129,7 +130,7 @@ describe('Milestone 1B — Component Libraries & Unified External Reference Reso
     tmpRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'obliq-m1b-'))
     const home = path.join(tmpRoot, 'home')
     repoDir = path.join(tmpRoot, 'obliq-engineering-core')
-    storage = openStorage(home, { referenceModelsDir: null })
+    storage = openStorage(home, { referenceModelsDir: null, autoDiscoverLibraries: false })
     service = new GitLibraryService(storage)
   })
 
@@ -164,7 +165,7 @@ describe('Milestone 1B — Component Libraries & Unified External Reference Reso
 
     // 3. Clone into a fresh consumer store
     const consumerHome = path.join(tmpRoot, 'consumer-home')
-    const consumerStorage = openStorage(consumerHome, { referenceModelsDir: null })
+    const consumerStorage = openStorage(consumerHome, { referenceModelsDir: null, autoDiscoverLibraries: false })
     try {
       const consumerSvc = new GitLibraryService(consumerStorage)
       const cloned = consumerSvc.cloneLibrary(repoDir)
@@ -483,6 +484,83 @@ int main(void) {
     const res4 = syncDiscoveredLibraries(storage, { cwd: fakeCwd, force: true })
     expect(res4.pruned).toEqual(['legacy-lib'])
     expect(storage.libraries.get('legacy-lib')).toBeNull()
+  })
+
+  test('auto-discovers bundled obliq-engineering-core in CWD, heals relocated local paths, and works via createComponentLoader', () => {
+    const workspaceRoot = path.join(tmpRoot, 'workspace')
+    const fakeCwd = path.join(workspaceRoot, 'obliq-2')
+    const bundledCore = path.join(fakeCwd, 'obliq-engineering-core')
+    const peerCore = path.join(workspaceRoot, 'obliq-engineering-core')
+
+    // Create both a CWD bundled folder and a same-id peer folder: CWD takes precedence
+    for (const [dir, name] of [
+      [bundledCore, 'Bundled Engineering Core'],
+      [peerCore, 'Peer Engineering Core'],
+    ] as const) {
+      fs.mkdirSync(path.join(dir, 'components', 'dummy'), { recursive: true })
+      fs.writeFileSync(
+        path.join(dir, 'obliq-library.json'),
+        JSON.stringify({
+          format: LIBRARY_MANIFEST_FORMAT,
+          schemaVersion: '1.0',
+          id: 'obliq-engineering-core',
+          name,
+          version: '0.1.0',
+          components: [{ id: 'dummy', path: 'components/dummy/component.json' }],
+        })
+      )
+      fs.writeFileSync(
+        path.join(dir, 'components', 'dummy', 'component.json'),
+        JSON.stringify(makeGainComponent('0.1.0', false))
+      )
+    }
+
+    const bundled = getBundledLibraryDirs(fakeCwd)
+    expect(bundled.map(b => b.dirPath)).toEqual([path.resolve(bundledCore)])
+
+    const scanned = scanPeerLibraryDirs({ cwd: fakeCwd })
+    const foundCore = scanned.find(s => s.manifest.id === 'obliq-engineering-core')
+    expect(foundCore?.dirPath).toBe(path.resolve(bundledCore))
+    expect(foundCore?.manifest.name).toBe('Bundled Engineering Core')
+
+    // If a previous manual local link points to a deleted peer path, sync re-links to CWD bundled path
+    service.linkLocalLibrary(peerCore, { visible: true, liveOverride: true })
+    fs.rmSync(peerCore, { recursive: true, force: true })
+    const res = syncDiscoveredLibraries(storage, { cwd: fakeCwd, force: true })
+    expect(res.added).toContain('obliq-engineering-core')
+    const updatedRec = storage.libraries.get('obliq-engineering-core')
+    expect(updatedRec?.local_path).toBe(path.resolve(bundledCore))
+    expect(updatedRec?.live_override).toBe(1)
+
+    // Headless createComponentLoader without SQLite resolves bundled CWD obliq-engineering-core
+    const headlessLoader = createComponentLoader({ storage: null, cwd: fakeCwd })
+    const resolved = headlessLoader({
+      kind: 'library',
+      libraryId: 'obliq-engineering-core',
+      componentId: 'dummy',
+      ref: 'local',
+    })
+    expect(resolved.libraryId).toBe('obliq-engineering-core')
+    expect(resolved.componentId).toBe('dummy')
+
+    // Real openStorage() in the obliq-2 repo auto-discovers the bundled obliq-engineering-core library
+    const repoHome = path.join(tmpRoot, 'repo-home')
+    const repoStorage = openStorage(repoHome, { referenceModelsDir: null, autoDiscoverLibraries: true })
+    try {
+      const rec = repoStorage.libraries.get('obliq-engineering-core')
+      expect(rec).not.toBeNull()
+      expect(rec?.local_path).toBe(path.resolve(process.cwd(), 'obliq-engineering-core'))
+      const comps = new GitLibraryService(repoStorage).listComponents('obliq-engineering-core')
+      expect(comps.map(c => c.id).sort()).toEqual([
+        'ned_euler_to_quat',
+        'ned_quat_to_dcm',
+        'ned_quat_to_euler',
+        'rigid_body_6dof_fixed',
+        'wind_angles',
+      ])
+    } finally {
+      repoStorage.db.close()
+    }
   })
 
   test('validates unexpanded library component output types, optional inputs, and WASM vector display widths', () => {

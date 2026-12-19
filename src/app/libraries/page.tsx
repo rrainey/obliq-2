@@ -211,11 +211,11 @@ export default function LibrariesPage() {
       await refresh()
       const msg =
         res.added.length > 0
-          ? `Added ${res.added.length} peer librar${res.added.length === 1 ? 'y' : 'ies'}: ${res.added.join(', ')}.`
+          ? `Added ${res.added.length} local librar${res.added.length === 1 ? 'y' : 'ies'}: ${res.added.join(', ')}.`
           : res.pruned.length > 0
-          ? `Removed ${res.pruned.length} missing peer librar${res.pruned.length === 1 ? 'y' : 'ies'}.`
-          : `Scanned peer folders (${res.discoveredCount} detected, all up to date).`
-      notifications.show({ title: 'Peer scan complete', message: msg, color: 'blue' })
+          ? `Removed ${res.pruned.length} missing librar${res.pruned.length === 1 ? 'y' : 'ies'}.`
+          : `Scanned library folders (${res.discoveredCount} detected, all up to date).`
+      notifications.show({ title: 'Library scan complete', message: msg, color: 'blue' })
     } catch (e: any) {
       notifications.show({ title: 'Scan failed', message: e.message, color: 'red' })
     } finally {
@@ -266,14 +266,14 @@ export default function LibrariesPage() {
           </div>
         </Group>
         <Group>
-          <Tooltip label="Scan sibling directories of obliq-2 for folders with obliq-library.json">
+          <Tooltip label="Scan bundled workspace libraries and sibling directories for folders with obliq-library.json">
             <Button
               variant="default"
               leftSection={<IconRefresh size={16} />}
               loading={scanning}
               onClick={handleRescanPeers}
             >
-              Scan Peer Folders
+              Scan Local Folders
             </Button>
           </Tooltip>
           <Button variant="light" leftSection={<IconDownload size={16} />} onClick={() => setShowClone(true)}>
@@ -328,9 +328,9 @@ export default function LibrariesPage() {
                           {lib.source_kind === 'local' ? 'Local (Editable)' : 'Git Clone'}
                         </Badge>
                         {lib.auto_discovered && (
-                          <Tooltip label="Automatically discovered in a peer directory of obliq-2">
+                          <Tooltip label="Automatically discovered in the workspace or a sibling directory">
                             <Badge size="sm" variant="dot" color="violet">
-                              Peer Folder
+                              Auto-Discovered
                             </Badge>
                           </Tooltip>
                         )}

@@ -23,7 +23,7 @@ export interface Storage {
 export interface OpenStorageOptions {
   /** Folder of reference models to import into a new store; null disables. Default: resolveReferenceModelsDir(). */
   referenceModelsDir?: string | null
-  /** Auto-discover peer component libraries on startup; false disables. Default: isAutoDiscoverEnabled(). */
+  /** Auto-discover bundled and peer component libraries on startup; true forces, false disables. Default: isAutoDiscoverEnabled(). */
   autoDiscoverLibraries?: boolean
 }
 
@@ -41,11 +41,12 @@ export function openStorage(home: string = resolveObliqHome(), opts: OpenStorage
     tokens: new TokenRepository(db),
     libraries: new LibraryRepository(db)
   }
-  if (opts.autoDiscoverLibraries !== false && isAutoDiscoverEnabled()) {
+  const shouldAutoDiscover = opts.autoDiscoverLibraries ?? isAutoDiscoverEnabled()
+  if (shouldAutoDiscover) {
     try {
-      syncDiscoveredLibraries(storage)
+      syncDiscoveredLibraries(storage, { force: opts.autoDiscoverLibraries === true })
     } catch {
-      // Non-fatal: startup must not fail if a sibling directory is unreadable
+      // Non-fatal: startup must not fail if a directory is unreadable
     }
   }
   return storage

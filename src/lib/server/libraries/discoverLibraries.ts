@@ -1,14 +1,16 @@
 // lib/server/libraries/discoverLibraries.ts
 //
-// Automatic peer-directory discovery for local obliq-2 component libraries.
-// Scans immediate sibling directories of process.cwd() (plus optional
-// OBLIQ_LIBRARY_SCAN_DIRS) for folders containing an unambiguous
-// `obliq-library.json` manifest and a `components/` directory.
+// Automatic local discovery for obliq-2 component libraries.
+// Checks bundled library folders directly inside process.cwd() (such as
+// `obliq-engineering-core`) and scans immediate sibling directories of
+// process.cwd() (plus optional OBLIQ_LIBRARY_SCAN_DIRS) for folders containing
+// an unambiguous `obliq-library.json` manifest and a `components/` directory.
 
 import * as fs from 'fs'
 import * as path from 'path'
 import type { Storage } from '@/lib/server/storage'
 import {
+  BUNDLED_LIBRARY_DIRS,
   LIBRARY_MANIFEST_FORMAT,
   type LibraryManifest
 } from '@/lib/libraries/types'
@@ -98,18 +100,57 @@ export function inspectComponentLibraryDir(dirPath: string): LibraryManifest | n
 }
 
 /**
- * Scan immediate child directories of `scanRoots` (default: sibling folders of cwd)
+ * Discover bundled component library directories located directly inside `cwd`
+ * (for example, `<cwd>/obliq-engineering-core`).
+ */
+export function getBundledLibraryDirs(cwd: string = process.cwd()): DiscoveredLibrary[] {
+  const resolvedCwd = path.resolve(cwd)
+  const found: DiscoveredLibrary[] = []
+  const seenIds = new Set<string>()
+
+  for (const dirName of BUNDLED_LIBRARY_DIRS) {
+    const candidate = path.join(resolvedCwd, dirName)
+    let isDir = false
+    try {
+      isDir = fs.existsSync(candidate) && fs.statSync(candidate).isDirectory()
+    } catch {
+      isDir = false
+    }
+    if (!isDir) continue
+
+    const manifest = inspectComponentLibraryDir(candidate)
+    if (!manifest || seenIds.has(manifest.id)) continue
+    seenIds.add(manifest.id)
+    found.push({ dirPath: path.resolve(candidate), manifest })
+  }
+
+  return found
+}
+
+/**
+ * Discover bundled library folders inside `cwd` (such as `obliq-engineering-core`)
+ * and scan immediate child directories of `scanRoots` (default: sibling folders of cwd)
  * for component library repositories. Never descends more than 1 level and skips
  * hidden directories, `node_modules`, and `cwd` itself.
  */
 export function scanPeerLibraryDirs(opts: {
   cwd?: string
   scanRoots?: string[]
+  includeBundled?: boolean
 } = {}): DiscoveredLibrary[] {
   const resolvedCwd = path.resolve(opts.cwd || process.cwd())
+  const includeBundled = opts.includeBundled ?? (opts.scanRoots === undefined)
   const roots = opts.scanRoots ?? getDefaultScanRoots(resolvedCwd)
   const found: DiscoveredLibrary[] = []
   const seenIds = new Set<string>()
+
+  if (includeBundled) {
+    for (const bundled of getBundledLibraryDirs(resolvedCwd)) {
+      if (seenIds.has(bundled.manifest.id)) continue
+      seenIds.add(bundled.manifest.id)
+      found.push(bundled)
+    }
+  }
 
   for (const root of roots) {
     let entries: fs.Dirent[]
@@ -255,12 +296,33 @@ export function syncDiscoveredLibraries(
     }
   }
 
-  // 2. Link newly discovered peer libraries without touching existing registrations
+  // 2. Link newly discovered bundled/peer libraries without overriding active registrations
   for (const item of discovered) {
     const id = item.manifest.id
     if (dismissed.has(id)) continue
     const existing = storage.libraries.get(id)
-    if (existing) continue
+    if (existing) {
+      // Preserve any explicit or working registration. If a previously linked local
+      // path no longer exists on disk (e.g. a library moved into CWD), re-link it.
+      if (
+        existing.source_kind === 'local' &&
+        path.resolve(existing.local_path) !== path.resolve(item.dirPath) &&
+        !fs.existsSync(existing.local_path)
+      ) {
+        try {
+          svc.linkLocalLibrary(item.dirPath, {
+            visible: existing.visible === 1,
+            liveOverride: existing.live_override === 1,
+          })
+          autoMap[id] = item.dirPath
+          added.push(id)
+          autoMapChanged = true
+        } catch {
+          // Skip unreadable folder without breaking startup/listing
+        }
+      }
+      continue
+    }
 
     try {
       svc.linkLocalLibrary(item.dirPath, { visible: true, liveOverride: false })
@@ -268,7 +330,7 @@ export function syncDiscoveredLibraries(
       added.push(id)
       autoMapChanged = true
     } catch {
-      // Skip unreadable or invalid peer folder without breaking startup/listing
+      // Skip unreadable or invalid library folder without breaking startup/listing
     }
   }
 

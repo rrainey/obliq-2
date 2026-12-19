@@ -208,14 +208,20 @@ class LibraryCatalog:
         search_roots: Sequence[str | Path] | None = None,
         extra_library_dirs: Sequence[str | Path] | None = None,
     ) -> "LibraryCatalog":
-        """Scan sibling directories of obliq-2 / cwd plus OBLIQ_LIBRARY_PATH."""
+        """Scan bundled CWD libraries, sibling directories of obliq-2 / cwd, and OBLIQ_LIBRARY_PATH."""
         catalog = cls()
         roots: list[Path] = []
         if search_roots:
             roots.extend(Path(r).resolve() for r in search_roots)
         else:
-            obliq_parent = _default_obliq_root().parent
-            cwd_parent = Path.cwd().resolve().parent
+            obliq_root = _default_obliq_root()
+            cwd = Path.cwd().resolve()
+            for bundled_parent in (cwd, obliq_root):
+                bundled = bundled_parent / "obliq-engineering-core"
+                if bundled.is_dir():
+                    catalog.add_library_dir(bundled)
+            obliq_parent = obliq_root.parent
+            cwd_parent = cwd.parent
             for p in (obliq_parent, cwd_parent):
                 if p not in roots:
                     roots.append(p)

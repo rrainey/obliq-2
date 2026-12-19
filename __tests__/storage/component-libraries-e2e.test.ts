@@ -217,7 +217,7 @@ describe('Component Libraries E2E: pilot obliq-engineering-core, API, CLI, and n
   beforeAll(() => {
     tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'obliq-pilot-e2e-'))
     libDir = path.join(tmpDir, 'obliq-engineering-core')
-    storage = openStorage(path.join(tmpDir, 'home'), { referenceModelsDir: null })
+    storage = openStorage(path.join(tmpDir, 'home'), { referenceModelsDir: null, autoDiscoverLibraries: false })
     service = new GitLibraryService(storage)
 
     // 1. Initialize pilot library git repo (also links it into storage)

@@ -28,6 +28,9 @@ export interface LibraryComponentIndexEntry {
 /** Unambiguous format marker written to obliq-library.json for auto-discovery. */
 export const LIBRARY_MANIFEST_FORMAT = 'obliq-component-library'
 
+/** Bundled component library subdirectories recognized inside the running app's CWD. */
+export const BUNDLED_LIBRARY_DIRS = ['obliq-engineering-core'] as const
+
 export interface LibraryManifest {
   format?: string
   schemaVersion: string

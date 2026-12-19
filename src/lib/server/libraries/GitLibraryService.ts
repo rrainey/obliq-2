@@ -15,6 +15,7 @@ import * as path from 'path'
 import type { Storage } from '@/lib/server/storage'
 import { writeFileAtomic } from '@/lib/server/storage/fileIO'
 import {
+  BUNDLED_LIBRARY_DIRS,
   canonicalComponentPayload,
   LIBRARY_MANIFEST_FORMAT,
   type ComponentCommitEntry,
@@ -890,11 +891,13 @@ export function directoryComponentLoader(libraryPaths: string[]): ComponentLoade
 
 /**
  * Combined ComponentLoader: checks explicit CLI/env library paths first, then the
- * registered `$OBLIQ_HOME` storage via GitLibraryService.
+ * registered `$OBLIQ_HOME` storage via GitLibraryService, and finally bundled CWD
+ * library folders (such as `<cwd>/obliq-engineering-core`).
  */
 export function createComponentLoader(opts: {
   storage?: Storage | null
   libraryPaths?: string[]
+  cwd?: string
 } = {}): ComponentLoader {
   const envPaths = (process.env.OBLIQ_LIBRARY_PATH || '')
     .split(path.delimiter)
@@ -903,26 +906,37 @@ export function createComponentLoader(opts: {
   const allPaths = [...(opts.libraryPaths || []), ...envPaths]
   const dirLoader = allPaths.length > 0 ? directoryComponentLoader(allPaths) : null
   const gitService = opts.storage ? new GitLibraryService(opts.storage) : null
+  const resolvedCwd = path.resolve(opts.cwd || process.cwd())
+  const bundledPaths = BUNDLED_LIBRARY_DIRS.map(dirName => path.join(resolvedCwd, dirName)).filter(
+    dir => fs.existsSync(path.join(dir, 'obliq-library.json'))
+  )
+  const bundledLoader = bundledPaths.length > 0 ? directoryComponentLoader(bundledPaths) : null
 
   return req => {
     if (dirLoader) {
       try {
         return dirLoader(req)
       } catch (e) {
-        if (!gitService) throw e
+        if (!gitService && !bundledLoader) throw e
       }
     }
     if (gitService) {
-      try {
-        return gitService.resolveComponent(req.libraryId, req.componentId, req.commit || req.ref)
-      } catch (e: any) {
-        throw new ExternalReferenceError(e.message, {
-          code: e.code || 'COMPONENT_NOT_FOUND',
-          libraryId: req.libraryId,
-          componentId: req.componentId,
-          repoUrl: req.repoUrl,
-        })
+      const hasInStorage = Boolean(opts.storage?.libraries.get(req.libraryId))
+      if (hasInStorage || !bundledLoader) {
+        try {
+          return gitService.resolveComponent(req.libraryId, req.componentId, req.commit || req.ref)
+        } catch (e: any) {
+          throw new ExternalReferenceError(e.message, {
+            code: e.code || 'COMPONENT_NOT_FOUND',
+            libraryId: req.libraryId,
+            componentId: req.componentId,
+            repoUrl: req.repoUrl,
+          })
+        }
       }
+    }
+    if (bundledLoader) {
+      return bundledLoader(req)
     }
     throw new ExternalReferenceError(
       `Component "${req.libraryId}/${req.componentId}@${req.ref}" could not be resolved (no library path or store available)`,
