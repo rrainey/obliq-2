@@ -1,0 +1,220 @@
+{
+  "schemaVersion": "1.0",
+  "id": "ned_euler_to_quat",
+  "name": "NED Euler to Quat",
+  "version": "0.1.0",
+  "category": "Transforms",
+  "icon": "Φ→q",
+  "description": "Converts ANSI/AIAA R-004-1992 intrinsic ZYX Euler angles (radians) to a normalized scalar-first NED-to-Body quaternion.",
+  "blockType": "subsystem",
+  "subsystemFunction": "other",
+  "inputPortSpecs": [
+    {
+      "name": "phi_rad",
+      "dataType": "double",
+      "unit": "rad",
+      "defaultValue": "0.0",
+      "description": "Roll angle about body X axis"
+    },
+    {
+      "name": "theta_rad",
+      "dataType": "double",
+      "unit": "rad",
+      "defaultValue": "0.0",
+      "description": "Pitch angle about intermediate Y axis"
+    },
+    {
+      "name": "psi_rad",
+      "dataType": "double",
+      "unit": "rad",
+      "defaultValue": "0.0",
+      "description": "Yaw/heading angle about NED Z axis"
+    }
+  ],
+  "outputPortSpecs": [
+    {
+      "name": "quat_nb",
+      "dataType": "double[4][1]",
+      "unit": "1",
+      "description": "Normalized scalar-first NED-to-Body quaternion [q0, q1, q2, q3]^T"
+    }
+  ],
+  "parameters": [],
+  "dataStores": [],
+  "sheets": [
+    {
+      "id": "ned_euler_to_quat_main",
+      "name": "NED Euler to Quat",
+      "blocks": [
+        {
+          "id": "ned_euler_to_quat_main_phi_rad_1",
+          "type": "input_port",
+          "name": "phi_rad",
+          "position": {
+            "x": 112,
+            "y": 443
+          },
+          "parameters": {
+            "portName": "phi_rad",
+            "dataType": "double",
+            "defaultValue": "0.0"
+          }
+        },
+        {
+          "id": "ned_euler_to_quat_main_theta_rad_2",
+          "type": "input_port",
+          "name": "theta_rad",
+          "position": {
+            "x": 100,
+            "y": 378
+          },
+          "parameters": {
+            "portName": "theta_rad",
+            "dataType": "double",
+            "defaultValue": "0.0"
+          }
+        },
+        {
+          "id": "ned_euler_to_quat_main_psi_rad_3",
+          "type": "input_port",
+          "name": "psi_rad",
+          "position": {
+            "x": 112,
+            "y": 313
+          },
+          "parameters": {
+            "portName": "psi_rad",
+            "dataType": "double",
+            "defaultValue": "0.0"
+          }
+        },
+        {
+          "id": "ned_euler_to_quat_main_EulerToQuat_4",
+          "type": "orientation_conversion",
+          "name": "EulerToQuat",
+          "position": {
+            "x": 244,
+            "y": 368.5
+          },
+          "parameters": {
+            "conversionType": "euler_to_quat"
+          }
+        },
+        {
+          "id": "ned_euler_to_quat_main_QuatNorm_5",
+          "type": "mag",
+          "name": "QuatNorm",
+          "position": {
+            "x": 356,
+            "y": 411
+          },
+          "parameters": {}
+        },
+        {
+          "id": "ned_euler_to_quat_main_QuatSafeNorm_6",
+          "type": "evaluate",
+          "name": "QuatSafeNorm",
+          "position": {
+            "x": 468,
+            "y": 411
+          },
+          "parameters": {
+            "numInputs": 1,
+            "expression": "in(0) > 1.0e-12 ? in(0) : 1.0"
+          }
+        },
+        {
+          "id": "ned_euler_to_quat_main_QuatUnit_7",
+          "type": "divide",
+          "name": "QuatUnit",
+          "position": {
+            "x": 743,
+            "y": 379.1666666666667
+          },
+          "parameters": {}
+        },
+        {
+          "id": "ned_euler_to_quat_main_quat_nb_8",
+          "type": "output_port",
+          "name": "quat_nb",
+          "position": {
+            "x": 855,
+            "y": 388.6666666666667
+          },
+          "parameters": {
+            "portName": "quat_nb"
+          }
+        }
+      ],
+      "connections": [
+        {
+          "id": "w_ned_euler_to_quat_main_1",
+          "sourceBlockId": "ned_euler_to_quat_main_phi_rad_1",
+          "sourcePortIndex": 0,
+          "targetBlockId": "ned_euler_to_quat_main_EulerToQuat_4",
+          "targetPortIndex": 0
+        },
+        {
+          "id": "w_ned_euler_to_quat_main_2",
+          "sourceBlockId": "ned_euler_to_quat_main_theta_rad_2",
+          "sourcePortIndex": 0,
+          "targetBlockId": "ned_euler_to_quat_main_EulerToQuat_4",
+          "targetPortIndex": 1
+        },
+        {
+          "id": "w_ned_euler_to_quat_main_3",
+          "sourceBlockId": "ned_euler_to_quat_main_psi_rad_3",
+          "sourcePortIndex": 0,
+          "targetBlockId": "ned_euler_to_quat_main_EulerToQuat_4",
+          "targetPortIndex": 2
+        },
+        {
+          "id": "w_ned_euler_to_quat_main_4",
+          "sourceBlockId": "ned_euler_to_quat_main_EulerToQuat_4",
+          "sourcePortIndex": 0,
+          "targetBlockId": "ned_euler_to_quat_main_QuatNorm_5",
+          "targetPortIndex": 0
+        },
+        {
+          "id": "w_ned_euler_to_quat_main_5",
+          "sourceBlockId": "ned_euler_to_quat_main_QuatNorm_5",
+          "sourcePortIndex": 0,
+          "targetBlockId": "ned_euler_to_quat_main_QuatSafeNorm_6",
+          "targetPortIndex": 0
+        },
+        {
+          "id": "w_ned_euler_to_quat_main_6",
+          "sourceBlockId": "ned_euler_to_quat_main_EulerToQuat_4",
+          "sourcePortIndex": 0,
+          "targetBlockId": "ned_euler_to_quat_main_QuatUnit_7",
+          "targetPortIndex": 0
+        },
+        {
+          "id": "w_ned_euler_to_quat_main_7",
+          "sourceBlockId": "ned_euler_to_quat_main_QuatSafeNorm_6",
+          "sourcePortIndex": 0,
+          "targetBlockId": "ned_euler_to_quat_main_QuatUnit_7",
+          "targetPortIndex": 1
+        },
+        {
+          "id": "w_ned_euler_to_quat_main_8",
+          "sourceBlockId": "ned_euler_to_quat_main_QuatUnit_7",
+          "sourcePortIndex": 0,
+          "targetBlockId": "ned_euler_to_quat_main_quat_nb_8",
+          "targetPortIndex": 0
+        }
+      ],
+      "extents": {
+        "width": 1400,
+        "height": 900
+      }
+    }
+  ],
+  "tests": [
+    {
+      "id": "round_trip_and_cardinal",
+      "name": "Cardinal Half-Angles and Euler-Quat-Euler Round Trip",
+      "path": "tests/round_trip_and_cardinal.json"
+    }
+  ]
+}

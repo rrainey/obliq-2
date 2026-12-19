@@ -1,0 +1,67 @@
+{
+  "format": "obliq-component-library",
+  "schemaVersion": "1.0",
+  "id": "obliq-engineering-core",
+  "name": "Obliq Engineering Core",
+  "description": "Starter ANSI/AIAA R-004-1992 engineering component library: 6-DOF quaternion rigid body kinematics, NED orientation transforms, and wind angles.",
+  "version": "0.1.0",
+  "minObliqVersion": "3.10.0",
+  "license": "MIT",
+  "categories": [
+    "Kinematics",
+    "Transforms",
+    "Aerodynamics"
+  ],
+  "components": [
+    {
+      "id": "rigid_body_6dof_fixed",
+      "path": "components/rigid_body_6dof_fixed/component.json",
+      "category": "Kinematics",
+      "tags": [
+        "aiaa",
+        "ned",
+        "kinematics"
+      ]
+    },
+    {
+      "id": "ned_quat_to_euler",
+      "path": "components/ned_quat_to_euler/component.json",
+      "category": "Transforms",
+      "tags": [
+        "aiaa",
+        "ned",
+        "transforms"
+      ]
+    },
+    {
+      "id": "ned_euler_to_quat",
+      "path": "components/ned_euler_to_quat/component.json",
+      "category": "Transforms",
+      "tags": [
+        "aiaa",
+        "ned",
+        "transforms"
+      ]
+    },
+    {
+      "id": "ned_quat_to_dcm",
+      "path": "components/ned_quat_to_dcm/component.json",
+      "category": "Transforms",
+      "tags": [
+        "aiaa",
+        "ned",
+        "transforms"
+      ]
+    },
+    {
+      "id": "wind_angles",
+      "path": "components/wind_angles/component.json",
+      "category": "Aerodynamics",
+      "tags": [
+        "aiaa",
+        "ned",
+        "aerodynamics"
+      ]
+    }
+  ]
+}

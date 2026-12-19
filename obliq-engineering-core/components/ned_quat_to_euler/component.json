@@ -1,0 +1,267 @@
+{
+  "schemaVersion": "1.0",
+  "id": "ned_quat_to_euler",
+  "name": "NED Quat to Euler",
+  "version": "0.1.0",
+  "category": "Transforms",
+  "icon": "q→Φ",
+  "description": "Normalizes a scalar-first NED-to-Body quaternion and extracts ANSI/AIAA R-004-1992 ZYX Euler angles in radians.",
+  "blockType": "subsystem",
+  "subsystemFunction": "other",
+  "inputPortSpecs": [
+    {
+      "name": "quat_nb",
+      "dataType": "double[4][1]",
+      "unit": "1",
+      "description": "Scalar-first NED-to-Body quaternion [q0, q1, q2, q3]^T"
+    }
+  ],
+  "outputPortSpecs": [
+    {
+      "name": "euler_ned_rad",
+      "dataType": "double[3]",
+      "unit": "rad",
+      "description": "ZYX Euler vector [phi, theta, psi]"
+    },
+    {
+      "name": "phi_rad",
+      "dataType": "double",
+      "unit": "rad",
+      "description": "Roll angle about body X axis"
+    },
+    {
+      "name": "theta_rad",
+      "dataType": "double",
+      "unit": "rad",
+      "description": "Pitch angle about intermediate Y axis"
+    },
+    {
+      "name": "psi_rad",
+      "dataType": "double",
+      "unit": "rad",
+      "description": "Yaw/heading angle about NED Z axis"
+    }
+  ],
+  "parameters": [],
+  "dataStores": [],
+  "sheets": [
+    {
+      "id": "ned_quat_to_euler_main",
+      "name": "NED Quat to Euler",
+      "blocks": [
+        {
+          "id": "ned_quat_to_euler_main_quat_nb_1",
+          "type": "input_port",
+          "name": "quat_nb",
+          "position": {
+            "x": 100,
+            "y": 289
+          },
+          "parameters": {
+            "portName": "quat_nb",
+            "dataType": "double[4][1]"
+          }
+        },
+        {
+          "id": "ned_quat_to_euler_main_QuatNorm_2",
+          "type": "mag",
+          "name": "QuatNorm",
+          "position": {
+            "x": 232,
+            "y": 323
+          },
+          "parameters": {}
+        },
+        {
+          "id": "ned_quat_to_euler_main_QuatSafeNorm_3",
+          "type": "evaluate",
+          "name": "QuatSafeNorm",
+          "position": {
+            "x": 344,
+            "y": 323
+          },
+          "parameters": {
+            "numInputs": 1,
+            "expression": "in(0) > 1.0e-12 ? in(0) : 1.0"
+          }
+        },
+        {
+          "id": "ned_quat_to_euler_main_QuatUnit_4",
+          "type": "divide",
+          "name": "QuatUnit",
+          "position": {
+            "x": 619,
+            "y": 290.1666666666667
+          },
+          "parameters": {}
+        },
+        {
+          "id": "ned_quat_to_euler_main_QuatToEuler_5",
+          "type": "orientation_conversion",
+          "name": "QuatToEuler",
+          "position": {
+            "x": 731,
+            "y": 290.1666666666667
+          },
+          "parameters": {
+            "conversionType": "quat_to_euler"
+          }
+        },
+        {
+          "id": "ned_quat_to_euler_main_EulerSplit_6",
+          "type": "demux",
+          "name": "EulerSplit",
+          "position": {
+            "x": 843,
+            "y": 282.1666666666667
+          },
+          "parameters": {
+            "outputCount": 3,
+            "inputDimensions": [
+              3
+            ]
+          }
+        },
+        {
+          "id": "ned_quat_to_euler_main_euler_ned_rad_7",
+          "type": "output_port",
+          "name": "euler_ned_rad",
+          "position": {
+            "x": 843,
+            "y": 475
+          },
+          "parameters": {
+            "portName": "euler_ned_rad"
+          }
+        },
+        {
+          "id": "ned_quat_to_euler_main_phi_rad_8",
+          "type": "output_port",
+          "name": "phi_rad",
+          "position": {
+            "x": 965,
+            "y": 279.6666666666667
+          },
+          "parameters": {
+            "portName": "phi_rad"
+          }
+        },
+        {
+          "id": "ned_quat_to_euler_main_theta_rad_9",
+          "type": "output_port",
+          "name": "theta_rad",
+          "position": {
+            "x": 965,
+            "y": 345
+          },
+          "parameters": {
+            "portName": "theta_rad"
+          }
+        },
+        {
+          "id": "ned_quat_to_euler_main_psi_rad_10",
+          "type": "output_port",
+          "name": "psi_rad",
+          "position": {
+            "x": 955,
+            "y": 410
+          },
+          "parameters": {
+            "portName": "psi_rad"
+          }
+        }
+      ],
+      "connections": [
+        {
+          "id": "w_ned_quat_to_euler_main_1",
+          "sourceBlockId": "ned_quat_to_euler_main_quat_nb_1",
+          "sourcePortIndex": 0,
+          "targetBlockId": "ned_quat_to_euler_main_QuatNorm_2",
+          "targetPortIndex": 0
+        },
+        {
+          "id": "w_ned_quat_to_euler_main_2",
+          "sourceBlockId": "ned_quat_to_euler_main_QuatNorm_2",
+          "sourcePortIndex": 0,
+          "targetBlockId": "ned_quat_to_euler_main_QuatSafeNorm_3",
+          "targetPortIndex": 0
+        },
+        {
+          "id": "w_ned_quat_to_euler_main_3",
+          "sourceBlockId": "ned_quat_to_euler_main_quat_nb_1",
+          "sourcePortIndex": 0,
+          "targetBlockId": "ned_quat_to_euler_main_QuatUnit_4",
+          "targetPortIndex": 0
+        },
+        {
+          "id": "w_ned_quat_to_euler_main_4",
+          "sourceBlockId": "ned_quat_to_euler_main_QuatSafeNorm_3",
+          "sourcePortIndex": 0,
+          "targetBlockId": "ned_quat_to_euler_main_QuatUnit_4",
+          "targetPortIndex": 1
+        },
+        {
+          "id": "w_ned_quat_to_euler_main_5",
+          "sourceBlockId": "ned_quat_to_euler_main_QuatUnit_4",
+          "sourcePortIndex": 0,
+          "targetBlockId": "ned_quat_to_euler_main_QuatToEuler_5",
+          "targetPortIndex": 0
+        },
+        {
+          "id": "w_ned_quat_to_euler_main_6",
+          "sourceBlockId": "ned_quat_to_euler_main_QuatToEuler_5",
+          "sourcePortIndex": 0,
+          "targetBlockId": "ned_quat_to_euler_main_EulerSplit_6",
+          "targetPortIndex": 0
+        },
+        {
+          "id": "w_ned_quat_to_euler_main_7",
+          "sourceBlockId": "ned_quat_to_euler_main_QuatToEuler_5",
+          "sourcePortIndex": 0,
+          "targetBlockId": "ned_quat_to_euler_main_euler_ned_rad_7",
+          "targetPortIndex": 0
+        },
+        {
+          "id": "w_ned_quat_to_euler_main_8",
+          "sourceBlockId": "ned_quat_to_euler_main_EulerSplit_6",
+          "sourcePortIndex": 0,
+          "targetBlockId": "ned_quat_to_euler_main_phi_rad_8",
+          "targetPortIndex": 0
+        },
+        {
+          "id": "w_ned_quat_to_euler_main_9",
+          "sourceBlockId": "ned_quat_to_euler_main_EulerSplit_6",
+          "sourcePortIndex": 1,
+          "targetBlockId": "ned_quat_to_euler_main_theta_rad_9",
+          "targetPortIndex": 0,
+          "routing": {
+            "midpointOffset": 5
+          }
+        },
+        {
+          "id": "w_ned_quat_to_euler_main_10",
+          "sourceBlockId": "ned_quat_to_euler_main_EulerSplit_6",
+          "sourcePortIndex": 2,
+          "targetBlockId": "ned_quat_to_euler_main_psi_rad_10",
+          "targetPortIndex": 0
+        }
+      ],
+      "extents": {
+        "width": 1400,
+        "height": 900
+      }
+    }
+  ],
+  "tests": [
+    {
+      "id": "cardinal_and_general",
+      "name": "Cardinal and General Attitudes (rad)",
+      "path": "tests/cardinal_and_general.json"
+    },
+    {
+      "id": "gimbal_lock",
+      "name": "Gimbal Lock (+90 deg and -90 deg Pitch)",
+      "path": "tests/gimbal_lock.json"
+    }
+  ]
+}

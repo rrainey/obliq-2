@@ -1,0 +1,323 @@
+{
+  "version": "2.3",
+  "metadata": {
+    "created": "2026-12-15T00:00:00.000Z",
+    "description": "wind_angles: Crosswind and Zero Airspeed"
+  },
+  "libraries": [
+    {
+      "id": "obliq-engineering-core"
+    }
+  ],
+  "globalSettings": {
+    "simulationTimeStep": 0.05,
+    "simulationDuration": 0.1,
+    "integrationAlgorithm": "rk4",
+    "debugMath": false
+  },
+  "parameters": [],
+  "dataStores": [],
+  "sheets": [
+    {
+      "id": "main",
+      "name": "Main",
+      "blocks": [
+        {
+          "id": "main_DCM_3D_1",
+          "type": "source",
+          "name": "DCM_3D",
+          "position": {
+            "x": 100,
+            "y": 242
+          },
+          "parameters": {
+            "signalType": "constant",
+            "value": [
+              [
+                0.8575973040867548,
+                0.4951340343707851,
+                -0.13917310096006544
+              ],
+              [
+                -0.47147450602543167,
+                0.8649521096334288,
+                0.17195824553872419
+              ],
+              [
+                0.20552044713654533,
+                -0.0818543587623237,
+                0.9752236716571246
+              ]
+            ],
+            "dataType": "double[3][3]"
+          }
+        },
+        {
+          "id": "main_VelNED_3D_2",
+          "type": "source",
+          "name": "VelNED_3D",
+          "position": {
+            "x": 216,
+            "y": 494
+          },
+          "parameters": {
+            "signalType": "constant",
+            "value": [
+              50,
+              20,
+              -5
+            ],
+            "dataType": "double[3]"
+          }
+        },
+        {
+          "id": "main_WindNED_3D_3",
+          "type": "source",
+          "name": "WindNED_3D",
+          "position": {
+            "x": 220,
+            "y": 410
+          },
+          "parameters": {
+            "signalType": "constant",
+            "value": [
+              5,
+              -10,
+              0
+            ],
+            "dataType": "double[3]"
+          }
+        },
+        {
+          "id": "main_Wind_3D_4",
+          "type": "subsystem",
+          "name": "Wind_3D",
+          "position": {
+            "x": 332,
+            "y": 490
+          },
+          "parameters": {
+            "codeGenStrategy": "segregated_atomic",
+            "showPortNames": true,
+            "externalRef": {
+              "kind": "library",
+              "libraryId": "obliq-engineering-core",
+              "componentId": "wind_angles",
+              "ref": "local"
+            }
+          }
+        },
+        {
+          "id": "main_Wind3D_AlphaDeg_5",
+          "type": "assert",
+          "name": "Wind3D_AlphaDeg",
+          "position": {
+            "x": 474,
+            "y": 494
+          },
+          "parameters": {
+            "mode": "range",
+            "lower": 2.0274784827246077,
+            "upper": 2.027480482724608,
+            "onFailure": "record"
+          }
+        },
+        {
+          "id": "main_Wind3D_BetaDeg_6",
+          "type": "assert",
+          "name": "Wind3D_BetaDeg",
+          "position": {
+            "x": 474,
+            "y": 578
+          },
+          "parameters": {
+            "mode": "range",
+            "lower": 4.088486045116182,
+            "upper": 4.088488045116183,
+            "onFailure": "record"
+          }
+        },
+        {
+          "id": "main_Wind3D_Airspeed_7",
+          "type": "assert",
+          "name": "Wind3D_Airspeed",
+          "position": {
+            "x": 474,
+            "y": 410
+          },
+          "parameters": {
+            "mode": "range",
+            "lower": 54.313901456001076,
+            "upper": 54.31390345600107,
+            "onFailure": "record"
+          }
+        },
+        {
+          "id": "main_VelZero_8",
+          "type": "source",
+          "name": "VelZero",
+          "position": {
+            "x": 220,
+            "y": 158
+          },
+          "parameters": {
+            "signalType": "constant",
+            "value": [
+              0,
+              0,
+              0
+            ],
+            "dataType": "double[3]"
+          }
+        },
+        {
+          "id": "main_Wind_Zero_9",
+          "type": "subsystem",
+          "name": "Wind_Zero",
+          "position": {
+            "x": 332,
+            "y": 238
+          },
+          "parameters": {
+            "codeGenStrategy": "segregated_atomic",
+            "showPortNames": true,
+            "externalRef": {
+              "kind": "library",
+              "libraryId": "obliq-engineering-core",
+              "componentId": "wind_angles",
+              "ref": "local"
+            }
+          }
+        },
+        {
+          "id": "main_ZeroV_AlphaDeg_10",
+          "type": "assert",
+          "name": "ZeroV_AlphaDeg",
+          "position": {
+            "x": 493,
+            "y": 158
+          },
+          "parameters": {
+            "mode": "range",
+            "lower": -1e-12,
+            "upper": 1e-12,
+            "onFailure": "record"
+          }
+        },
+        {
+          "id": "main_ZeroV_BetaDeg_11",
+          "type": "assert",
+          "name": "ZeroV_BetaDeg",
+          "position": {
+            "x": 493,
+            "y": 242
+          },
+          "parameters": {
+            "mode": "range",
+            "lower": -1e-12,
+            "upper": 1e-12,
+            "onFailure": "record"
+          }
+        },
+        {
+          "id": "main_ZeroV_Airspeed_12",
+          "type": "assert",
+          "name": "ZeroV_Airspeed",
+          "position": {
+            "x": 493,
+            "y": 326
+          },
+          "parameters": {
+            "mode": "range",
+            "lower": -1e-12,
+            "upper": 1e-12,
+            "onFailure": "record"
+          }
+        }
+      ],
+      "connections": [
+        {
+          "id": "w_main_1",
+          "sourceBlockId": "main_DCM_3D_1",
+          "sourcePortIndex": 0,
+          "targetBlockId": "main_Wind_3D_4",
+          "targetPortName": "dcm_nb"
+        },
+        {
+          "id": "w_main_2",
+          "sourceBlockId": "main_VelNED_3D_2",
+          "sourcePortIndex": 0,
+          "targetBlockId": "main_Wind_3D_4",
+          "targetPortName": "vel_ned_mps"
+        },
+        {
+          "id": "w_main_3",
+          "sourceBlockId": "main_WindNED_3D_3",
+          "sourcePortIndex": 0,
+          "targetBlockId": "main_Wind_3D_4",
+          "targetPortName": "wind_ned_mps"
+        },
+        {
+          "id": "w_main_4",
+          "sourceBlockId": "main_Wind_3D_4",
+          "sourcePortName": "alpha_deg",
+          "targetBlockId": "main_Wind3D_AlphaDeg_5",
+          "targetPortIndex": 0
+        },
+        {
+          "id": "w_main_5",
+          "sourceBlockId": "main_Wind_3D_4",
+          "sourcePortName": "beta_deg",
+          "targetBlockId": "main_Wind3D_BetaDeg_6",
+          "targetPortIndex": 0
+        },
+        {
+          "id": "w_main_6",
+          "sourceBlockId": "main_Wind_3D_4",
+          "sourcePortName": "airspeed_mps",
+          "targetBlockId": "main_Wind3D_Airspeed_7",
+          "targetPortIndex": 0
+        },
+        {
+          "id": "w_main_7",
+          "sourceBlockId": "main_DCM_3D_1",
+          "sourcePortIndex": 0,
+          "targetBlockId": "main_Wind_Zero_9",
+          "targetPortName": "dcm_nb"
+        },
+        {
+          "id": "w_main_8",
+          "sourceBlockId": "main_VelZero_8",
+          "sourcePortIndex": 0,
+          "targetBlockId": "main_Wind_Zero_9",
+          "targetPortName": "vel_ned_mps"
+        },
+        {
+          "id": "w_main_9",
+          "sourceBlockId": "main_Wind_Zero_9",
+          "sourcePortName": "alpha_deg",
+          "targetBlockId": "main_ZeroV_AlphaDeg_10",
+          "targetPortIndex": 0
+        },
+        {
+          "id": "w_main_10",
+          "sourceBlockId": "main_Wind_Zero_9",
+          "sourcePortName": "beta_deg",
+          "targetBlockId": "main_ZeroV_BetaDeg_11",
+          "targetPortIndex": 0
+        },
+        {
+          "id": "w_main_11",
+          "sourceBlockId": "main_Wind_Zero_9",
+          "sourcePortName": "airspeed_mps",
+          "targetBlockId": "main_ZeroV_Airspeed_12",
+          "targetPortIndex": 0
+        }
+      ],
+      "extents": {
+        "width": 1400,
+        "height": 900
+      }
+    }
+  ]
+}

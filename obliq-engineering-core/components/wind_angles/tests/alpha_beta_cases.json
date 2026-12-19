@@ -1,0 +1,417 @@
+{
+  "version": "2.3",
+  "metadata": {
+    "created": "2026-12-15T00:00:00.000Z",
+    "description": "wind_angles: Alpha and Beta Cases"
+  },
+  "libraries": [
+    {
+      "id": "obliq-engineering-core"
+    }
+  ],
+  "globalSettings": {
+    "simulationTimeStep": 0.05,
+    "simulationDuration": 0.1,
+    "integrationAlgorithm": "rk4",
+    "debugMath": false
+  },
+  "parameters": [],
+  "dataStores": [],
+  "sheets": [
+    {
+      "id": "main",
+      "name": "Main",
+      "blocks": [
+        {
+          "id": "main_V_North100_1",
+          "type": "source",
+          "name": "V_North100",
+          "position": {
+            "x": 220,
+            "y": 242
+          },
+          "parameters": {
+            "signalType": "constant",
+            "value": [
+              100,
+              0,
+              0
+            ],
+            "dataType": "double[3]"
+          }
+        },
+        {
+          "id": "main_DCM_Level_2",
+          "type": "source",
+          "name": "DCM_Level",
+          "position": {
+            "x": 144,
+            "y": 578
+          },
+          "parameters": {
+            "signalType": "constant",
+            "value": [
+              [
+                1,
+                0,
+                0
+              ],
+              [
+                0,
+                1,
+                0
+              ],
+              [
+                0,
+                0,
+                1
+              ]
+            ],
+            "dataType": "double[3][3]"
+          }
+        },
+        {
+          "id": "main_Wind_Level_3",
+          "type": "subsystem",
+          "name": "Wind_Level",
+          "position": {
+            "x": 332,
+            "y": 574
+          },
+          "parameters": {
+            "codeGenStrategy": "segregated_atomic",
+            "showPortNames": true,
+            "externalRef": {
+              "kind": "library",
+              "libraryId": "obliq-engineering-core",
+              "componentId": "wind_angles",
+              "ref": "local"
+            }
+          }
+        },
+        {
+          "id": "main_Level_AlphaDeg_4",
+          "type": "assert",
+          "name": "Level_AlphaDeg",
+          "position": {
+            "x": 501,
+            "y": 662
+          },
+          "parameters": {
+            "mode": "range",
+            "lower": -1e-9,
+            "upper": 1e-9,
+            "onFailure": "record"
+          }
+        },
+        {
+          "id": "main_Level_BetaDeg_5",
+          "type": "assert",
+          "name": "Level_BetaDeg",
+          "position": {
+            "x": 501,
+            "y": 494
+          },
+          "parameters": {
+            "mode": "range",
+            "lower": -1e-9,
+            "upper": 1e-9,
+            "onFailure": "record"
+          }
+        },
+        {
+          "id": "main_Level_Airspeed_6",
+          "type": "assert",
+          "name": "Level_Airspeed",
+          "position": {
+            "x": 501,
+            "y": 578
+          },
+          "parameters": {
+            "mode": "range",
+            "lower": 99.999999999,
+            "upper": 100.000000001,
+            "onFailure": "record"
+          }
+        },
+        {
+          "id": "main_DCM_Pitch10_7",
+          "type": "source",
+          "name": "DCM_Pitch10",
+          "position": {
+            "x": 100,
+            "y": 326
+          },
+          "parameters": {
+            "signalType": "constant",
+            "value": [
+              [
+                0.984807753012208,
+                0,
+                -0.17364817766693033
+              ],
+              [
+                0,
+                1,
+                0
+              ],
+              [
+                0.17364817766693033,
+                0,
+                0.984807753012208
+              ]
+            ],
+            "dataType": "double[3][3]"
+          }
+        },
+        {
+          "id": "main_Wind_Pitch10_8",
+          "type": "subsystem",
+          "name": "Wind_Pitch10",
+          "position": {
+            "x": 332,
+            "y": 322
+          },
+          "parameters": {
+            "codeGenStrategy": "segregated_atomic",
+            "showPortNames": true,
+            "externalRef": {
+              "kind": "library",
+              "libraryId": "obliq-engineering-core",
+              "componentId": "wind_angles",
+              "ref": "local"
+            }
+          }
+        },
+        {
+          "id": "main_Pitch10_AlphaDeg_9",
+          "type": "assert",
+          "name": "Pitch10_AlphaDeg",
+          "position": {
+            "x": 522,
+            "y": 326
+          },
+          "parameters": {
+            "mode": "range",
+            "lower": 9.999999,
+            "upper": 10.000001,
+            "onFailure": "record"
+          }
+        },
+        {
+          "id": "main_Pitch10_AlphaRad_10",
+          "type": "assert",
+          "name": "Pitch10_AlphaRad",
+          "position": {
+            "x": 522,
+            "y": 410
+          },
+          "parameters": {
+            "mode": "range",
+            "lower": 0.17453292419943295,
+            "upper": 0.17453292619943295,
+            "onFailure": "record"
+          }
+        },
+        {
+          "id": "main_Pitch10_BetaDeg_11",
+          "type": "assert",
+          "name": "Pitch10_BetaDeg",
+          "position": {
+            "x": 522,
+            "y": 242
+          },
+          "parameters": {
+            "mode": "range",
+            "lower": -0.000001,
+            "upper": 0.000001,
+            "onFailure": "record"
+          }
+        },
+        {
+          "id": "main_DCM_Yaw15_12",
+          "type": "source",
+          "name": "DCM_Yaw15",
+          "position": {
+            "x": 100,
+            "y": 158
+          },
+          "parameters": {
+            "signalType": "constant",
+            "value": [
+              [
+                0.9659258262890683,
+                0.25881904510252074,
+                0
+              ],
+              [
+                -0.25881904510252074,
+                0.9659258262890683,
+                0
+              ],
+              [
+                0,
+                0,
+                1
+              ]
+            ],
+            "dataType": "double[3][3]"
+          }
+        },
+        {
+          "id": "main_Wind_Yaw15_13",
+          "type": "subsystem",
+          "name": "Wind_Yaw15",
+          "position": {
+            "x": 332,
+            "y": 154
+          },
+          "parameters": {
+            "codeGenStrategy": "segregated_atomic",
+            "showPortNames": true,
+            "externalRef": {
+              "kind": "library",
+              "libraryId": "obliq-engineering-core",
+              "componentId": "wind_angles",
+              "ref": "local"
+            }
+          }
+        },
+        {
+          "id": "main_Yaw15_AlphaDeg_14",
+          "type": "assert",
+          "name": "Yaw15_AlphaDeg",
+          "position": {
+            "x": 513,
+            "y": 158
+          },
+          "parameters": {
+            "mode": "range",
+            "lower": -0.000001,
+            "upper": 0.000001,
+            "onFailure": "record"
+          }
+        },
+        {
+          "id": "main_Yaw15_BetaDeg_15",
+          "type": "assert",
+          "name": "Yaw15_BetaDeg",
+          "position": {
+            "x": 513,
+            "y": 74
+          },
+          "parameters": {
+            "mode": "range",
+            "lower": -15.000001,
+            "upper": -14.999999,
+            "onFailure": "record"
+          }
+        }
+      ],
+      "connections": [
+        {
+          "id": "w_main_1",
+          "sourceBlockId": "main_DCM_Level_2",
+          "sourcePortIndex": 0,
+          "targetBlockId": "main_Wind_Level_3",
+          "targetPortName": "dcm_nb"
+        },
+        {
+          "id": "w_main_2",
+          "sourceBlockId": "main_V_North100_1",
+          "sourcePortIndex": 0,
+          "targetBlockId": "main_Wind_Level_3",
+          "targetPortName": "vel_ned_mps"
+        },
+        {
+          "id": "w_main_3",
+          "sourceBlockId": "main_Wind_Level_3",
+          "sourcePortName": "alpha_deg",
+          "targetBlockId": "main_Level_AlphaDeg_4",
+          "targetPortIndex": 0
+        },
+        {
+          "id": "w_main_4",
+          "sourceBlockId": "main_Wind_Level_3",
+          "sourcePortName": "beta_deg",
+          "targetBlockId": "main_Level_BetaDeg_5",
+          "targetPortIndex": 0
+        },
+        {
+          "id": "w_main_5",
+          "sourceBlockId": "main_Wind_Level_3",
+          "sourcePortName": "airspeed_mps",
+          "targetBlockId": "main_Level_Airspeed_6",
+          "targetPortIndex": 0
+        },
+        {
+          "id": "w_main_6",
+          "sourceBlockId": "main_DCM_Pitch10_7",
+          "sourcePortIndex": 0,
+          "targetBlockId": "main_Wind_Pitch10_8",
+          "targetPortName": "dcm_nb"
+        },
+        {
+          "id": "w_main_7",
+          "sourceBlockId": "main_V_North100_1",
+          "sourcePortIndex": 0,
+          "targetBlockId": "main_Wind_Pitch10_8",
+          "targetPortName": "vel_ned_mps"
+        },
+        {
+          "id": "w_main_8",
+          "sourceBlockId": "main_Wind_Pitch10_8",
+          "sourcePortName": "alpha_deg",
+          "targetBlockId": "main_Pitch10_AlphaDeg_9",
+          "targetPortIndex": 0
+        },
+        {
+          "id": "w_main_9",
+          "sourceBlockId": "main_Wind_Pitch10_8",
+          "sourcePortName": "alpha_rad",
+          "targetBlockId": "main_Pitch10_AlphaRad_10",
+          "targetPortIndex": 0
+        },
+        {
+          "id": "w_main_10",
+          "sourceBlockId": "main_Wind_Pitch10_8",
+          "sourcePortName": "beta_deg",
+          "targetBlockId": "main_Pitch10_BetaDeg_11",
+          "targetPortIndex": 0
+        },
+        {
+          "id": "w_main_11",
+          "sourceBlockId": "main_DCM_Yaw15_12",
+          "sourcePortIndex": 0,
+          "targetBlockId": "main_Wind_Yaw15_13",
+          "targetPortName": "dcm_nb"
+        },
+        {
+          "id": "w_main_12",
+          "sourceBlockId": "main_V_North100_1",
+          "sourcePortIndex": 0,
+          "targetBlockId": "main_Wind_Yaw15_13",
+          "targetPortName": "vel_ned_mps"
+        },
+        {
+          "id": "w_main_13",
+          "sourceBlockId": "main_Wind_Yaw15_13",
+          "sourcePortName": "alpha_deg",
+          "targetBlockId": "main_Yaw15_AlphaDeg_14",
+          "targetPortIndex": 0
+        },
+        {
+          "id": "w_main_14",
+          "sourceBlockId": "main_Wind_Yaw15_13",
+          "sourcePortName": "beta_deg",
+          "targetBlockId": "main_Yaw15_BetaDeg_15",
+          "targetPortIndex": 0
+        }
+      ],
+      "extents": {
+        "width": 1400,
+        "height": 900
+      }
+    }
+  ]
+}

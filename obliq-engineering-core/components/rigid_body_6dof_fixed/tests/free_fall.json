@@ -1,0 +1,392 @@
+{
+  "version": "2.3",
+  "metadata": {
+    "created": "2026-12-15T00:00:00.000Z",
+    "description": "rigid_body_6dof_fixed: Free Fall"
+  },
+  "libraries": [
+    {
+      "id": "obliq-engineering-core"
+    }
+  ],
+  "globalSettings": {
+    "simulationTimeStep": 0.01,
+    "simulationDuration": 2,
+    "integrationAlgorithm": "rk4",
+    "debugMath": false
+  },
+  "parameters": [],
+  "dataStores": [],
+  "sheets": [
+    {
+      "id": "main",
+      "name": "Main",
+      "blocks": [
+        {
+          "id": "main_Time_s_1",
+          "type": "clock",
+          "name": "Time_s",
+          "position": {
+            "x": 387,
+            "y": 341
+          },
+          "parameters": {}
+        },
+        {
+          "id": "main_Zero3_2",
+          "type": "source",
+          "name": "Zero3",
+          "position": {
+            "x": 100,
+            "y": 216
+          },
+          "parameters": {
+            "signalType": "constant",
+            "value": [
+              0,
+              0,
+              0
+            ],
+            "dataType": "double[3]"
+          }
+        },
+        {
+          "id": "main_GravityNED_3",
+          "type": "source",
+          "name": "GravityNED",
+          "position": {
+            "x": 400,
+            "y": 80
+          },
+          "parameters": {
+            "signalType": "constant",
+            "value": [
+              0,
+              0,
+              9.80665
+            ],
+            "dataType": "double[3]"
+          }
+        },
+        {
+          "id": "main_RB_FreeFall_4",
+          "type": "subsystem",
+          "name": "RB_FreeFall",
+          "position": {
+            "x": 212,
+            "y": 212
+          },
+          "parameters": {
+            "codeGenStrategy": "segregated_atomic",
+            "showPortNames": true,
+            "externalRef": {
+              "kind": "library",
+              "libraryId": "obliq-engineering-core",
+              "componentId": "rigid_body_6dof_fixed",
+              "ref": "local"
+            },
+            "parameters": [
+              {
+                "name": "mass_kg",
+                "dataType": "double",
+                "defaultValue": "2.5"
+              },
+              {
+                "name": "vel0_ned_mps",
+                "dataType": "double[3]",
+                "defaultValue": "{10.0, -3.0, 0.0}"
+              },
+              {
+                "name": "pos0_ned_m",
+                "dataType": "double[3]",
+                "defaultValue": "{1.0, 2.0, -50.0}"
+              }
+            ]
+          }
+        },
+        {
+          "id": "main_PosElems_5",
+          "type": "demux",
+          "name": "PosElems",
+          "position": {
+            "x": 387,
+            "y": 425
+          },
+          "parameters": {
+            "outputCount": 3,
+            "inputDimensions": [
+              3
+            ]
+          }
+        },
+        {
+          "id": "main_VelElems_6",
+          "type": "demux",
+          "name": "VelElems",
+          "position": {
+            "x": 387,
+            "y": 208
+          },
+          "parameters": {
+            "outputCount": 3,
+            "inputDimensions": [
+              3
+            ]
+          }
+        },
+        {
+          "id": "main_ErrPx_7",
+          "type": "evaluate",
+          "name": "ErrPx",
+          "position": {
+            "x": 509,
+            "y": 330.3333333333333
+          },
+          "parameters": {
+            "numInputs": 2,
+            "expression": "in(0) - (1.0 + 10.0 * in(1))"
+          }
+        },
+        {
+          "id": "main_FreeFall_PosN_8",
+          "type": "assert",
+          "name": "FreeFall_PosN",
+          "position": {
+            "x": 777,
+            "y": 330.3333333333333
+          },
+          "parameters": {
+            "mode": "range",
+            "lower": -0.000001,
+            "upper": 0.000001,
+            "onFailure": "record"
+          }
+        },
+        {
+          "id": "main_ErrPy_9",
+          "type": "evaluate",
+          "name": "ErrPy",
+          "position": {
+            "x": 509,
+            "y": 443.6666666666667
+          },
+          "parameters": {
+            "numInputs": 2,
+            "expression": "in(0) - (2.0 - 3.0 * in(1))"
+          }
+        },
+        {
+          "id": "main_FreeFall_PosE_10",
+          "type": "assert",
+          "name": "FreeFall_PosE",
+          "position": {
+            "x": 770,
+            "y": 443.6666666666667
+          },
+          "parameters": {
+            "mode": "range",
+            "lower": -0.000001,
+            "upper": 0.000001,
+            "onFailure": "record"
+          }
+        },
+        {
+          "id": "main_ErrPz_11",
+          "type": "evaluate",
+          "name": "ErrPz",
+          "position": {
+            "x": 509,
+            "y": 528
+          },
+          "parameters": {
+            "numInputs": 2,
+            "expression": "in(0) - (-50.0 + 0.5 * 9.80665 * in(1) * in(1))"
+          }
+        },
+        {
+          "id": "main_FreeFall_PosD_12",
+          "type": "assert",
+          "name": "FreeFall_PosD",
+          "position": {
+            "x": 841,
+            "y": 528
+          },
+          "parameters": {
+            "mode": "range",
+            "lower": -0.00001,
+            "upper": 0.00001,
+            "onFailure": "record"
+          }
+        },
+        {
+          "id": "main_ErrVz_13",
+          "type": "evaluate",
+          "name": "ErrVz",
+          "position": {
+            "x": 509,
+            "y": 246.66666666666669
+          },
+          "parameters": {
+            "numInputs": 2,
+            "expression": "in(0) - (9.80665 * in(1))"
+          }
+        },
+        {
+          "id": "main_FreeFall_VelD_14",
+          "type": "assert",
+          "name": "FreeFall_VelD",
+          "position": {
+            "x": 756,
+            "y": 246.66666666666669
+          },
+          "parameters": {
+            "mode": "range",
+            "lower": -0.000001,
+            "upper": 0.000001,
+            "onFailure": "record"
+          }
+        }
+      ],
+      "connections": [
+        {
+          "id": "w_main_1",
+          "sourceBlockId": "main_Zero3_2",
+          "sourcePortIndex": 0,
+          "targetBlockId": "main_RB_FreeFall_4",
+          "targetPortName": "force_body_N"
+        },
+        {
+          "id": "w_main_2",
+          "sourceBlockId": "main_Zero3_2",
+          "sourcePortIndex": 0,
+          "targetBlockId": "main_RB_FreeFall_4",
+          "targetPortName": "moment_body_Nm"
+        },
+        {
+          "id": "w_main_3",
+          "sourceBlockId": "main_GravityNED_3",
+          "sourcePortIndex": 0,
+          "targetBlockId": "main_RB_FreeFall_4",
+          "targetPortName": "gravity_ned_mps2"
+        },
+        {
+          "id": "w_main_4",
+          "sourceBlockId": "main_RB_FreeFall_4",
+          "sourcePortName": "pos_ned_m",
+          "targetBlockId": "main_PosElems_5",
+          "targetPortIndex": 0
+        },
+        {
+          "id": "w_main_5",
+          "sourceBlockId": "main_RB_FreeFall_4",
+          "sourcePortName": "vel_ned_mps",
+          "targetBlockId": "main_VelElems_6",
+          "targetPortIndex": 0
+        },
+        {
+          "id": "w_main_6",
+          "sourceBlockId": "main_PosElems_5",
+          "sourcePortIndex": 0,
+          "targetBlockId": "main_ErrPx_7",
+          "targetPortIndex": 0,
+          "routing": {
+            "midpointOffset": -5
+          }
+        },
+        {
+          "id": "w_main_7",
+          "sourceBlockId": "main_Time_s_1",
+          "sourcePortIndex": 0,
+          "targetBlockId": "main_ErrPx_7",
+          "targetPortIndex": 1
+        },
+        {
+          "id": "w_main_8",
+          "sourceBlockId": "main_ErrPx_7",
+          "sourcePortIndex": 0,
+          "targetBlockId": "main_FreeFall_PosN_8",
+          "targetPortIndex": 0
+        },
+        {
+          "id": "w_main_9",
+          "sourceBlockId": "main_PosElems_5",
+          "sourcePortIndex": 1,
+          "targetBlockId": "main_ErrPy_9",
+          "targetPortIndex": 0
+        },
+        {
+          "id": "w_main_10",
+          "sourceBlockId": "main_Time_s_1",
+          "sourcePortIndex": 0,
+          "targetBlockId": "main_ErrPy_9",
+          "targetPortIndex": 1,
+          "routing": {
+            "midpointOffset": 5
+          }
+        },
+        {
+          "id": "w_main_11",
+          "sourceBlockId": "main_ErrPy_9",
+          "sourcePortIndex": 0,
+          "targetBlockId": "main_FreeFall_PosE_10",
+          "targetPortIndex": 0
+        },
+        {
+          "id": "w_main_12",
+          "sourceBlockId": "main_PosElems_5",
+          "sourcePortIndex": 2,
+          "targetBlockId": "main_ErrPz_11",
+          "targetPortIndex": 0,
+          "routing": {
+            "midpointOffset": -5
+          }
+        },
+        {
+          "id": "w_main_13",
+          "sourceBlockId": "main_Time_s_1",
+          "sourcePortIndex": 0,
+          "targetBlockId": "main_ErrPz_11",
+          "targetPortIndex": 1,
+          "routing": {
+            "midpointOffset": 5
+          }
+        },
+        {
+          "id": "w_main_14",
+          "sourceBlockId": "main_ErrPz_11",
+          "sourcePortIndex": 0,
+          "targetBlockId": "main_FreeFall_PosD_12",
+          "targetPortIndex": 0
+        },
+        {
+          "id": "w_main_15",
+          "sourceBlockId": "main_VelElems_6",
+          "sourcePortIndex": 2,
+          "targetBlockId": "main_ErrVz_13",
+          "targetPortIndex": 0
+        },
+        {
+          "id": "w_main_16",
+          "sourceBlockId": "main_Time_s_1",
+          "sourcePortIndex": 0,
+          "targetBlockId": "main_ErrVz_13",
+          "targetPortIndex": 1,
+          "routing": {
+            "midpointOffset": 5
+          }
+        },
+        {
+          "id": "w_main_17",
+          "sourceBlockId": "main_ErrVz_13",
+          "sourcePortIndex": 0,
+          "targetBlockId": "main_FreeFall_VelD_14",
+          "targetPortIndex": 0
+        }
+      ],
+      "extents": {
+        "width": 1400,
+        "height": 900
+      }
+    }
+  ]
+}

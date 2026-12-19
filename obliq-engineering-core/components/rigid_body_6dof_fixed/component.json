@@ -1,0 +1,2086 @@
+{
+  "schemaVersion": "1.0",
+  "id": "rigid_body_6dof_fixed",
+  "name": "Rigid Body 6-DOF (Fixed Mass)",
+  "version": "0.1.0",
+  "category": "Kinematics",
+  "icon": "6DOF",
+  "description": "Fixed-mass, quaternion-based 6-DOF rigid body kinematics and Newton-Euler dynamics in ANSI/AIAA R-004-1992 NED/Body frames with general 3x3 inertia tensor and explicit NED gravity input.",
+  "blockType": "subsystem",
+  "subsystemFunction": "plant",
+  "inputPortSpecs": [
+    {
+      "name": "force_body_N",
+      "dataType": "double[3]",
+      "unit": "N",
+      "description": "Total non-gravitational external force in body axes"
+    },
+    {
+      "name": "moment_body_Nm",
+      "dataType": "double[3]",
+      "unit": "N*m",
+      "description": "Total external moment about CG in body axes"
+    },
+    {
+      "name": "gravity_ned_mps2",
+      "dataType": "double[3]",
+      "unit": "m/s^2",
+      "description": "Gravitational acceleration vector in NED (required)"
+    }
+  ],
+  "outputPortSpecs": [
+    {
+      "name": "pos_ned_m",
+      "dataType": "double[3]",
+      "unit": "m",
+      "description": "CG position in NED"
+    },
+    {
+      "name": "vel_ned_mps",
+      "dataType": "double[3]",
+      "unit": "m/s",
+      "description": "CG inertial velocity in NED"
+    },
+    {
+      "name": "vel_body_mps",
+      "dataType": "double[3]",
+      "unit": "m/s",
+      "description": "CG inertial velocity expressed in body axes"
+    },
+    {
+      "name": "accel_body_mps2",
+      "dataType": "double[3]",
+      "unit": "m/s^2",
+      "description": "Specific force F_body / mass in body axes"
+    },
+    {
+      "name": "quat_nb",
+      "dataType": "double[4][1]",
+      "unit": "1",
+      "description": "Normalized scalar-first NED-to-Body quaternion"
+    },
+    {
+      "name": "dcm_nb",
+      "dataType": "double[3][3]",
+      "unit": "1",
+      "description": "AIAA NED-to-Body direction cosine matrix C_{B/N}"
+    },
+    {
+      "name": "omega_body_radps",
+      "dataType": "double[3]",
+      "unit": "rad/s",
+      "description": "Body angular rate [P, Q, R]^T"
+    },
+    {
+      "name": "omega_dot_body_radps2",
+      "dataType": "double[3]",
+      "unit": "rad/s^2",
+      "description": "Body angular acceleration"
+    }
+  ],
+  "parameters": [
+    {
+      "name": "mass_kg",
+      "dataType": "double",
+      "defaultValue": "1.0"
+    },
+    {
+      "name": "J_kgm2",
+      "dataType": "double[3][3]",
+      "defaultValue": "{{1.0, 0.0, 0.0}, {0.0, 1.0, 0.0}, {0.0, 0.0, 1.0}}"
+    },
+    {
+      "name": "pos0_ned_m",
+      "dataType": "double[3]",
+      "defaultValue": "{0.0, 0.0, 0.0}"
+    },
+    {
+      "name": "vel0_ned_mps",
+      "dataType": "double[3]",
+      "defaultValue": "{0.0, 0.0, 0.0}"
+    },
+    {
+      "name": "quat0_nb",
+      "dataType": "double[4][1]",
+      "defaultValue": "{{1.0}, {0.0}, {0.0}, {0.0}}"
+    },
+    {
+      "name": "omega0_body_radps",
+      "dataType": "double[3]",
+      "defaultValue": "{0.0, 0.0, 0.0}"
+    },
+    {
+      "name": "q_norm_gain",
+      "dataType": "double",
+      "defaultValue": "10.0"
+    }
+  ],
+  "dataStores": [],
+  "sheets": [
+    {
+      "id": "rigid_body_6dof_main",
+      "name": "Rigid Body 6-DOF",
+      "blocks": [
+        {
+          "id": "rigid_body_6dof_main_force_body_N_1",
+          "type": "input_port",
+          "name": "force_body_N",
+          "position": {
+            "x": 206,
+            "y": 508
+          },
+          "parameters": {
+            "portName": "force_body_N",
+            "dataType": "double[3]"
+          }
+        },
+        {
+          "id": "rigid_body_6dof_main_moment_body_Nm_2",
+          "type": "input_port",
+          "name": "moment_body_Nm",
+          "position": {
+            "x": 190,
+            "y": 331
+          },
+          "parameters": {
+            "portName": "moment_body_Nm",
+            "dataType": "double[3]"
+          }
+        },
+        {
+          "id": "rigid_body_6dof_main_gravity_ned_mps2_3",
+          "type": "input_port",
+          "name": "gravity_ned_mps2",
+          "position": {
+            "x": 1756,
+            "y": 599
+          },
+          "parameters": {
+            "portName": "gravity_ned_mps2",
+            "dataType": "double[3]"
+          }
+        },
+        {
+          "id": "rigid_body_6dof_main_q_state_4",
+          "type": "integrator",
+          "name": "q_state",
+          "position": {
+            "x": 1650,
+            "y": 379.6666666666667
+          },
+          "parameters": {
+            "dataType": "double[4][1]",
+            "initialValue": "quat0_nb"
+          }
+        },
+        {
+          "id": "rigid_body_6dof_main_QuatNorm_5",
+          "type": "mag",
+          "name": "QuatNorm",
+          "position": {
+            "x": 1762,
+            "y": 422
+          },
+          "parameters": {}
+        },
+        {
+          "id": "rigid_body_6dof_main_QuatSafeNorm_6",
+          "type": "evaluate",
+          "name": "QuatSafeNorm",
+          "position": {
+            "x": 1874,
+            "y": 422
+          },
+          "parameters": {
+            "numInputs": 1,
+            "expression": "in(0) > 1.0e-12 ? in(0) : 1.0"
+          }
+        },
+        {
+          "id": "rigid_body_6dof_main_QuatUnit_7",
+          "type": "divide",
+          "name": "QuatUnit",
+          "position": {
+            "x": 1772,
+            "y": 186
+          },
+          "parameters": {}
+        },
+        {
+          "id": "rigid_body_6dof_main_QuatUnitMag_8",
+          "type": "mag",
+          "name": "QuatUnitMag",
+          "position": {
+            "x": 2026,
+            "y": 128
+          },
+          "parameters": {}
+        },
+        {
+          "id": "rigid_body_6dof_main_UnitQuatNorm_9",
+          "type": "assert",
+          "name": "UnitQuatNorm",
+          "position": {
+            "x": 2138,
+            "y": 128
+          },
+          "parameters": {
+            "mode": "range",
+            "lower": 0.999999,
+            "upper": 1.000001,
+            "onFailure": "record"
+          }
+        },
+        {
+          "id": "rigid_body_6dof_main_C_bn_10",
+          "type": "orientation_conversion",
+          "name": "C_bn",
+          "position": {
+            "x": 2026,
+            "y": 215
+          },
+          "parameters": {
+            "conversionType": "quat_to_dcm"
+          }
+        },
+        {
+          "id": "rigid_body_6dof_main_C_nb_11",
+          "type": "transpose",
+          "name": "C_nb",
+          "position": {
+            "x": 2280,
+            "y": 243
+          },
+          "parameters": {}
+        },
+        {
+          "id": "rigid_body_6dof_main_Mass_kg_12",
+          "type": "source",
+          "name": "Mass_kg",
+          "position": {
+            "x": 1966,
+            "y": 548.1666666666667
+          },
+          "parameters": {
+            "signalType": "constant",
+            "useParameter": true,
+            "parameterName": "mass_kg",
+            "dataType": "double"
+          }
+        },
+        {
+          "id": "rigid_body_6dof_main_AccelBody_mps2_13",
+          "type": "divide",
+          "name": "AccelBody_mps2",
+          "position": {
+            "x": 2078,
+            "y": 509.1666666666667
+          },
+          "parameters": {}
+        },
+        {
+          "id": "rigid_body_6dof_main_AccelForceNED_mps2_14",
+          "type": "matrix_multiply",
+          "name": "AccelForceNED_mps2",
+          "position": {
+            "x": 2392,
+            "y": 527
+          },
+          "parameters": {}
+        },
+        {
+          "id": "rigid_body_6dof_main_AccelNED_mps2_15",
+          "type": "sum",
+          "name": "AccelNED_mps2",
+          "position": {
+            "x": 2514,
+            "y": 578.8333333333334
+          },
+          "parameters": {
+            "numInputs": 2,
+            "signs": "++"
+          }
+        },
+        {
+          "id": "rigid_body_6dof_main_vel_ned_mps_16",
+          "type": "integrator",
+          "name": "vel_ned_mps",
+          "position": {
+            "x": 2626,
+            "y": 578.8333333333334
+          },
+          "parameters": {
+            "dataType": "double[3]",
+            "initialValue": "vel0_ned_mps"
+          }
+        },
+        {
+          "id": "rigid_body_6dof_main_pos_ned_m_17",
+          "type": "integrator",
+          "name": "pos_ned_m",
+          "position": {
+            "x": 2908,
+            "y": 608
+          },
+          "parameters": {
+            "dataType": "double[3]",
+            "initialValue": "pos0_ned_m"
+          }
+        },
+        {
+          "id": "rigid_body_6dof_main_VelBody_mps_18",
+          "type": "matrix_multiply",
+          "name": "VelBody_mps",
+          "position": {
+            "x": 2908,
+            "y": 211
+          },
+          "parameters": {}
+        },
+        {
+          "id": "rigid_body_6dof_main_omega_body_radps_19",
+          "type": "integrator",
+          "name": "omega_body_radps",
+          "position": {
+            "x": 860,
+            "y": 350
+          },
+          "parameters": {
+            "dataType": "double[3]",
+            "initialValue": "omega0_body_radps"
+          }
+        },
+        {
+          "id": "rigid_body_6dof_main_Inertia_kgm2_20",
+          "type": "source",
+          "name": "Inertia_kgm2",
+          "position": {
+            "x": 100,
+            "y": 238
+          },
+          "parameters": {
+            "signalType": "constant",
+            "useParameter": true,
+            "parameterName": "J_kgm2",
+            "dataType": "double[3][3]"
+          }
+        },
+        {
+          "id": "rigid_body_6dof_main_H_body_Nms_21",
+          "type": "matrix_multiply",
+          "name": "H_body_Nms",
+          "position": {
+            "x": 364,
+            "y": 248.66666666666669
+          },
+          "parameters": {}
+        },
+        {
+          "id": "rigid_body_6dof_main_GyroTorque_Nm_22",
+          "type": "cross",
+          "name": "GyroTorque_Nm",
+          "position": {
+            "x": 496,
+            "y": 446
+          },
+          "parameters": {}
+        },
+        {
+          "id": "rigid_body_6dof_main_M_net_Nm_23",
+          "type": "sum",
+          "name": "M_net_Nm",
+          "position": {
+            "x": 374,
+            "y": 332.1666666666667
+          },
+          "parameters": {
+            "numInputs": 2,
+            "signs": "+-"
+          }
+        },
+        {
+          "id": "rb_invert_inertia",
+          "type": "subsystem",
+          "name": "InvertInertia3x3",
+          "position": {
+            "x": 260,
+            "y": 156
+          },
+          "inputs": [
+            "J_kgm2"
+          ],
+          "outputs": [
+            "J_inv"
+          ],
+          "parameters": {
+            "codeGenStrategy": "flatten",
+            "showPortNames": true,
+            "inputPorts": [
+              "J_kgm2"
+            ],
+            "outputPorts": [
+              "J_inv"
+            ],
+            "inputPortSpecs": [
+              {
+                "name": "J_kgm2",
+                "dataType": "double[3][3]",
+                "unit": "kg*m^2"
+              }
+            ],
+            "outputPortSpecs": [
+              {
+                "name": "J_inv",
+                "dataType": "double[3][3]",
+                "unit": "1/(kg*m^2)"
+              }
+            ],
+            "sheets": [
+              {
+                "id": "invert_inertia_3x3_sheet",
+                "name": "Invert Inertia 3x3",
+                "blocks": [
+                  {
+                    "id": "invert_inertia_3x3_sheet_J_kgm2_1",
+                    "type": "input_port",
+                    "name": "J_kgm2",
+                    "position": {
+                      "x": 100,
+                      "y": 345
+                    },
+                    "parameters": {
+                      "portName": "J_kgm2",
+                      "dataType": "double[3][3]"
+                    }
+                  },
+                  {
+                    "id": "invert_inertia_3x3_sheet_J_Elems_2",
+                    "type": "demux",
+                    "name": "J_Elems",
+                    "position": {
+                      "x": 232,
+                      "y": 267.5
+                    },
+                    "parameters": {
+                      "outputCount": 9,
+                      "inputDimensions": [
+                        3,
+                        3
+                      ]
+                    }
+                  },
+                  {
+                    "id": "invert_inertia_3x3_sheet_DetJ_3",
+                    "type": "evaluate",
+                    "name": "DetJ",
+                    "position": {
+                      "x": 424,
+                      "y": 267.5
+                    },
+                    "parameters": {
+                      "numInputs": 9,
+                      "expression": "in(0)*(in(4)*in(8)-in(5)*in(7)) - in(1)*(in(3)*in(8)-in(5)*in(6)) + in(2)*(in(3)*in(7)-in(4)*in(6))"
+                    }
+                  },
+                  {
+                    "id": "invert_inertia_3x3_sheet_J_inv_mux_4",
+                    "type": "mux",
+                    "name": "J_inv_mux",
+                    "position": {
+                      "x": 1153,
+                      "y": 837
+                    },
+                    "parameters": {
+                      "rows": 3,
+                      "cols": 3,
+                      "baseType": "double",
+                      "outputType": "double[3][3]"
+                    }
+                  },
+                  {
+                    "id": "invert_inertia_3x3_sheet_Jinv_00_5",
+                    "type": "evaluate",
+                    "name": "Jinv_00",
+                    "position": {
+                      "x": 766,
+                      "y": -277
+                    },
+                    "parameters": {
+                      "numInputs": 5,
+                      "expression": "(in(0)*in(1) - in(2)*in(3)) / in(4)"
+                    }
+                  },
+                  {
+                    "id": "invert_inertia_3x3_sheet_Jinv_01_6",
+                    "type": "evaluate",
+                    "name": "Jinv_01",
+                    "position": {
+                      "x": 766,
+                      "y": -137
+                    },
+                    "parameters": {
+                      "numInputs": 5,
+                      "expression": "(in(0)*in(1) - in(2)*in(3)) / in(4)"
+                    }
+                  },
+                  {
+                    "id": "invert_inertia_3x3_sheet_Jinv_02_7",
+                    "type": "evaluate",
+                    "name": "Jinv_02",
+                    "position": {
+                      "x": 766,
+                      "y": 3
+                    },
+                    "parameters": {
+                      "numInputs": 5,
+                      "expression": "(in(0)*in(1) - in(2)*in(3)) / in(4)"
+                    }
+                  },
+                  {
+                    "id": "invert_inertia_3x3_sheet_Jinv_10_8",
+                    "type": "evaluate",
+                    "name": "Jinv_10",
+                    "position": {
+                      "x": 786,
+                      "y": 143
+                    },
+                    "parameters": {
+                      "numInputs": 5,
+                      "expression": "(in(0)*in(1) - in(2)*in(3)) / in(4)"
+                    }
+                  },
+                  {
+                    "id": "invert_inertia_3x3_sheet_Jinv_11_9",
+                    "type": "evaluate",
+                    "name": "Jinv_11",
+                    "position": {
+                      "x": 786,
+                      "y": 397
+                    },
+                    "parameters": {
+                      "numInputs": 5,
+                      "expression": "(in(0)*in(1) - in(2)*in(3)) / in(4)"
+                    }
+                  },
+                  {
+                    "id": "invert_inertia_3x3_sheet_Jinv_12_10",
+                    "type": "evaluate",
+                    "name": "Jinv_12",
+                    "position": {
+                      "x": 766,
+                      "y": 537
+                    },
+                    "parameters": {
+                      "numInputs": 5,
+                      "expression": "(in(0)*in(1) - in(2)*in(3)) / in(4)"
+                    }
+                  },
+                  {
+                    "id": "invert_inertia_3x3_sheet_Jinv_20_11",
+                    "type": "evaluate",
+                    "name": "Jinv_20",
+                    "position": {
+                      "x": 766,
+                      "y": 677
+                    },
+                    "parameters": {
+                      "numInputs": 5,
+                      "expression": "(in(0)*in(1) - in(2)*in(3)) / in(4)"
+                    }
+                  },
+                  {
+                    "id": "invert_inertia_3x3_sheet_Jinv_21_12",
+                    "type": "evaluate",
+                    "name": "Jinv_21",
+                    "position": {
+                      "x": 766,
+                      "y": 817
+                    },
+                    "parameters": {
+                      "numInputs": 5,
+                      "expression": "(in(0)*in(1) - in(2)*in(3)) / in(4)"
+                    }
+                  },
+                  {
+                    "id": "invert_inertia_3x3_sheet_Jinv_22_13",
+                    "type": "evaluate",
+                    "name": "Jinv_22",
+                    "position": {
+                      "x": 766,
+                      "y": 957
+                    },
+                    "parameters": {
+                      "numInputs": 5,
+                      "expression": "(in(0)*in(1) - in(2)*in(3)) / in(4)"
+                    }
+                  },
+                  {
+                    "id": "invert_inertia_3x3_sheet_J_inv_14",
+                    "type": "output_port",
+                    "name": "J_inv",
+                    "position": {
+                      "x": 1275,
+                      "y": 914.5
+                    },
+                    "parameters": {
+                      "portName": "J_inv"
+                    }
+                  }
+                ],
+                "connections": [
+                  {
+                    "id": "w_invert_inertia_3x3_sheet_1",
+                    "sourceBlockId": "invert_inertia_3x3_sheet_J_kgm2_1",
+                    "sourcePortIndex": 0,
+                    "targetBlockId": "invert_inertia_3x3_sheet_J_Elems_2",
+                    "targetPortIndex": 0
+                  },
+                  {
+                    "id": "w_invert_inertia_3x3_sheet_2",
+                    "sourceBlockId": "invert_inertia_3x3_sheet_J_Elems_2",
+                    "sourcePortIndex": 0,
+                    "targetBlockId": "invert_inertia_3x3_sheet_DetJ_3",
+                    "targetPortIndex": 0
+                  },
+                  {
+                    "id": "w_invert_inertia_3x3_sheet_3",
+                    "sourceBlockId": "invert_inertia_3x3_sheet_J_Elems_2",
+                    "sourcePortIndex": 1,
+                    "targetBlockId": "invert_inertia_3x3_sheet_DetJ_3",
+                    "targetPortIndex": 1
+                  },
+                  {
+                    "id": "w_invert_inertia_3x3_sheet_4",
+                    "sourceBlockId": "invert_inertia_3x3_sheet_J_Elems_2",
+                    "sourcePortIndex": 2,
+                    "targetBlockId": "invert_inertia_3x3_sheet_DetJ_3",
+                    "targetPortIndex": 2
+                  },
+                  {
+                    "id": "w_invert_inertia_3x3_sheet_5",
+                    "sourceBlockId": "invert_inertia_3x3_sheet_J_Elems_2",
+                    "sourcePortIndex": 3,
+                    "targetBlockId": "invert_inertia_3x3_sheet_DetJ_3",
+                    "targetPortIndex": 3
+                  },
+                  {
+                    "id": "w_invert_inertia_3x3_sheet_6",
+                    "sourceBlockId": "invert_inertia_3x3_sheet_J_Elems_2",
+                    "sourcePortIndex": 4,
+                    "targetBlockId": "invert_inertia_3x3_sheet_DetJ_3",
+                    "targetPortIndex": 4
+                  },
+                  {
+                    "id": "w_invert_inertia_3x3_sheet_7",
+                    "sourceBlockId": "invert_inertia_3x3_sheet_J_Elems_2",
+                    "sourcePortIndex": 5,
+                    "targetBlockId": "invert_inertia_3x3_sheet_DetJ_3",
+                    "targetPortIndex": 5
+                  },
+                  {
+                    "id": "w_invert_inertia_3x3_sheet_8",
+                    "sourceBlockId": "invert_inertia_3x3_sheet_J_Elems_2",
+                    "sourcePortIndex": 6,
+                    "targetBlockId": "invert_inertia_3x3_sheet_DetJ_3",
+                    "targetPortIndex": 6
+                  },
+                  {
+                    "id": "w_invert_inertia_3x3_sheet_9",
+                    "sourceBlockId": "invert_inertia_3x3_sheet_J_Elems_2",
+                    "sourcePortIndex": 7,
+                    "targetBlockId": "invert_inertia_3x3_sheet_DetJ_3",
+                    "targetPortIndex": 7
+                  },
+                  {
+                    "id": "w_invert_inertia_3x3_sheet_10",
+                    "sourceBlockId": "invert_inertia_3x3_sheet_J_Elems_2",
+                    "sourcePortIndex": 8,
+                    "targetBlockId": "invert_inertia_3x3_sheet_DetJ_3",
+                    "targetPortIndex": 8
+                  },
+                  {
+                    "id": "w_invert_inertia_3x3_sheet_11",
+                    "sourceBlockId": "invert_inertia_3x3_sheet_J_Elems_2",
+                    "sourcePortIndex": 4,
+                    "targetBlockId": "invert_inertia_3x3_sheet_Jinv_00_5",
+                    "targetPortIndex": 0,
+                    "routing": {
+                      "midpointOffset": -211
+                    }
+                  },
+                  {
+                    "id": "w_invert_inertia_3x3_sheet_12",
+                    "sourceBlockId": "invert_inertia_3x3_sheet_J_Elems_2",
+                    "sourcePortIndex": 8,
+                    "targetBlockId": "invert_inertia_3x3_sheet_Jinv_00_5",
+                    "targetPortIndex": 1,
+                    "routing": {
+                      "midpointOffset": -141
+                    }
+                  },
+                  {
+                    "id": "w_invert_inertia_3x3_sheet_13",
+                    "sourceBlockId": "invert_inertia_3x3_sheet_J_Elems_2",
+                    "sourcePortIndex": 5,
+                    "targetBlockId": "invert_inertia_3x3_sheet_Jinv_00_5",
+                    "targetPortIndex": 2,
+                    "routing": {
+                      "midpointOffset": -181
+                    }
+                  },
+                  {
+                    "id": "w_invert_inertia_3x3_sheet_14",
+                    "sourceBlockId": "invert_inertia_3x3_sheet_J_Elems_2",
+                    "sourcePortIndex": 7,
+                    "targetBlockId": "invert_inertia_3x3_sheet_Jinv_00_5",
+                    "targetPortIndex": 3,
+                    "routing": {
+                      "midpointOffset": -201
+                    }
+                  },
+                  {
+                    "id": "w_invert_inertia_3x3_sheet_15",
+                    "sourceBlockId": "invert_inertia_3x3_sheet_DetJ_3",
+                    "sourcePortIndex": 0,
+                    "targetBlockId": "invert_inertia_3x3_sheet_Jinv_00_5",
+                    "targetPortIndex": 4,
+                    "routing": {
+                      "midpointOffset": 5
+                    }
+                  },
+                  {
+                    "id": "w_invert_inertia_3x3_sheet_16",
+                    "sourceBlockId": "invert_inertia_3x3_sheet_Jinv_00_5",
+                    "sourcePortIndex": 0,
+                    "targetBlockId": "invert_inertia_3x3_sheet_J_inv_mux_4",
+                    "targetPortIndex": 0,
+                    "routing": {
+                      "midpointOffset": 35
+                    }
+                  },
+                  {
+                    "id": "w_invert_inertia_3x3_sheet_17",
+                    "sourceBlockId": "invert_inertia_3x3_sheet_J_Elems_2",
+                    "sourcePortIndex": 2,
+                    "targetBlockId": "invert_inertia_3x3_sheet_Jinv_01_6",
+                    "targetPortIndex": 0,
+                    "routing": {
+                      "midpointOffset": -131
+                    }
+                  },
+                  {
+                    "id": "w_invert_inertia_3x3_sheet_18",
+                    "sourceBlockId": "invert_inertia_3x3_sheet_J_Elems_2",
+                    "sourcePortIndex": 7,
+                    "targetBlockId": "invert_inertia_3x3_sheet_Jinv_01_6",
+                    "targetPortIndex": 1,
+                    "routing": {
+                      "midpointOffset": -201
+                    }
+                  },
+                  {
+                    "id": "w_invert_inertia_3x3_sheet_19",
+                    "sourceBlockId": "invert_inertia_3x3_sheet_J_Elems_2",
+                    "sourcePortIndex": 1,
+                    "targetBlockId": "invert_inertia_3x3_sheet_Jinv_01_6",
+                    "targetPortIndex": 2,
+                    "routing": {
+                      "midpointOffset": -191
+                    }
+                  },
+                  {
+                    "id": "w_invert_inertia_3x3_sheet_20",
+                    "sourceBlockId": "invert_inertia_3x3_sheet_J_Elems_2",
+                    "sourcePortIndex": 8,
+                    "targetBlockId": "invert_inertia_3x3_sheet_Jinv_01_6",
+                    "targetPortIndex": 3,
+                    "routing": {
+                      "midpointOffset": -141
+                    }
+                  },
+                  {
+                    "id": "w_invert_inertia_3x3_sheet_21",
+                    "sourceBlockId": "invert_inertia_3x3_sheet_DetJ_3",
+                    "sourcePortIndex": 0,
+                    "targetBlockId": "invert_inertia_3x3_sheet_Jinv_01_6",
+                    "targetPortIndex": 4,
+                    "routing": {
+                      "midpointOffset": 5
+                    }
+                  },
+                  {
+                    "id": "w_invert_inertia_3x3_sheet_22",
+                    "sourceBlockId": "invert_inertia_3x3_sheet_Jinv_01_6",
+                    "sourcePortIndex": 0,
+                    "targetBlockId": "invert_inertia_3x3_sheet_J_inv_mux_4",
+                    "targetPortIndex": 1,
+                    "routing": {
+                      "midpointOffset": 25
+                    }
+                  },
+                  {
+                    "id": "w_invert_inertia_3x3_sheet_23",
+                    "sourceBlockId": "invert_inertia_3x3_sheet_J_Elems_2",
+                    "sourcePortIndex": 1,
+                    "targetBlockId": "invert_inertia_3x3_sheet_Jinv_02_7",
+                    "targetPortIndex": 0,
+                    "routing": {
+                      "midpointOffset": -191
+                    }
+                  },
+                  {
+                    "id": "w_invert_inertia_3x3_sheet_24",
+                    "sourceBlockId": "invert_inertia_3x3_sheet_J_Elems_2",
+                    "sourcePortIndex": 5,
+                    "targetBlockId": "invert_inertia_3x3_sheet_Jinv_02_7",
+                    "targetPortIndex": 1,
+                    "routing": {
+                      "midpointOffset": -181
+                    }
+                  },
+                  {
+                    "id": "w_invert_inertia_3x3_sheet_25",
+                    "sourceBlockId": "invert_inertia_3x3_sheet_J_Elems_2",
+                    "sourcePortIndex": 2,
+                    "targetBlockId": "invert_inertia_3x3_sheet_Jinv_02_7",
+                    "targetPortIndex": 2,
+                    "routing": {
+                      "midpointOffset": -131
+                    }
+                  },
+                  {
+                    "id": "w_invert_inertia_3x3_sheet_26",
+                    "sourceBlockId": "invert_inertia_3x3_sheet_J_Elems_2",
+                    "sourcePortIndex": 4,
+                    "targetBlockId": "invert_inertia_3x3_sheet_Jinv_02_7",
+                    "targetPortIndex": 3,
+                    "routing": {
+                      "midpointOffset": -211
+                    }
+                  },
+                  {
+                    "id": "w_invert_inertia_3x3_sheet_27",
+                    "sourceBlockId": "invert_inertia_3x3_sheet_DetJ_3",
+                    "sourcePortIndex": 0,
+                    "targetBlockId": "invert_inertia_3x3_sheet_Jinv_02_7",
+                    "targetPortIndex": 4,
+                    "routing": {
+                      "midpointOffset": 5
+                    }
+                  },
+                  {
+                    "id": "w_invert_inertia_3x3_sheet_28",
+                    "sourceBlockId": "invert_inertia_3x3_sheet_Jinv_02_7",
+                    "sourcePortIndex": 0,
+                    "targetBlockId": "invert_inertia_3x3_sheet_J_inv_mux_4",
+                    "targetPortIndex": 2,
+                    "routing": {
+                      "midpointOffset": 15
+                    }
+                  },
+                  {
+                    "id": "w_invert_inertia_3x3_sheet_29",
+                    "sourceBlockId": "invert_inertia_3x3_sheet_J_Elems_2",
+                    "sourcePortIndex": 5,
+                    "targetBlockId": "invert_inertia_3x3_sheet_Jinv_10_8",
+                    "targetPortIndex": 0,
+                    "routing": {
+                      "midpointOffset": -191
+                    }
+                  },
+                  {
+                    "id": "w_invert_inertia_3x3_sheet_30",
+                    "sourceBlockId": "invert_inertia_3x3_sheet_J_Elems_2",
+                    "sourcePortIndex": 6,
+                    "targetBlockId": "invert_inertia_3x3_sheet_Jinv_10_8",
+                    "targetPortIndex": 1,
+                    "routing": {
+                      "midpointOffset": -161
+                    }
+                  },
+                  {
+                    "id": "w_invert_inertia_3x3_sheet_31",
+                    "sourceBlockId": "invert_inertia_3x3_sheet_J_Elems_2",
+                    "sourcePortIndex": 3,
+                    "targetBlockId": "invert_inertia_3x3_sheet_Jinv_10_8",
+                    "targetPortIndex": 2,
+                    "routing": {
+                      "midpointOffset": -181
+                    }
+                  },
+                  {
+                    "id": "w_invert_inertia_3x3_sheet_32",
+                    "sourceBlockId": "invert_inertia_3x3_sheet_J_Elems_2",
+                    "sourcePortIndex": 8,
+                    "targetBlockId": "invert_inertia_3x3_sheet_Jinv_10_8",
+                    "targetPortIndex": 3,
+                    "routing": {
+                      "midpointOffset": -151
+                    }
+                  },
+                  {
+                    "id": "w_invert_inertia_3x3_sheet_33",
+                    "sourceBlockId": "invert_inertia_3x3_sheet_DetJ_3",
+                    "sourcePortIndex": 0,
+                    "targetBlockId": "invert_inertia_3x3_sheet_Jinv_10_8",
+                    "targetPortIndex": 4,
+                    "routing": {
+                      "midpointOffset": -5
+                    }
+                  },
+                  {
+                    "id": "w_invert_inertia_3x3_sheet_34",
+                    "sourceBlockId": "invert_inertia_3x3_sheet_Jinv_10_8",
+                    "sourcePortIndex": 0,
+                    "targetBlockId": "invert_inertia_3x3_sheet_J_inv_mux_4",
+                    "targetPortIndex": 3,
+                    "routing": {
+                      "midpointOffset": -5
+                    }
+                  },
+                  {
+                    "id": "w_invert_inertia_3x3_sheet_35",
+                    "sourceBlockId": "invert_inertia_3x3_sheet_J_Elems_2",
+                    "sourcePortIndex": 0,
+                    "targetBlockId": "invert_inertia_3x3_sheet_Jinv_11_9",
+                    "targetPortIndex": 0,
+                    "routing": {
+                      "waypoints": [
+                        {
+                          "x": 378,
+                          "y": 287.5
+                        },
+                        {
+                          "x": 378,
+                          "y": 234
+                        },
+                        {
+                          "x": 770,
+                          "y": 234
+                        },
+                        {
+                          "x": 770,
+                          "y": 417
+                        }
+                      ]
+                    }
+                  },
+                  {
+                    "id": "w_invert_inertia_3x3_sheet_36",
+                    "sourceBlockId": "invert_inertia_3x3_sheet_J_Elems_2",
+                    "sourcePortIndex": 8,
+                    "targetBlockId": "invert_inertia_3x3_sheet_Jinv_11_9",
+                    "targetPortIndex": 1,
+                    "routing": {
+                      "waypoints": [
+                        {
+                          "x": 398,
+                          "y": 447.5
+                        },
+                        {
+                          "x": 398,
+                          "y": 245
+                        },
+                        {
+                          "x": 740,
+                          "y": 245
+                        },
+                        {
+                          "x": 740,
+                          "y": 437
+                        }
+                      ]
+                    }
+                  },
+                  {
+                    "id": "w_invert_inertia_3x3_sheet_37",
+                    "sourceBlockId": "invert_inertia_3x3_sheet_J_Elems_2",
+                    "sourcePortIndex": 2,
+                    "targetBlockId": "invert_inertia_3x3_sheet_Jinv_11_9",
+                    "targetPortIndex": 2,
+                    "routing": {
+                      "waypoints": [
+                        {
+                          "x": 408,
+                          "y": 327.5
+                        },
+                        {
+                          "x": 408,
+                          "y": 256
+                        },
+                        {
+                          "x": 760,
+                          "y": 256
+                        },
+                        {
+                          "x": 760,
+                          "y": 457
+                        }
+                      ]
+                    }
+                  },
+                  {
+                    "id": "w_invert_inertia_3x3_sheet_38",
+                    "sourceBlockId": "invert_inertia_3x3_sheet_J_Elems_2",
+                    "sourcePortIndex": 6,
+                    "targetBlockId": "invert_inertia_3x3_sheet_Jinv_11_9",
+                    "targetPortIndex": 3,
+                    "routing": {
+                      "midpointOffset": -161
+                    }
+                  },
+                  {
+                    "id": "w_invert_inertia_3x3_sheet_39",
+                    "sourceBlockId": "invert_inertia_3x3_sheet_DetJ_3",
+                    "sourcePortIndex": 0,
+                    "targetBlockId": "invert_inertia_3x3_sheet_Jinv_11_9",
+                    "targetPortIndex": 4,
+                    "routing": {
+                      "midpointOffset": -5
+                    }
+                  },
+                  {
+                    "id": "w_invert_inertia_3x3_sheet_40",
+                    "sourceBlockId": "invert_inertia_3x3_sheet_Jinv_11_9",
+                    "sourcePortIndex": 0,
+                    "targetBlockId": "invert_inertia_3x3_sheet_J_inv_mux_4",
+                    "targetPortIndex": 4,
+                    "routing": {
+                      "midpointOffset": -15
+                    }
+                  },
+                  {
+                    "id": "w_invert_inertia_3x3_sheet_41",
+                    "sourceBlockId": "invert_inertia_3x3_sheet_J_Elems_2",
+                    "sourcePortIndex": 2,
+                    "targetBlockId": "invert_inertia_3x3_sheet_Jinv_12_10",
+                    "targetPortIndex": 0,
+                    "routing": {
+                      "midpointOffset": -131
+                    }
+                  },
+                  {
+                    "id": "w_invert_inertia_3x3_sheet_42",
+                    "sourceBlockId": "invert_inertia_3x3_sheet_J_Elems_2",
+                    "sourcePortIndex": 3,
+                    "targetBlockId": "invert_inertia_3x3_sheet_Jinv_12_10",
+                    "targetPortIndex": 1,
+                    "routing": {
+                      "midpointOffset": -171
+                    }
+                  },
+                  {
+                    "id": "w_invert_inertia_3x3_sheet_43",
+                    "sourceBlockId": "invert_inertia_3x3_sheet_J_Elems_2",
+                    "sourcePortIndex": 0,
+                    "targetBlockId": "invert_inertia_3x3_sheet_Jinv_12_10",
+                    "targetPortIndex": 2,
+                    "routing": {
+                      "midpointOffset": -161
+                    }
+                  },
+                  {
+                    "id": "w_invert_inertia_3x3_sheet_44",
+                    "sourceBlockId": "invert_inertia_3x3_sheet_J_Elems_2",
+                    "sourcePortIndex": 5,
+                    "targetBlockId": "invert_inertia_3x3_sheet_Jinv_12_10",
+                    "targetPortIndex": 3,
+                    "routing": {
+                      "midpointOffset": -181
+                    }
+                  },
+                  {
+                    "id": "w_invert_inertia_3x3_sheet_45",
+                    "sourceBlockId": "invert_inertia_3x3_sheet_DetJ_3",
+                    "sourcePortIndex": 0,
+                    "targetBlockId": "invert_inertia_3x3_sheet_Jinv_12_10",
+                    "targetPortIndex": 4,
+                    "routing": {
+                      "midpointOffset": 5
+                    }
+                  },
+                  {
+                    "id": "w_invert_inertia_3x3_sheet_46",
+                    "sourceBlockId": "invert_inertia_3x3_sheet_Jinv_12_10",
+                    "sourcePortIndex": 0,
+                    "targetBlockId": "invert_inertia_3x3_sheet_J_inv_mux_4",
+                    "targetPortIndex": 5,
+                    "routing": {
+                      "midpointOffset": -15
+                    }
+                  },
+                  {
+                    "id": "w_invert_inertia_3x3_sheet_47",
+                    "sourceBlockId": "invert_inertia_3x3_sheet_J_Elems_2",
+                    "sourcePortIndex": 3,
+                    "targetBlockId": "invert_inertia_3x3_sheet_Jinv_20_11",
+                    "targetPortIndex": 0,
+                    "routing": {
+                      "midpointOffset": -171
+                    }
+                  },
+                  {
+                    "id": "w_invert_inertia_3x3_sheet_48",
+                    "sourceBlockId": "invert_inertia_3x3_sheet_J_Elems_2",
+                    "sourcePortIndex": 7,
+                    "targetBlockId": "invert_inertia_3x3_sheet_Jinv_20_11",
+                    "targetPortIndex": 1,
+                    "routing": {
+                      "midpointOffset": -201
+                    }
+                  },
+                  {
+                    "id": "w_invert_inertia_3x3_sheet_49",
+                    "sourceBlockId": "invert_inertia_3x3_sheet_J_Elems_2",
+                    "sourcePortIndex": 4,
+                    "targetBlockId": "invert_inertia_3x3_sheet_Jinv_20_11",
+                    "targetPortIndex": 2,
+                    "routing": {
+                      "midpointOffset": -211
+                    }
+                  },
+                  {
+                    "id": "w_invert_inertia_3x3_sheet_50",
+                    "sourceBlockId": "invert_inertia_3x3_sheet_J_Elems_2",
+                    "sourcePortIndex": 6,
+                    "targetBlockId": "invert_inertia_3x3_sheet_Jinv_20_11",
+                    "targetPortIndex": 3,
+                    "routing": {
+                      "midpointOffset": -151
+                    }
+                  },
+                  {
+                    "id": "w_invert_inertia_3x3_sheet_51",
+                    "sourceBlockId": "invert_inertia_3x3_sheet_DetJ_3",
+                    "sourcePortIndex": 0,
+                    "targetBlockId": "invert_inertia_3x3_sheet_Jinv_20_11",
+                    "targetPortIndex": 4,
+                    "routing": {
+                      "midpointOffset": 5
+                    }
+                  },
+                  {
+                    "id": "w_invert_inertia_3x3_sheet_52",
+                    "sourceBlockId": "invert_inertia_3x3_sheet_Jinv_20_11",
+                    "sourcePortIndex": 0,
+                    "targetBlockId": "invert_inertia_3x3_sheet_J_inv_mux_4",
+                    "targetPortIndex": 6,
+                    "routing": {
+                      "midpointOffset": -25
+                    }
+                  },
+                  {
+                    "id": "w_invert_inertia_3x3_sheet_53",
+                    "sourceBlockId": "invert_inertia_3x3_sheet_J_Elems_2",
+                    "sourcePortIndex": 1,
+                    "targetBlockId": "invert_inertia_3x3_sheet_Jinv_21_12",
+                    "targetPortIndex": 0,
+                    "routing": {
+                      "midpointOffset": -191
+                    }
+                  },
+                  {
+                    "id": "w_invert_inertia_3x3_sheet_54",
+                    "sourceBlockId": "invert_inertia_3x3_sheet_J_Elems_2",
+                    "sourcePortIndex": 6,
+                    "targetBlockId": "invert_inertia_3x3_sheet_Jinv_21_12",
+                    "targetPortIndex": 1,
+                    "routing": {
+                      "midpointOffset": -151
+                    }
+                  },
+                  {
+                    "id": "w_invert_inertia_3x3_sheet_55",
+                    "sourceBlockId": "invert_inertia_3x3_sheet_J_Elems_2",
+                    "sourcePortIndex": 0,
+                    "targetBlockId": "invert_inertia_3x3_sheet_Jinv_21_12",
+                    "targetPortIndex": 2,
+                    "routing": {
+                      "midpointOffset": -161
+                    }
+                  },
+                  {
+                    "id": "w_invert_inertia_3x3_sheet_56",
+                    "sourceBlockId": "invert_inertia_3x3_sheet_J_Elems_2",
+                    "sourcePortIndex": 7,
+                    "targetBlockId": "invert_inertia_3x3_sheet_Jinv_21_12",
+                    "targetPortIndex": 3,
+                    "routing": {
+                      "midpointOffset": -201
+                    }
+                  },
+                  {
+                    "id": "w_invert_inertia_3x3_sheet_57",
+                    "sourceBlockId": "invert_inertia_3x3_sheet_DetJ_3",
+                    "sourcePortIndex": 0,
+                    "targetBlockId": "invert_inertia_3x3_sheet_Jinv_21_12",
+                    "targetPortIndex": 4,
+                    "routing": {
+                      "midpointOffset": 5
+                    }
+                  },
+                  {
+                    "id": "w_invert_inertia_3x3_sheet_58",
+                    "sourceBlockId": "invert_inertia_3x3_sheet_Jinv_21_12",
+                    "sourcePortIndex": 0,
+                    "targetBlockId": "invert_inertia_3x3_sheet_J_inv_mux_4",
+                    "targetPortIndex": 7,
+                    "routing": {
+                      "midpointOffset": -35
+                    }
+                  },
+                  {
+                    "id": "w_invert_inertia_3x3_sheet_59",
+                    "sourceBlockId": "invert_inertia_3x3_sheet_J_Elems_2",
+                    "sourcePortIndex": 0,
+                    "targetBlockId": "invert_inertia_3x3_sheet_Jinv_22_13",
+                    "targetPortIndex": 0,
+                    "routing": {
+                      "midpointOffset": -161
+                    }
+                  },
+                  {
+                    "id": "w_invert_inertia_3x3_sheet_60",
+                    "sourceBlockId": "invert_inertia_3x3_sheet_J_Elems_2",
+                    "sourcePortIndex": 4,
+                    "targetBlockId": "invert_inertia_3x3_sheet_Jinv_22_13",
+                    "targetPortIndex": 1,
+                    "routing": {
+                      "midpointOffset": -211
+                    }
+                  },
+                  {
+                    "id": "w_invert_inertia_3x3_sheet_61",
+                    "sourceBlockId": "invert_inertia_3x3_sheet_J_Elems_2",
+                    "sourcePortIndex": 1,
+                    "targetBlockId": "invert_inertia_3x3_sheet_Jinv_22_13",
+                    "targetPortIndex": 2,
+                    "routing": {
+                      "midpointOffset": -191
+                    }
+                  },
+                  {
+                    "id": "w_invert_inertia_3x3_sheet_62",
+                    "sourceBlockId": "invert_inertia_3x3_sheet_J_Elems_2",
+                    "sourcePortIndex": 3,
+                    "targetBlockId": "invert_inertia_3x3_sheet_Jinv_22_13",
+                    "targetPortIndex": 3,
+                    "routing": {
+                      "midpointOffset": -171
+                    }
+                  },
+                  {
+                    "id": "w_invert_inertia_3x3_sheet_63",
+                    "sourceBlockId": "invert_inertia_3x3_sheet_DetJ_3",
+                    "sourcePortIndex": 0,
+                    "targetBlockId": "invert_inertia_3x3_sheet_Jinv_22_13",
+                    "targetPortIndex": 4,
+                    "routing": {
+                      "midpointOffset": 5
+                    }
+                  },
+                  {
+                    "id": "w_invert_inertia_3x3_sheet_64",
+                    "sourceBlockId": "invert_inertia_3x3_sheet_Jinv_22_13",
+                    "sourcePortIndex": 0,
+                    "targetBlockId": "invert_inertia_3x3_sheet_J_inv_mux_4",
+                    "targetPortIndex": 8
+                  },
+                  {
+                    "id": "w_invert_inertia_3x3_sheet_65",
+                    "sourceBlockId": "invert_inertia_3x3_sheet_J_inv_mux_4",
+                    "sourcePortIndex": 0,
+                    "targetBlockId": "invert_inertia_3x3_sheet_J_inv_14",
+                    "targetPortIndex": 0
+                  }
+                ],
+                "extents": {
+                  "width": 1400,
+                  "height": 900
+                }
+              }
+            ]
+          }
+        },
+        {
+          "id": "rigid_body_6dof_main_OmegaDot_radps2_25",
+          "type": "matrix_multiply",
+          "name": "OmegaDot_radps2",
+          "position": {
+            "x": 496,
+            "y": 321.5
+          },
+          "parameters": {}
+        },
+        {
+          "id": "rigid_body_6dof_main_PQR_radps_26",
+          "type": "demux",
+          "name": "PQR_radps",
+          "position": {
+            "x": 1182,
+            "y": 371
+          },
+          "parameters": {
+            "outputCount": 3,
+            "inputDimensions": [
+              3
+            ]
+          }
+        },
+        {
+          "id": "rigid_body_6dof_main_q_dot_kin_27",
+          "type": "body2quaternion_rates",
+          "name": "q_dot_kin",
+          "position": {
+            "x": 1360,
+            "y": 351
+          },
+          "parameters": {}
+        },
+        {
+          "id": "rigid_body_6dof_main_q_norm_err_28",
+          "type": "sum",
+          "name": "q_norm_err",
+          "position": {
+            "x": 2026,
+            "y": 327
+          },
+          "parameters": {
+            "numInputs": 2,
+            "signs": "+-"
+          }
+        },
+        {
+          "id": "rigid_body_6dof_main_q_norm_corr_29",
+          "type": "scale",
+          "name": "q_norm_corr",
+          "position": {
+            "x": 2138,
+            "y": 327
+          },
+          "parameters": {
+            "gain": "q_norm_gain"
+          }
+        },
+        {
+          "id": "rigid_body_6dof_main_q_dot_total_30",
+          "type": "sum",
+          "name": "q_dot_total",
+          "position": {
+            "x": 1538,
+            "y": 379.6666666666667
+          },
+          "parameters": {
+            "numInputs": 2,
+            "signs": "++"
+          }
+        },
+        {
+          "id": "rigid_body_6dof_main_pos_ned_m_31",
+          "type": "output_port",
+          "name": "pos_ned_m",
+          "position": {
+            "x": 3020,
+            "y": 617.5
+          },
+          "parameters": {
+            "portName": "pos_ned_m"
+          }
+        },
+        {
+          "id": "rigid_body_6dof_main_vel_ned_mps_32",
+          "type": "output_port",
+          "name": "vel_ned_mps",
+          "position": {
+            "x": 2738,
+            "y": 588.3333333333334
+          },
+          "parameters": {
+            "portName": "vel_ned_mps"
+          }
+        },
+        {
+          "id": "rigid_body_6dof_main_vel_body_mps_33",
+          "type": "output_port",
+          "name": "vel_body_mps",
+          "position": {
+            "x": 3030,
+            "y": 220.5
+          },
+          "parameters": {
+            "portName": "vel_body_mps"
+          }
+        },
+        {
+          "id": "rigid_body_6dof_main_accel_body_mps2_34",
+          "type": "output_port",
+          "name": "accel_body_mps2",
+          "position": {
+            "x": 2190,
+            "y": 518.6666666666667
+          },
+          "parameters": {
+            "portName": "accel_body_mps2"
+          }
+        },
+        {
+          "id": "rigid_body_6dof_main_quat_nb_35",
+          "type": "output_port",
+          "name": "quat_nb",
+          "position": {
+            "x": 1884,
+            "y": 195.5
+          },
+          "parameters": {
+            "portName": "quat_nb"
+          }
+        },
+        {
+          "id": "rigid_body_6dof_main_dcm_nb_36",
+          "type": "output_port",
+          "name": "dcm_nb",
+          "position": {
+            "x": 2138,
+            "y": 224.5
+          },
+          "parameters": {
+            "portName": "dcm_nb"
+          }
+        },
+        {
+          "id": "rigid_body_6dof_main_omega_body_radps_37",
+          "type": "output_port",
+          "name": "omega_body_radps",
+          "position": {
+            "x": 972,
+            "y": 359.5
+          },
+          "parameters": {
+            "portName": "omega_body_radps"
+          }
+        },
+        {
+          "id": "rigid_body_6dof_main_omega_dot_body_radps2_38",
+          "type": "output_port",
+          "name": "omega_dot_body_radps2",
+          "position": {
+            "x": 618,
+            "y": 331
+          },
+          "parameters": {
+            "portName": "omega_dot_body_radps2"
+          }
+        }
+      ],
+      "connections": [
+        {
+          "id": "w_rigid_body_6dof_main_1",
+          "sourceBlockId": "rigid_body_6dof_main_q_state_4",
+          "sourcePortIndex": 0,
+          "targetBlockId": "rigid_body_6dof_main_QuatNorm_5",
+          "targetPortIndex": 0
+        },
+        {
+          "id": "w_rigid_body_6dof_main_2",
+          "sourceBlockId": "rigid_body_6dof_main_QuatNorm_5",
+          "sourcePortIndex": 0,
+          "targetBlockId": "rigid_body_6dof_main_QuatSafeNorm_6",
+          "targetPortIndex": 0
+        },
+        {
+          "id": "w_rigid_body_6dof_main_3",
+          "sourceBlockId": "rigid_body_6dof_main_q_state_4",
+          "sourcePortIndex": 0,
+          "targetBlockId": "rigid_body_6dof_main_QuatUnit_7",
+          "targetPortIndex": 0,
+          "routing": {
+            "midpointOffset": -5
+          }
+        },
+        {
+          "id": "w_rigid_body_6dof_main_4",
+          "sourceBlockId": "rigid_body_6dof_main_QuatSafeNorm_6",
+          "sourcePortIndex": 0,
+          "targetBlockId": "rigid_body_6dof_main_QuatUnit_7",
+          "targetPortIndex": 1,
+          "routing": {
+            "waypoints": [
+              {
+                "x": 2133,
+                "y": 454
+              },
+              {
+                "x": 2133,
+                "y": 401.5
+              },
+              {
+                "x": 1756,
+                "y": 401.5
+              },
+              {
+                "x": 1756,
+                "y": 228.66666666666666
+              }
+            ]
+          }
+        },
+        {
+          "id": "w_rigid_body_6dof_main_5",
+          "sourceBlockId": "rigid_body_6dof_main_QuatUnit_7",
+          "sourcePortIndex": 0,
+          "targetBlockId": "rigid_body_6dof_main_QuatUnitMag_8",
+          "targetPortIndex": 0,
+          "routing": {
+            "waypoints": [
+              {
+                "x": 1874,
+                "y": 218
+              },
+              {
+                "x": 1874,
+                "y": 246.5
+              },
+              {
+                "x": 2010,
+                "y": 246.5
+              },
+              {
+                "x": 2010,
+                "y": 160
+              }
+            ]
+          }
+        },
+        {
+          "id": "w_rigid_body_6dof_main_6",
+          "sourceBlockId": "rigid_body_6dof_main_QuatUnitMag_8",
+          "sourcePortIndex": 0,
+          "targetBlockId": "rigid_body_6dof_main_UnitQuatNorm_9",
+          "targetPortIndex": 0
+        },
+        {
+          "id": "w_rigid_body_6dof_main_7",
+          "sourceBlockId": "rigid_body_6dof_main_QuatUnit_7",
+          "sourcePortIndex": 0,
+          "targetBlockId": "rigid_body_6dof_main_C_bn_10",
+          "targetPortIndex": 0,
+          "routing": {
+            "midpointOffset": -65
+          }
+        },
+        {
+          "id": "w_rigid_body_6dof_main_8",
+          "sourceBlockId": "rigid_body_6dof_main_C_bn_10",
+          "sourcePortIndex": 0,
+          "targetBlockId": "rigid_body_6dof_main_C_nb_11",
+          "targetPortIndex": 0,
+          "routing": {
+            "midpointOffset": -65
+          }
+        },
+        {
+          "id": "w_rigid_body_6dof_main_9",
+          "sourceBlockId": "rigid_body_6dof_main_force_body_N_1",
+          "sourcePortIndex": 0,
+          "targetBlockId": "rigid_body_6dof_main_AccelBody_mps2_13",
+          "targetPortIndex": 0
+        },
+        {
+          "id": "w_rigid_body_6dof_main_10",
+          "sourceBlockId": "rigid_body_6dof_main_Mass_kg_12",
+          "sourcePortIndex": 0,
+          "targetBlockId": "rigid_body_6dof_main_AccelBody_mps2_13",
+          "targetPortIndex": 1
+        },
+        {
+          "id": "w_rigid_body_6dof_main_11",
+          "sourceBlockId": "rigid_body_6dof_main_C_nb_11",
+          "sourcePortIndex": 0,
+          "targetBlockId": "rigid_body_6dof_main_AccelForceNED_mps2_14",
+          "targetPortIndex": 0
+        },
+        {
+          "id": "w_rigid_body_6dof_main_12",
+          "sourceBlockId": "rigid_body_6dof_main_AccelBody_mps2_13",
+          "sourcePortIndex": 0,
+          "targetBlockId": "rigid_body_6dof_main_AccelForceNED_mps2_14",
+          "targetPortIndex": 1,
+          "routing": {
+            "midpointOffset": -95
+          }
+        },
+        {
+          "id": "w_rigid_body_6dof_main_13",
+          "sourceBlockId": "rigid_body_6dof_main_AccelForceNED_mps2_14",
+          "sourcePortIndex": 0,
+          "targetBlockId": "rigid_body_6dof_main_AccelNED_mps2_15",
+          "targetPortIndex": 0
+        },
+        {
+          "id": "w_rigid_body_6dof_main_14",
+          "sourceBlockId": "rigid_body_6dof_main_gravity_ned_mps2_3",
+          "sourcePortIndex": 0,
+          "targetBlockId": "rigid_body_6dof_main_AccelNED_mps2_15",
+          "targetPortIndex": 1
+        },
+        {
+          "id": "w_rigid_body_6dof_main_15",
+          "sourceBlockId": "rigid_body_6dof_main_AccelNED_mps2_15",
+          "sourcePortIndex": 0,
+          "targetBlockId": "rigid_body_6dof_main_vel_ned_mps_16",
+          "targetPortIndex": 0
+        },
+        {
+          "id": "w_rigid_body_6dof_main_16",
+          "sourceBlockId": "rigid_body_6dof_main_vel_ned_mps_16",
+          "sourcePortIndex": 0,
+          "targetBlockId": "rigid_body_6dof_main_pos_ned_m_17",
+          "targetPortIndex": 0,
+          "routing": {
+            "midpointOffset": -79
+          }
+        },
+        {
+          "id": "w_rigid_body_6dof_main_17",
+          "sourceBlockId": "rigid_body_6dof_main_C_bn_10",
+          "sourcePortIndex": 0,
+          "targetBlockId": "rigid_body_6dof_main_VelBody_mps_18",
+          "targetPortIndex": 0,
+          "routing": {
+            "waypoints": [
+              {
+                "x": 2128,
+                "y": 247
+              },
+              {
+                "x": 2128,
+                "y": 275.5
+              },
+              {
+                "x": 2264,
+                "y": 275.5
+              },
+              {
+                "x": 2264,
+                "y": 232.33333333333334
+              }
+            ]
+          }
+        },
+        {
+          "id": "w_rigid_body_6dof_main_18",
+          "sourceBlockId": "rigid_body_6dof_main_vel_ned_mps_16",
+          "sourcePortIndex": 0,
+          "targetBlockId": "rigid_body_6dof_main_VelBody_mps_18",
+          "targetPortIndex": 1,
+          "routing": {
+            "waypoints": [
+              {
+                "x": 2728,
+                "y": 610.8333333333334
+              },
+              {
+                "x": 2728,
+                "y": 639.5
+              },
+              {
+                "x": 2892,
+                "y": 639.5
+              },
+              {
+                "x": 2892,
+                "y": 253.66666666666666
+              }
+            ]
+          }
+        },
+        {
+          "id": "w_rigid_body_6dof_main_19",
+          "sourceBlockId": "rigid_body_6dof_main_Inertia_kgm2_20",
+          "sourcePortIndex": 0,
+          "targetBlockId": "rigid_body_6dof_main_H_body_Nms_21",
+          "targetPortIndex": 0
+        },
+        {
+          "id": "w_rigid_body_6dof_main_20",
+          "sourceBlockId": "rigid_body_6dof_main_omega_body_radps_19",
+          "sourcePortIndex": 0,
+          "targetBlockId": "rigid_body_6dof_main_H_body_Nms_21",
+          "targetPortIndex": 1,
+          "routing": {
+            "waypoints": [
+              {
+                "x": 962,
+                "y": 382
+              },
+              {
+                "x": 962,
+                "y": 410.5
+              },
+              {
+                "x": 1166,
+                "y": 410.5
+              },
+              {
+                "x": 1166,
+                "y": 146.5
+              },
+              {
+                "x": 196,
+                "y": 146.5
+              },
+              {
+                "x": 196,
+                "y": 291.33333333333337
+              }
+            ]
+          }
+        },
+        {
+          "id": "w_rigid_body_6dof_main_21",
+          "sourceBlockId": "rigid_body_6dof_main_omega_body_radps_19",
+          "sourcePortIndex": 0,
+          "targetBlockId": "rigid_body_6dof_main_GyroTorque_Nm_22",
+          "targetPortIndex": 0,
+          "routing": {
+            "waypoints": [
+              {
+                "x": 962,
+                "y": 382
+              },
+              {
+                "x": 962,
+                "y": 410.5
+              },
+              {
+                "x": 1166,
+                "y": 410.5
+              },
+              {
+                "x": 1166,
+                "y": 436
+              },
+              {
+                "x": 480,
+                "y": 436
+              },
+              {
+                "x": 480,
+                "y": 467.3333333333333
+              }
+            ]
+          }
+        },
+        {
+          "id": "w_rigid_body_6dof_main_22",
+          "sourceBlockId": "rigid_body_6dof_main_H_body_Nms_21",
+          "sourcePortIndex": 0,
+          "targetBlockId": "rigid_body_6dof_main_GyroTorque_Nm_22",
+          "targetPortIndex": 1,
+          "routing": {
+            "midpointOffset": -5
+          }
+        },
+        {
+          "id": "w_rigid_body_6dof_main_23",
+          "sourceBlockId": "rigid_body_6dof_main_moment_body_Nm_2",
+          "sourcePortIndex": 0,
+          "targetBlockId": "rigid_body_6dof_main_M_net_Nm_23",
+          "targetPortIndex": 0
+        },
+        {
+          "id": "w_rigid_body_6dof_main_24",
+          "sourceBlockId": "rigid_body_6dof_main_GyroTorque_Nm_22",
+          "sourcePortIndex": 0,
+          "targetBlockId": "rigid_body_6dof_main_M_net_Nm_23",
+          "targetPortIndex": 1,
+          "routing": {
+            "waypoints": [
+              {
+                "x": 592,
+                "y": 478
+              },
+              {
+                "x": 592,
+                "y": 520
+              },
+              {
+                "x": 358,
+                "y": 520
+              },
+              {
+                "x": 358,
+                "y": 374.83333333333337
+              }
+            ]
+          }
+        },
+        {
+          "id": "w_rigid_body_6dof_main_25",
+          "sourceBlockId": "rigid_body_6dof_main_Inertia_kgm2_20",
+          "sourcePortIndex": 0,
+          "targetBlockId": "rb_invert_inertia",
+          "targetPortIndex": 0,
+          "routing": {
+            "midpointOffset": -14
+          }
+        },
+        {
+          "id": "w_rigid_body_6dof_main_26",
+          "sourceBlockId": "rb_invert_inertia",
+          "sourcePortIndex": 0,
+          "targetBlockId": "rigid_body_6dof_main_OmegaDot_radps2_25",
+          "targetPortIndex": 0,
+          "routing": {
+            "midpointOffset": 14
+          }
+        },
+        {
+          "id": "w_rigid_body_6dof_main_27",
+          "sourceBlockId": "rigid_body_6dof_main_M_net_Nm_23",
+          "sourcePortIndex": 0,
+          "targetBlockId": "rigid_body_6dof_main_OmegaDot_radps2_25",
+          "targetPortIndex": 1
+        },
+        {
+          "id": "w_rigid_body_6dof_main_28",
+          "sourceBlockId": "rigid_body_6dof_main_OmegaDot_radps2_25",
+          "sourcePortIndex": 0,
+          "targetBlockId": "rigid_body_6dof_main_omega_body_radps_19",
+          "targetPortIndex": 0,
+          "routing": {
+            "midpointOffset": -115
+          }
+        },
+        {
+          "id": "w_rigid_body_6dof_main_29",
+          "sourceBlockId": "rigid_body_6dof_main_omega_body_radps_19",
+          "sourcePortIndex": 0,
+          "targetBlockId": "rigid_body_6dof_main_PQR_radps_26",
+          "targetPortIndex": 0,
+          "routing": {
+            "midpointOffset": -99
+          }
+        },
+        {
+          "id": "w_rigid_body_6dof_main_30",
+          "sourceBlockId": "rigid_body_6dof_main_QuatUnit_7",
+          "sourcePortIndex": 0,
+          "targetBlockId": "rigid_body_6dof_main_q_dot_kin_27",
+          "targetPortIndex": 0,
+          "routing": {
+            "waypoints": [
+              {
+                "x": 1874,
+                "y": 218
+              },
+              {
+                "x": 1874,
+                "y": 246.5
+              },
+              {
+                "x": 2010,
+                "y": 246.5
+              },
+              {
+                "x": 2010,
+                "y": 174
+              },
+              {
+                "x": 1278,
+                "y": 174
+              },
+              {
+                "x": 1278,
+                "y": 371
+              }
+            ]
+          }
+        },
+        {
+          "id": "w_rigid_body_6dof_main_31",
+          "sourceBlockId": "rigid_body_6dof_main_PQR_radps_26",
+          "sourcePortIndex": 0,
+          "targetBlockId": "rigid_body_6dof_main_q_dot_kin_27",
+          "targetPortIndex": 1
+        },
+        {
+          "id": "w_rigid_body_6dof_main_32",
+          "sourceBlockId": "rigid_body_6dof_main_PQR_radps_26",
+          "sourcePortIndex": 1,
+          "targetBlockId": "rigid_body_6dof_main_q_dot_kin_27",
+          "targetPortIndex": 2
+        },
+        {
+          "id": "w_rigid_body_6dof_main_33",
+          "sourceBlockId": "rigid_body_6dof_main_PQR_radps_26",
+          "sourcePortIndex": 2,
+          "targetBlockId": "rigid_body_6dof_main_q_dot_kin_27",
+          "targetPortIndex": 3
+        },
+        {
+          "id": "w_rigid_body_6dof_main_34",
+          "sourceBlockId": "rigid_body_6dof_main_QuatUnit_7",
+          "sourcePortIndex": 0,
+          "targetBlockId": "rigid_body_6dof_main_q_norm_err_28",
+          "targetPortIndex": 0,
+          "routing": {
+            "waypoints": [
+              {
+                "x": 1874,
+                "y": 218
+              },
+              {
+                "x": 1874,
+                "y": 246.5
+              },
+              {
+                "x": 2010,
+                "y": 246.5
+              },
+              {
+                "x": 2010,
+                "y": 348.3333333333333
+              }
+            ]
+          }
+        },
+        {
+          "id": "w_rigid_body_6dof_main_35",
+          "sourceBlockId": "rigid_body_6dof_main_q_state_4",
+          "sourcePortIndex": 0,
+          "targetBlockId": "rigid_body_6dof_main_q_norm_err_28",
+          "targetPortIndex": 1,
+          "routing": {
+            "midpointOffset": 132
+          }
+        },
+        {
+          "id": "w_rigid_body_6dof_main_36",
+          "sourceBlockId": "rigid_body_6dof_main_q_norm_err_28",
+          "sourcePortIndex": 0,
+          "targetBlockId": "rigid_body_6dof_main_q_norm_corr_29",
+          "targetPortIndex": 0
+        },
+        {
+          "id": "w_rigid_body_6dof_main_37",
+          "sourceBlockId": "rigid_body_6dof_main_q_dot_kin_27",
+          "sourcePortIndex": 0,
+          "targetBlockId": "rigid_body_6dof_main_q_dot_total_30",
+          "targetPortIndex": 0
+        },
+        {
+          "id": "w_rigid_body_6dof_main_38",
+          "sourceBlockId": "rigid_body_6dof_main_q_norm_corr_29",
+          "sourcePortIndex": 0,
+          "targetBlockId": "rigid_body_6dof_main_q_dot_total_30",
+          "targetPortIndex": 1,
+          "routing": {
+            "waypoints": [
+              {
+                "x": 2234,
+                "y": 359
+              },
+              {
+                "x": 2234,
+                "y": 496.5
+              },
+              {
+                "x": 1522,
+                "y": 496.5
+              },
+              {
+                "x": 1522,
+                "y": 422.33333333333337
+              }
+            ]
+          }
+        },
+        {
+          "id": "w_rigid_body_6dof_main_39",
+          "sourceBlockId": "rigid_body_6dof_main_q_dot_total_30",
+          "sourcePortIndex": 0,
+          "targetBlockId": "rigid_body_6dof_main_q_state_4",
+          "targetPortIndex": 0
+        },
+        {
+          "id": "w_rigid_body_6dof_main_40",
+          "sourceBlockId": "rigid_body_6dof_main_pos_ned_m_17",
+          "sourcePortIndex": 0,
+          "targetBlockId": "rigid_body_6dof_main_pos_ned_m_31",
+          "targetPortIndex": 0
+        },
+        {
+          "id": "w_rigid_body_6dof_main_41",
+          "sourceBlockId": "rigid_body_6dof_main_vel_ned_mps_16",
+          "sourcePortIndex": 0,
+          "targetBlockId": "rigid_body_6dof_main_vel_ned_mps_32",
+          "targetPortIndex": 0
+        },
+        {
+          "id": "w_rigid_body_6dof_main_42",
+          "sourceBlockId": "rigid_body_6dof_main_VelBody_mps_18",
+          "sourcePortIndex": 0,
+          "targetBlockId": "rigid_body_6dof_main_vel_body_mps_33",
+          "targetPortIndex": 0
+        },
+        {
+          "id": "w_rigid_body_6dof_main_43",
+          "sourceBlockId": "rigid_body_6dof_main_AccelBody_mps2_13",
+          "sourcePortIndex": 0,
+          "targetBlockId": "rigid_body_6dof_main_accel_body_mps2_34",
+          "targetPortIndex": 0
+        },
+        {
+          "id": "w_rigid_body_6dof_main_44",
+          "sourceBlockId": "rigid_body_6dof_main_QuatUnit_7",
+          "sourcePortIndex": 0,
+          "targetBlockId": "rigid_body_6dof_main_quat_nb_35",
+          "targetPortIndex": 0
+        },
+        {
+          "id": "w_rigid_body_6dof_main_45",
+          "sourceBlockId": "rigid_body_6dof_main_C_bn_10",
+          "sourcePortIndex": 0,
+          "targetBlockId": "rigid_body_6dof_main_dcm_nb_36",
+          "targetPortIndex": 0
+        },
+        {
+          "id": "w_rigid_body_6dof_main_46",
+          "sourceBlockId": "rigid_body_6dof_main_omega_body_radps_19",
+          "sourcePortIndex": 0,
+          "targetBlockId": "rigid_body_6dof_main_omega_body_radps_37",
+          "targetPortIndex": 0
+        },
+        {
+          "id": "w_rigid_body_6dof_main_47",
+          "sourceBlockId": "rigid_body_6dof_main_OmegaDot_radps2_25",
+          "sourcePortIndex": 0,
+          "targetBlockId": "rigid_body_6dof_main_omega_dot_body_radps2_38",
+          "targetPortIndex": 0
+        }
+      ],
+      "extents": {
+        "width": 1400,
+        "height": 900
+      }
+    }
+  ],
+  "tests": [
+    {
+      "id": "free_fall",
+      "name": "Ballistic Free Fall in NED Gravity",
+      "path": "tests/free_fall.json"
+    },
+    {
+      "id": "rotated_thrust",
+      "name": "Constant Body Thrust Under Rotated Attitude",
+      "path": "tests/rotated_thrust.json"
+    },
+    {
+      "id": "torque_free_conservation",
+      "name": "Torque-Free Asymmetric Rigid Body (Energy & Angular Momentum)",
+      "path": "tests/torque_free_conservation.json"
+    }
+  ]
+}

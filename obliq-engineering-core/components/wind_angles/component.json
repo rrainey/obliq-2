@@ -1,0 +1,459 @@
+{
+  "schemaVersion": "1.0",
+  "id": "wind_angles",
+  "name": "Wind Angles",
+  "version": "0.1.0",
+  "category": "Aerodynamics",
+  "icon": "α,β",
+  "description": "Computes ANSI/AIAA R-004-1992 angle of attack (alpha), sideslip (beta), true airspeed, and body air-relative velocity from NED DCM and NED velocity.",
+  "blockType": "subsystem",
+  "subsystemFunction": "sensor",
+  "inputPortSpecs": [
+    {
+      "name": "dcm_nb",
+      "dataType": "double[3][3]",
+      "unit": "1",
+      "description": "AIAA NED-to-Body DCM C_{B/N}"
+    },
+    {
+      "name": "vel_ned_mps",
+      "dataType": "double[3]",
+      "unit": "m/s",
+      "description": "Vehicle inertial/ground velocity in NED"
+    },
+    {
+      "name": "wind_ned_mps",
+      "dataType": "double[3]",
+      "unit": "m/s",
+      "defaultValue": "{0.0, 0.0, 0.0}",
+      "description": "Optional ambient air-mass velocity in NED (defaults to zero wind)"
+    }
+  ],
+  "outputPortSpecs": [
+    {
+      "name": "alpha_deg",
+      "dataType": "double",
+      "unit": "deg",
+      "description": "AIAA angle of attack in degrees"
+    },
+    {
+      "name": "beta_deg",
+      "dataType": "double",
+      "unit": "deg",
+      "description": "AIAA sideslip angle in degrees"
+    },
+    {
+      "name": "alpha_rad",
+      "dataType": "double",
+      "unit": "rad",
+      "description": "AIAA angle of attack in radians"
+    },
+    {
+      "name": "beta_rad",
+      "dataType": "double",
+      "unit": "rad",
+      "description": "AIAA sideslip angle in radians"
+    },
+    {
+      "name": "airspeed_mps",
+      "dataType": "double",
+      "unit": "m/s",
+      "description": "True airspeed magnitude V"
+    },
+    {
+      "name": "vel_body_mps",
+      "dataType": "double[3]",
+      "unit": "m/s",
+      "description": "Air-relative velocity [u, v, w]^T in body axes"
+    }
+  ],
+  "parameters": [
+    {
+      "name": "v_min_mps",
+      "dataType": "double",
+      "defaultValue": "1e-6"
+    }
+  ],
+  "dataStores": [],
+  "sheets": [
+    {
+      "id": "wind_angles_main",
+      "name": "Wind Angles",
+      "blocks": [
+        {
+          "id": "wind_angles_main_dcm_nb_1",
+          "type": "input_port",
+          "name": "dcm_nb",
+          "position": {
+            "x": 248,
+            "y": 317
+          },
+          "parameters": {
+            "portName": "dcm_nb",
+            "dataType": "double[3][3]"
+          }
+        },
+        {
+          "id": "wind_angles_main_vel_ned_mps_2",
+          "type": "input_port",
+          "name": "vel_ned_mps",
+          "position": {
+            "x": 108,
+            "y": 382
+          },
+          "parameters": {
+            "portName": "vel_ned_mps",
+            "dataType": "double[3]"
+          }
+        },
+        {
+          "id": "wind_angles_main_wind_ned_mps_3",
+          "type": "input_port",
+          "name": "wind_ned_mps",
+          "position": {
+            "x": 100,
+            "y": 447
+          },
+          "parameters": {
+            "portName": "wind_ned_mps",
+            "dataType": "double[3]",
+            "defaultValue": "{0.0, 0.0, 0.0}"
+          }
+        },
+        {
+          "id": "wind_angles_main_VelAirNED_4",
+          "type": "sum",
+          "name": "VelAirNED",
+          "position": {
+            "x": 268,
+            "y": 426.8333333333333
+          },
+          "parameters": {
+            "numInputs": 2,
+            "signs": "+-"
+          }
+        },
+        {
+          "id": "wind_angles_main_VelBody_5",
+          "type": "matrix_multiply",
+          "name": "VelBody",
+          "position": {
+            "x": 380,
+            "y": 416.16666666666663
+          },
+          "parameters": {}
+        },
+        {
+          "id": "wind_angles_main_Airspeed_6",
+          "type": "mag",
+          "name": "Airspeed",
+          "position": {
+            "x": 502,
+            "y": 416.16666666666663
+          },
+          "parameters": {}
+        },
+        {
+          "id": "wind_angles_main_UVW_7",
+          "type": "demux",
+          "name": "UVW",
+          "position": {
+            "x": 502,
+            "y": 247
+          },
+          "parameters": {
+            "outputCount": 3,
+            "inputDimensions": [
+              3
+            ]
+          }
+        },
+        {
+          "id": "wind_angles_main_AlphaRad_8",
+          "type": "evaluate",
+          "name": "AlphaRad",
+          "position": {
+            "x": 624,
+            "y": 267
+          },
+          "parameters": {
+            "numInputs": 3,
+            "expression": "in(2) >= v_min_mps ? atan2(in(1), in(0)) : 0.0"
+          }
+        },
+        {
+          "id": "wind_angles_main_BetaRad_9",
+          "type": "evaluate",
+          "name": "BetaRad",
+          "position": {
+            "x": 624,
+            "y": 405.49999999999994
+          },
+          "parameters": {
+            "numInputs": 2,
+            "expression": "in(1) >= v_min_mps ? asin(fmax(-1.0, fmin(1.0, in(0) / in(1)))) : 0.0"
+          }
+        },
+        {
+          "id": "wind_angles_main_AlphaDeg_10",
+          "type": "scale",
+          "name": "AlphaDeg",
+          "position": {
+            "x": 956,
+            "y": 210
+          },
+          "parameters": {
+            "gain": 57.29577951308232
+          }
+        },
+        {
+          "id": "wind_angles_main_BetaDeg_11",
+          "type": "scale",
+          "name": "BetaDeg",
+          "position": {
+            "x": 956,
+            "y": 340
+          },
+          "parameters": {
+            "gain": 57.29577951308232
+          }
+        },
+        {
+          "id": "wind_angles_main_alpha_deg_12",
+          "type": "output_port",
+          "name": "alpha_deg",
+          "position": {
+            "x": 1068,
+            "y": 219.5
+          },
+          "parameters": {
+            "portName": "alpha_deg"
+          }
+        },
+        {
+          "id": "wind_angles_main_beta_deg_13",
+          "type": "output_port",
+          "name": "beta_deg",
+          "position": {
+            "x": 1068,
+            "y": 349.5
+          },
+          "parameters": {
+            "portName": "beta_deg"
+          }
+        },
+        {
+          "id": "wind_angles_main_alpha_rad_14",
+          "type": "output_port",
+          "name": "alpha_rad",
+          "position": {
+            "x": 956,
+            "y": 284.5
+          },
+          "parameters": {
+            "portName": "alpha_rad"
+          }
+        },
+        {
+          "id": "wind_angles_main_beta_rad_15",
+          "type": "output_port",
+          "name": "beta_rad",
+          "position": {
+            "x": 956,
+            "y": 414.99999999999994
+          },
+          "parameters": {
+            "portName": "beta_rad"
+          }
+        },
+        {
+          "id": "wind_angles_main_airspeed_mps_16",
+          "type": "output_port",
+          "name": "airspeed_mps",
+          "position": {
+            "x": 624,
+            "y": 480
+          },
+          "parameters": {
+            "portName": "airspeed_mps"
+          }
+        },
+        {
+          "id": "wind_angles_main_vel_body_mps_17",
+          "type": "output_port",
+          "name": "vel_body_mps",
+          "position": {
+            "x": 502,
+            "y": 545
+          },
+          "parameters": {
+            "portName": "vel_body_mps"
+          }
+        }
+      ],
+      "connections": [
+        {
+          "id": "w_wind_angles_main_1",
+          "sourceBlockId": "wind_angles_main_vel_ned_mps_2",
+          "sourcePortIndex": 0,
+          "targetBlockId": "wind_angles_main_VelAirNED_4",
+          "targetPortIndex": 0
+        },
+        {
+          "id": "w_wind_angles_main_2",
+          "sourceBlockId": "wind_angles_main_wind_ned_mps_3",
+          "sourcePortIndex": 0,
+          "targetBlockId": "wind_angles_main_VelAirNED_4",
+          "targetPortIndex": 1
+        },
+        {
+          "id": "w_wind_angles_main_3",
+          "sourceBlockId": "wind_angles_main_dcm_nb_1",
+          "sourcePortIndex": 0,
+          "targetBlockId": "wind_angles_main_VelBody_5",
+          "targetPortIndex": 0
+        },
+        {
+          "id": "w_wind_angles_main_4",
+          "sourceBlockId": "wind_angles_main_VelAirNED_4",
+          "sourcePortIndex": 0,
+          "targetBlockId": "wind_angles_main_VelBody_5",
+          "targetPortIndex": 1
+        },
+        {
+          "id": "w_wind_angles_main_5",
+          "sourceBlockId": "wind_angles_main_VelBody_5",
+          "sourcePortIndex": 0,
+          "targetBlockId": "wind_angles_main_Airspeed_6",
+          "targetPortIndex": 0
+        },
+        {
+          "id": "w_wind_angles_main_6",
+          "sourceBlockId": "wind_angles_main_VelBody_5",
+          "sourcePortIndex": 0,
+          "targetBlockId": "wind_angles_main_UVW_7",
+          "targetPortIndex": 0
+        },
+        {
+          "id": "w_wind_angles_main_7",
+          "sourceBlockId": "wind_angles_main_UVW_7",
+          "sourcePortIndex": 0,
+          "targetBlockId": "wind_angles_main_AlphaRad_8",
+          "targetPortIndex": 0,
+          "routing": {
+            "midpointOffset": 5
+          }
+        },
+        {
+          "id": "w_wind_angles_main_8",
+          "sourceBlockId": "wind_angles_main_UVW_7",
+          "sourcePortIndex": 2,
+          "targetBlockId": "wind_angles_main_AlphaRad_8",
+          "targetPortIndex": 1
+        },
+        {
+          "id": "w_wind_angles_main_9",
+          "sourceBlockId": "wind_angles_main_Airspeed_6",
+          "sourcePortIndex": 0,
+          "targetBlockId": "wind_angles_main_AlphaRad_8",
+          "targetPortIndex": 2,
+          "routing": {
+            "midpointOffset": 5
+          }
+        },
+        {
+          "id": "w_wind_angles_main_10",
+          "sourceBlockId": "wind_angles_main_UVW_7",
+          "sourcePortIndex": 1,
+          "targetBlockId": "wind_angles_main_BetaRad_9",
+          "targetPortIndex": 0,
+          "routing": {
+            "midpointOffset": -5
+          }
+        },
+        {
+          "id": "w_wind_angles_main_11",
+          "sourceBlockId": "wind_angles_main_Airspeed_6",
+          "sourcePortIndex": 0,
+          "targetBlockId": "wind_angles_main_BetaRad_9",
+          "targetPortIndex": 1
+        },
+        {
+          "id": "w_wind_angles_main_12",
+          "sourceBlockId": "wind_angles_main_AlphaRad_8",
+          "sourcePortIndex": 0,
+          "targetBlockId": "wind_angles_main_AlphaDeg_10",
+          "targetPortIndex": 0
+        },
+        {
+          "id": "w_wind_angles_main_13",
+          "sourceBlockId": "wind_angles_main_BetaRad_9",
+          "sourcePortIndex": 0,
+          "targetBlockId": "wind_angles_main_BetaDeg_11",
+          "targetPortIndex": 0
+        },
+        {
+          "id": "w_wind_angles_main_14",
+          "sourceBlockId": "wind_angles_main_AlphaDeg_10",
+          "sourcePortIndex": 0,
+          "targetBlockId": "wind_angles_main_alpha_deg_12",
+          "targetPortIndex": 0
+        },
+        {
+          "id": "w_wind_angles_main_15",
+          "sourceBlockId": "wind_angles_main_BetaDeg_11",
+          "sourcePortIndex": 0,
+          "targetBlockId": "wind_angles_main_beta_deg_13",
+          "targetPortIndex": 0
+        },
+        {
+          "id": "w_wind_angles_main_16",
+          "sourceBlockId": "wind_angles_main_AlphaRad_8",
+          "sourcePortIndex": 0,
+          "targetBlockId": "wind_angles_main_alpha_rad_14",
+          "targetPortIndex": 0
+        },
+        {
+          "id": "w_wind_angles_main_17",
+          "sourceBlockId": "wind_angles_main_BetaRad_9",
+          "sourcePortIndex": 0,
+          "targetBlockId": "wind_angles_main_beta_rad_15",
+          "targetPortIndex": 0
+        },
+        {
+          "id": "w_wind_angles_main_18",
+          "sourceBlockId": "wind_angles_main_Airspeed_6",
+          "sourcePortIndex": 0,
+          "targetBlockId": "wind_angles_main_airspeed_mps_16",
+          "targetPortIndex": 0,
+          "routing": {
+            "midpointOffset": 5
+          }
+        },
+        {
+          "id": "w_wind_angles_main_19",
+          "sourceBlockId": "wind_angles_main_VelBody_5",
+          "sourcePortIndex": 0,
+          "targetBlockId": "wind_angles_main_vel_body_mps_17",
+          "targetPortIndex": 0
+        }
+      ],
+      "extents": {
+        "width": 1400,
+        "height": 900
+      }
+    }
+  ],
+  "tests": [
+    {
+      "id": "alpha_beta_cases",
+      "name": "Pure Pitch Alpha and Pure Yaw Beta",
+      "path": "tests/alpha_beta_cases.json"
+    },
+    {
+      "id": "crosswind_and_zero_airspeed",
+      "name": "3D Attitude with Crosswind and Zero-Airspeed Guard",
+      "path": "tests/crosswind_and_zero_airspeed.json"
+    }
+  ]
+}

@@ -1,0 +1,363 @@
+{
+  "version": "2.3",
+  "metadata": {
+    "created": "2026-12-15T00:00:00.000Z",
+    "description": "rigid_body_6dof_fixed: Torque-Free Conservation"
+  },
+  "libraries": [
+    {
+      "id": "obliq-engineering-core"
+    }
+  ],
+  "globalSettings": {
+    "simulationTimeStep": 0.005,
+    "simulationDuration": 4,
+    "integrationAlgorithm": "rk4",
+    "debugMath": false
+  },
+  "parameters": [],
+  "dataStores": [],
+  "sheets": [
+    {
+      "id": "main",
+      "name": "Main",
+      "blocks": [
+        {
+          "id": "main_ZeroVec_1",
+          "type": "source",
+          "name": "ZeroVec",
+          "position": {
+            "x": 100,
+            "y": 426
+          },
+          "parameters": {
+            "signalType": "constant",
+            "value": [
+              0,
+              0,
+              0
+            ],
+            "dataType": "double[3]"
+          }
+        },
+        {
+          "id": "main_RB_TorqueFree_2",
+          "type": "subsystem",
+          "name": "RB_TorqueFree",
+          "position": {
+            "x": 212,
+            "y": 422
+          },
+          "parameters": {
+            "codeGenStrategy": "segregated_atomic",
+            "showPortNames": true,
+            "externalRef": {
+              "kind": "library",
+              "libraryId": "obliq-engineering-core",
+              "componentId": "rigid_body_6dof_fixed",
+              "ref": "local"
+            },
+            "parameters": [
+              {
+                "name": "mass_kg",
+                "dataType": "double",
+                "defaultValue": "10.0"
+              },
+              {
+                "name": "J_kgm2",
+                "dataType": "double[3][3]",
+                "defaultValue": "{{2.0, 0.0, -0.3}, {0.0, 3.5, 0.0}, {-0.3, 0.0, 4.2}}"
+              },
+              {
+                "name": "omega0_body_radps",
+                "dataType": "double[3]",
+                "defaultValue": "{1.0, 2.0, 0.5}"
+              }
+            ]
+          }
+        },
+        {
+          "id": "main_J_Ref_3",
+          "type": "source",
+          "name": "J_Ref",
+          "position": {
+            "x": 432,
+            "y": 388.3333333333333
+          },
+          "parameters": {
+            "signalType": "constant",
+            "value": [
+              [
+                2,
+                0,
+                -0.3
+              ],
+              [
+                0,
+                3.5,
+                0
+              ],
+              [
+                -0.3,
+                0,
+                4.2
+              ]
+            ],
+            "dataType": "double[3][3]"
+          }
+        },
+        {
+          "id": "main_H_Body_4",
+          "type": "matrix_multiply",
+          "name": "H_Body",
+          "position": {
+            "x": 664,
+            "y": 415.3333333333333
+          },
+          "parameters": {}
+        },
+        {
+          "id": "main_OmegaDotH_5",
+          "type": "dot",
+          "name": "OmegaDotH",
+          "position": {
+            "x": 786,
+            "y": 237
+          },
+          "parameters": {}
+        },
+        {
+          "id": "main_KineticEnergy_J_6",
+          "type": "scale",
+          "name": "KineticEnergy_J",
+          "position": {
+            "x": 898,
+            "y": 237
+          },
+          "parameters": {
+            "gain": 0.5
+          }
+        },
+        {
+          "id": "main_ConservedKineticEnergy_7",
+          "type": "assert",
+          "name": "ConservedKineticEnergy",
+          "position": {
+            "x": 1010,
+            "y": 237
+          },
+          "parameters": {
+            "mode": "range",
+            "lower": 8.3749,
+            "upper": 8.3751,
+            "onFailure": "record"
+          }
+        },
+        {
+          "id": "main_C_nb_Ref_8",
+          "type": "transpose",
+          "name": "C_nb_Ref",
+          "position": {
+            "x": 422,
+            "y": 499
+          },
+          "parameters": {}
+        },
+        {
+          "id": "main_H_NED_9",
+          "type": "matrix_multiply",
+          "name": "H_NED",
+          "position": {
+            "x": 796,
+            "y": 404.66666666666663
+          },
+          "parameters": {}
+        },
+        {
+          "id": "main_H_NED_Elems_10",
+          "type": "demux",
+          "name": "H_NED_Elems",
+          "position": {
+            "x": 918,
+            "y": 396.66666666666663
+          },
+          "parameters": {
+            "outputCount": 3,
+            "inputDimensions": [
+              3
+            ]
+          }
+        },
+        {
+          "id": "main_Conserved_HN_x_11",
+          "type": "assert",
+          "name": "Conserved_HN_x",
+          "position": {
+            "x": 1030,
+            "y": 321
+          },
+          "parameters": {
+            "mode": "range",
+            "lower": 1.8499,
+            "upper": 1.8501,
+            "onFailure": "record"
+          }
+        },
+        {
+          "id": "main_Conserved_HN_y_12",
+          "type": "assert",
+          "name": "Conserved_HN_y",
+          "position": {
+            "x": 1030,
+            "y": 404.66666666666663
+          },
+          "parameters": {
+            "mode": "range",
+            "lower": 6.9999,
+            "upper": 7.0001,
+            "onFailure": "record"
+          }
+        },
+        {
+          "id": "main_Conserved_HN_z_13",
+          "type": "assert",
+          "name": "Conserved_HN_z",
+          "position": {
+            "x": 1030,
+            "y": 489
+          },
+          "parameters": {
+            "mode": "range",
+            "lower": 1.7999,
+            "upper": 1.8001,
+            "onFailure": "record"
+          }
+        }
+      ],
+      "connections": [
+        {
+          "id": "w_main_1",
+          "sourceBlockId": "main_ZeroVec_1",
+          "sourcePortIndex": 0,
+          "targetBlockId": "main_RB_TorqueFree_2",
+          "targetPortName": "force_body_N"
+        },
+        {
+          "id": "w_main_2",
+          "sourceBlockId": "main_ZeroVec_1",
+          "sourcePortIndex": 0,
+          "targetBlockId": "main_RB_TorqueFree_2",
+          "targetPortName": "moment_body_Nm"
+        },
+        {
+          "id": "w_main_3",
+          "sourceBlockId": "main_ZeroVec_1",
+          "sourcePortIndex": 0,
+          "targetBlockId": "main_RB_TorqueFree_2",
+          "targetPortName": "gravity_ned_mps2"
+        },
+        {
+          "id": "w_main_4",
+          "sourceBlockId": "main_J_Ref_3",
+          "sourcePortIndex": 0,
+          "targetBlockId": "main_H_Body_4",
+          "targetPortIndex": 0
+        },
+        {
+          "id": "w_main_5",
+          "sourceBlockId": "main_RB_TorqueFree_2",
+          "sourcePortName": "omega_body_radps",
+          "targetBlockId": "main_H_Body_4",
+          "targetPortIndex": 1
+        },
+        {
+          "id": "w_main_6",
+          "sourceBlockId": "main_RB_TorqueFree_2",
+          "sourcePortName": "omega_body_radps",
+          "targetBlockId": "main_OmegaDotH_5",
+          "targetPortIndex": 0,
+          "routing": {
+            "midpointOffset": -182
+          }
+        },
+        {
+          "id": "w_main_7",
+          "sourceBlockId": "main_H_Body_4",
+          "sourcePortIndex": 0,
+          "targetBlockId": "main_OmegaDotH_5",
+          "targetPortIndex": 1
+        },
+        {
+          "id": "w_main_8",
+          "sourceBlockId": "main_OmegaDotH_5",
+          "sourcePortIndex": 0,
+          "targetBlockId": "main_KineticEnergy_J_6",
+          "targetPortIndex": 0
+        },
+        {
+          "id": "w_main_9",
+          "sourceBlockId": "main_KineticEnergy_J_6",
+          "sourcePortIndex": 0,
+          "targetBlockId": "main_ConservedKineticEnergy_7",
+          "targetPortIndex": 0
+        },
+        {
+          "id": "w_main_10",
+          "sourceBlockId": "main_RB_TorqueFree_2",
+          "sourcePortName": "dcm_nb",
+          "targetBlockId": "main_C_nb_Ref_8",
+          "targetPortIndex": 0
+        },
+        {
+          "id": "w_main_11",
+          "sourceBlockId": "main_C_nb_Ref_8",
+          "sourcePortIndex": 0,
+          "targetBlockId": "main_H_NED_9",
+          "targetPortIndex": 0,
+          "routing": {
+            "midpointOffset": 131
+          }
+        },
+        {
+          "id": "w_main_12",
+          "sourceBlockId": "main_H_Body_4",
+          "sourcePortIndex": 0,
+          "targetBlockId": "main_H_NED_9",
+          "targetPortIndex": 1
+        },
+        {
+          "id": "w_main_13",
+          "sourceBlockId": "main_H_NED_9",
+          "sourcePortIndex": 0,
+          "targetBlockId": "main_H_NED_Elems_10",
+          "targetPortIndex": 0
+        },
+        {
+          "id": "w_main_14",
+          "sourceBlockId": "main_H_NED_Elems_10",
+          "sourcePortIndex": 0,
+          "targetBlockId": "main_Conserved_HN_x_11",
+          "targetPortIndex": 0
+        },
+        {
+          "id": "w_main_15",
+          "sourceBlockId": "main_H_NED_Elems_10",
+          "sourcePortIndex": 1,
+          "targetBlockId": "main_Conserved_HN_y_12",
+          "targetPortIndex": 0
+        },
+        {
+          "id": "w_main_16",
+          "sourceBlockId": "main_H_NED_Elems_10",
+          "sourcePortIndex": 2,
+          "targetBlockId": "main_Conserved_HN_z_13",
+          "targetPortIndex": 0
+        }
+      ],
+      "extents": {
+        "width": 1400,
+        "height": 900
+      }
+    }
+  ]
+}

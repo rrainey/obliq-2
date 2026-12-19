@@ -1,0 +1,394 @@
+{
+  "version": "2.3",
+  "metadata": {
+    "created": "2026-12-15T00:00:00.000Z",
+    "description": "ned_quat_to_euler: Gimbal Lock"
+  },
+  "libraries": [
+    {
+      "id": "obliq-engineering-core"
+    }
+  ],
+  "globalSettings": {
+    "simulationTimeStep": 0.05,
+    "simulationDuration": 0.1,
+    "integrationAlgorithm": "rk4",
+    "debugMath": false
+  },
+  "parameters": [],
+  "dataStores": [],
+  "sheets": [
+    {
+      "id": "main",
+      "name": "Main",
+      "blocks": [
+        {
+          "id": "main_Q_PitchPos90_1",
+          "type": "source",
+          "name": "Q_PitchPos90",
+          "position": {
+            "x": 100,
+            "y": 335
+          },
+          "parameters": {
+            "signalType": "constant",
+            "value": [
+              [
+                0.7035741925769523
+              ],
+              [
+                -0.07059288589999413
+              ],
+              [
+                0.7035741925769522
+              ],
+              [
+                0.07059288589999417
+              ]
+            ],
+            "dataType": "double[4][1]"
+          }
+        },
+        {
+          "id": "main_Q2E_Pos90_2",
+          "type": "subsystem",
+          "name": "Q2E_Pos90",
+          "position": {
+            "x": 372,
+            "y": 331
+          },
+          "parameters": {
+            "codeGenStrategy": "segregated_atomic",
+            "showPortNames": true,
+            "externalRef": {
+              "kind": "library",
+              "libraryId": "obliq-engineering-core",
+              "componentId": "ned_quat_to_euler",
+              "ref": "local"
+            }
+          }
+        },
+        {
+          "id": "main_Pos90_Theta_3",
+          "type": "assert",
+          "name": "Pos90_Theta",
+          "position": {
+            "x": 540,
+            "y": 335
+          },
+          "parameters": {
+            "mode": "range",
+            "lower": 1.5707963257948965,
+            "upper": 1.5707963277948966,
+            "onFailure": "record"
+          }
+        },
+        {
+          "id": "main_ReconDCM_Pos90_4",
+          "type": "orientation_conversion",
+          "name": "ReconDCM_Pos90",
+          "position": {
+            "x": 540,
+            "y": 419
+          },
+          "parameters": {
+            "conversionType": "euler_to_dcm"
+          }
+        },
+        {
+          "id": "main_RefDCM_Pos90_5",
+          "type": "subsystem",
+          "name": "RefDCM_Pos90",
+          "position": {
+            "x": 332,
+            "y": 457
+          },
+          "parameters": {
+            "codeGenStrategy": "segregated_atomic",
+            "showPortNames": true,
+            "externalRef": {
+              "kind": "library",
+              "libraryId": "obliq-engineering-core",
+              "componentId": "ned_quat_to_dcm",
+              "ref": "local"
+            }
+          }
+        },
+        {
+          "id": "main_DiffDCM_Pos90_6",
+          "type": "sum",
+          "name": "DiffDCM_Pos90",
+          "position": {
+            "x": 652,
+            "y": 429.6666666666667
+          },
+          "parameters": {
+            "numInputs": 2,
+            "signs": "+-"
+          }
+        },
+        {
+          "id": "main_DiffPos90_Elems_7",
+          "type": "demux",
+          "name": "DiffPos90_Elems",
+          "position": {
+            "x": 764,
+            "y": 361.6666666666667
+          },
+          "parameters": {
+            "outputCount": 9,
+            "inputDimensions": [
+              3,
+              3
+            ]
+          }
+        },
+        {
+          "id": "main_GimbalPos90Err_8",
+          "type": "evaluate",
+          "name": "GimbalPos90Err",
+          "position": {
+            "x": 876,
+            "y": 361.6666666666667
+          },
+          "parameters": {
+            "numInputs": 9,
+            "expression": "fabs(in(0))+fabs(in(1))+fabs(in(2))+fabs(in(3))+fabs(in(4))+fabs(in(5))+fabs(in(6))+fabs(in(7))+fabs(in(8))"
+          }
+        },
+        {
+          "id": "main_GimbalPos90_DCMMatch_9",
+          "type": "assert",
+          "name": "GimbalPos90_DCMMatch",
+          "position": {
+            "x": 1208,
+            "y": 429.6666666666667
+          },
+          "parameters": {
+            "mode": "range",
+            "lower": -1e-9,
+            "upper": 1e-9,
+            "onFailure": "record"
+          }
+        },
+        {
+          "id": "main_Q_PitchNeg90_10",
+          "type": "source",
+          "name": "Q_PitchNeg90",
+          "position": {
+            "x": 100,
+            "y": 243
+          },
+          "parameters": {
+            "signalType": "constant",
+            "value": [
+              [
+                0.7035741925769524
+              ],
+              [
+                -0.07059288589999416
+              ],
+              [
+                -0.7035741925769523
+              ],
+              [
+                -0.07059288589999412
+              ]
+            ],
+            "dataType": "double[4][1]"
+          }
+        },
+        {
+          "id": "main_Q2E_Neg90_11",
+          "type": "subsystem",
+          "name": "Q2E_Neg90",
+          "position": {
+            "x": 332,
+            "y": 239
+          },
+          "parameters": {
+            "codeGenStrategy": "segregated_atomic",
+            "showPortNames": true,
+            "externalRef": {
+              "kind": "library",
+              "libraryId": "obliq-engineering-core",
+              "componentId": "ned_quat_to_euler",
+              "ref": "local"
+            }
+          }
+        },
+        {
+          "id": "main_Neg90_Theta_12",
+          "type": "assert",
+          "name": "Neg90_Theta",
+          "position": {
+            "x": 501,
+            "y": 243
+          },
+          "parameters": {
+            "mode": "range",
+            "lower": -1.5707963277948966,
+            "upper": -1.5707963257948965,
+            "onFailure": "record"
+          }
+        }
+      ],
+      "connections": [
+        {
+          "id": "w_main_1",
+          "sourceBlockId": "main_Q_PitchPos90_1",
+          "sourcePortIndex": 0,
+          "targetBlockId": "main_Q2E_Pos90_2",
+          "targetPortName": "quat_nb"
+        },
+        {
+          "id": "w_main_2",
+          "sourceBlockId": "main_Q2E_Pos90_2",
+          "sourcePortName": "theta_rad",
+          "targetBlockId": "main_Pos90_Theta_3",
+          "targetPortIndex": 0
+        },
+        {
+          "id": "w_main_3",
+          "sourceBlockId": "main_Q2E_Pos90_2",
+          "sourcePortName": "phi_rad",
+          "targetBlockId": "main_ReconDCM_Pos90_4",
+          "targetPortIndex": 0
+        },
+        {
+          "id": "w_main_4",
+          "sourceBlockId": "main_Q2E_Pos90_2",
+          "sourcePortName": "theta_rad",
+          "targetBlockId": "main_ReconDCM_Pos90_4",
+          "targetPortIndex": 1
+        },
+        {
+          "id": "w_main_5",
+          "sourceBlockId": "main_Q2E_Pos90_2",
+          "sourcePortName": "psi_rad",
+          "targetBlockId": "main_ReconDCM_Pos90_4",
+          "targetPortIndex": 2
+        },
+        {
+          "id": "w_main_6",
+          "sourceBlockId": "main_Q_PitchPos90_1",
+          "sourcePortIndex": 0,
+          "targetBlockId": "main_RefDCM_Pos90_5",
+          "targetPortName": "quat_nb"
+        },
+        {
+          "id": "w_main_7",
+          "sourceBlockId": "main_ReconDCM_Pos90_4",
+          "sourcePortIndex": 0,
+          "targetBlockId": "main_DiffDCM_Pos90_6",
+          "targetPortIndex": 0
+        },
+        {
+          "id": "w_main_8",
+          "sourceBlockId": "main_RefDCM_Pos90_5",
+          "sourcePortName": "dcm_nb",
+          "targetBlockId": "main_DiffDCM_Pos90_6",
+          "targetPortIndex": 1,
+          "routing": {
+            "midpointOffset": 56
+          }
+        },
+        {
+          "id": "w_main_9",
+          "sourceBlockId": "main_DiffDCM_Pos90_6",
+          "sourcePortIndex": 0,
+          "targetBlockId": "main_DiffPos90_Elems_7",
+          "targetPortIndex": 0
+        },
+        {
+          "id": "w_main_10",
+          "sourceBlockId": "main_DiffPos90_Elems_7",
+          "sourcePortIndex": 0,
+          "targetBlockId": "main_GimbalPos90Err_8",
+          "targetPortIndex": 0
+        },
+        {
+          "id": "w_main_11",
+          "sourceBlockId": "main_DiffPos90_Elems_7",
+          "sourcePortIndex": 1,
+          "targetBlockId": "main_GimbalPos90Err_8",
+          "targetPortIndex": 1
+        },
+        {
+          "id": "w_main_12",
+          "sourceBlockId": "main_DiffPos90_Elems_7",
+          "sourcePortIndex": 2,
+          "targetBlockId": "main_GimbalPos90Err_8",
+          "targetPortIndex": 2
+        },
+        {
+          "id": "w_main_13",
+          "sourceBlockId": "main_DiffPos90_Elems_7",
+          "sourcePortIndex": 3,
+          "targetBlockId": "main_GimbalPos90Err_8",
+          "targetPortIndex": 3
+        },
+        {
+          "id": "w_main_14",
+          "sourceBlockId": "main_DiffPos90_Elems_7",
+          "sourcePortIndex": 4,
+          "targetBlockId": "main_GimbalPos90Err_8",
+          "targetPortIndex": 4
+        },
+        {
+          "id": "w_main_15",
+          "sourceBlockId": "main_DiffPos90_Elems_7",
+          "sourcePortIndex": 5,
+          "targetBlockId": "main_GimbalPos90Err_8",
+          "targetPortIndex": 5
+        },
+        {
+          "id": "w_main_16",
+          "sourceBlockId": "main_DiffPos90_Elems_7",
+          "sourcePortIndex": 6,
+          "targetBlockId": "main_GimbalPos90Err_8",
+          "targetPortIndex": 6
+        },
+        {
+          "id": "w_main_17",
+          "sourceBlockId": "main_DiffPos90_Elems_7",
+          "sourcePortIndex": 7,
+          "targetBlockId": "main_GimbalPos90Err_8",
+          "targetPortIndex": 7
+        },
+        {
+          "id": "w_main_18",
+          "sourceBlockId": "main_DiffPos90_Elems_7",
+          "sourcePortIndex": 8,
+          "targetBlockId": "main_GimbalPos90Err_8",
+          "targetPortIndex": 8
+        },
+        {
+          "id": "w_main_19",
+          "sourceBlockId": "main_GimbalPos90Err_8",
+          "sourcePortIndex": 0,
+          "targetBlockId": "main_GimbalPos90_DCMMatch_9",
+          "targetPortIndex": 0
+        },
+        {
+          "id": "w_main_20",
+          "sourceBlockId": "main_Q_PitchNeg90_10",
+          "sourcePortIndex": 0,
+          "targetBlockId": "main_Q2E_Neg90_11",
+          "targetPortName": "quat_nb"
+        },
+        {
+          "id": "w_main_21",
+          "sourceBlockId": "main_Q2E_Neg90_11",
+          "sourcePortName": "theta_rad",
+          "targetBlockId": "main_Neg90_Theta_12",
+          "targetPortIndex": 0
+        }
+      ],
+      "extents": {
+        "width": 1400,
+        "height": 900
+      }
+    }
+  ]
+}

@@ -1,0 +1,369 @@
+{
+  "version": "2.3",
+  "metadata": {
+    "created": "2026-12-15T00:00:00.000Z",
+    "description": "rigid_body_6dof_fixed: Rotated Thrust"
+  },
+  "libraries": [
+    {
+      "id": "obliq-engineering-core"
+    }
+  ],
+  "globalSettings": {
+    "simulationTimeStep": 0.01,
+    "simulationDuration": 2,
+    "integrationAlgorithm": "rk4",
+    "debugMath": false
+  },
+  "parameters": [],
+  "dataStores": [],
+  "sheets": [
+    {
+      "id": "main",
+      "name": "Main",
+      "blocks": [
+        {
+          "id": "main_Time_s_1",
+          "type": "clock",
+          "name": "Time_s",
+          "position": {
+            "x": 450,
+            "y": 345
+          },
+          "parameters": {}
+        },
+        {
+          "id": "main_ForceBody_2",
+          "type": "source",
+          "name": "ForceBody",
+          "position": {
+            "x": 240,
+            "y": 80
+          },
+          "parameters": {
+            "signalType": "constant",
+            "value": [
+              20,
+              0,
+              0
+            ],
+            "dataType": "double[3]"
+          }
+        },
+        {
+          "id": "main_ZeroMoment_3",
+          "type": "source",
+          "name": "ZeroMoment",
+          "position": {
+            "x": 100,
+            "y": 253
+          },
+          "parameters": {
+            "signalType": "constant",
+            "value": [
+              0,
+              0,
+              0
+            ],
+            "dataType": "double[3]"
+          }
+        },
+        {
+          "id": "main_ZeroGravity_4",
+          "type": "source",
+          "name": "ZeroGravity",
+          "position": {
+            "x": 100,
+            "y": 337
+          },
+          "parameters": {
+            "signalType": "constant",
+            "value": [
+              0,
+              0,
+              0
+            ],
+            "dataType": "double[3]"
+          }
+        },
+        {
+          "id": "main_RB_RotatedThrust_5",
+          "type": "subsystem",
+          "name": "RB_RotatedThrust",
+          "position": {
+            "x": 212,
+            "y": 249
+          },
+          "parameters": {
+            "codeGenStrategy": "segregated_atomic",
+            "showPortNames": true,
+            "externalRef": {
+              "kind": "library",
+              "libraryId": "obliq-engineering-core",
+              "componentId": "rigid_body_6dof_fixed",
+              "ref": "local"
+            },
+            "parameters": [
+              {
+                "name": "mass_kg",
+                "dataType": "double",
+                "defaultValue": "4.0"
+              },
+              {
+                "name": "quat0_nb",
+                "dataType": "double[4][1]",
+                "defaultValue": "{{0.6830127018922194}, {-0.1830127018922193}, {0.18301270189221933}, {0.6830127018922193}}"
+              }
+            ]
+          }
+        },
+        {
+          "id": "main_Pos2Elems_6",
+          "type": "demux",
+          "name": "Pos2Elems",
+          "position": {
+            "x": 460,
+            "y": 245
+          },
+          "parameters": {
+            "outputCount": 3,
+            "inputDimensions": [
+              3
+            ]
+          }
+        },
+        {
+          "id": "main_Vel2Elems_7",
+          "type": "demux",
+          "name": "Vel2Elems",
+          "position": {
+            "x": 450,
+            "y": 484
+          },
+          "parameters": {
+            "outputCount": 3,
+            "inputDimensions": [
+              3
+            ]
+          }
+        },
+        {
+          "id": "main_RotThrust_PosN_Zero_8",
+          "type": "assert",
+          "name": "RotThrust_PosN_Zero",
+          "position": {
+            "x": 582,
+            "y": 233
+          },
+          "parameters": {
+            "mode": "range",
+            "lower": -0.000001,
+            "upper": 0.000001,
+            "onFailure": "record"
+          }
+        },
+        {
+          "id": "main_ErrPe_9",
+          "type": "evaluate",
+          "name": "ErrPe",
+          "position": {
+            "x": 582,
+            "y": 334.3333333333333
+          },
+          "parameters": {
+            "numInputs": 2,
+            "expression": "in(0) - (0.5 * 4.330127018922194 * in(1) * in(1))"
+          }
+        },
+        {
+          "id": "main_RotThrust_PosE_10",
+          "type": "assert",
+          "name": "RotThrust_PosE",
+          "position": {
+            "x": 914,
+            "y": 334.3333333333333
+          },
+          "parameters": {
+            "mode": "range",
+            "lower": -0.00001,
+            "upper": 0.00001,
+            "onFailure": "record"
+          }
+        },
+        {
+          "id": "main_ErrPd_11",
+          "type": "evaluate",
+          "name": "ErrPd",
+          "position": {
+            "x": 572,
+            "y": 419
+          },
+          "parameters": {
+            "numInputs": 2,
+            "expression": "in(0) - (0.5 * -2.4999999999999996 * in(1) * in(1))"
+          }
+        },
+        {
+          "id": "main_RotThrust_PosD_12",
+          "type": "assert",
+          "name": "RotThrust_PosD",
+          "position": {
+            "x": 904,
+            "y": 419
+          },
+          "parameters": {
+            "mode": "range",
+            "lower": -0.00001,
+            "upper": 0.00001,
+            "onFailure": "record"
+          }
+        },
+        {
+          "id": "main_ErrVe_13",
+          "type": "evaluate",
+          "name": "ErrVe",
+          "position": {
+            "x": 562,
+            "y": 502.66666666666663
+          },
+          "parameters": {
+            "numInputs": 2,
+            "expression": "in(0) - (4.330127018922194 * in(1))"
+          }
+        },
+        {
+          "id": "main_RotThrust_VelE_14",
+          "type": "assert",
+          "name": "RotThrust_VelE",
+          "position": {
+            "x": 879,
+            "y": 502.66666666666663
+          },
+          "parameters": {
+            "mode": "range",
+            "lower": -0.00001,
+            "upper": 0.00001,
+            "onFailure": "record"
+          }
+        }
+      ],
+      "connections": [
+        {
+          "id": "w_main_1",
+          "sourceBlockId": "main_ForceBody_2",
+          "sourcePortIndex": 0,
+          "targetBlockId": "main_RB_RotatedThrust_5",
+          "targetPortName": "force_body_N"
+        },
+        {
+          "id": "w_main_2",
+          "sourceBlockId": "main_ZeroMoment_3",
+          "sourcePortIndex": 0,
+          "targetBlockId": "main_RB_RotatedThrust_5",
+          "targetPortName": "moment_body_Nm"
+        },
+        {
+          "id": "w_main_3",
+          "sourceBlockId": "main_ZeroGravity_4",
+          "sourcePortIndex": 0,
+          "targetBlockId": "main_RB_RotatedThrust_5",
+          "targetPortName": "gravity_ned_mps2"
+        },
+        {
+          "id": "w_main_4",
+          "sourceBlockId": "main_RB_RotatedThrust_5",
+          "sourcePortName": "pos_ned_m",
+          "targetBlockId": "main_Pos2Elems_6",
+          "targetPortIndex": 0
+        },
+        {
+          "id": "w_main_5",
+          "sourceBlockId": "main_RB_RotatedThrust_5",
+          "sourcePortName": "vel_ned_mps",
+          "targetBlockId": "main_Vel2Elems_7",
+          "targetPortIndex": 0
+        },
+        {
+          "id": "w_main_6",
+          "sourceBlockId": "main_Pos2Elems_6",
+          "sourcePortIndex": 0,
+          "targetBlockId": "main_RotThrust_PosN_Zero_8",
+          "targetPortIndex": 0
+        },
+        {
+          "id": "w_main_7",
+          "sourceBlockId": "main_Pos2Elems_6",
+          "sourcePortIndex": 1,
+          "targetBlockId": "main_ErrPe_9",
+          "targetPortIndex": 0,
+          "routing": {
+            "midpointOffset": 5
+          }
+        },
+        {
+          "id": "w_main_8",
+          "sourceBlockId": "main_Time_s_1",
+          "sourcePortIndex": 0,
+          "targetBlockId": "main_ErrPe_9",
+          "targetPortIndex": 1
+        },
+        {
+          "id": "w_main_9",
+          "sourceBlockId": "main_ErrPe_9",
+          "sourcePortIndex": 0,
+          "targetBlockId": "main_RotThrust_PosE_10",
+          "targetPortIndex": 0
+        },
+        {
+          "id": "w_main_10",
+          "sourceBlockId": "main_Pos2Elems_6",
+          "sourcePortIndex": 2,
+          "targetBlockId": "main_ErrPd_11",
+          "targetPortIndex": 0
+        },
+        {
+          "id": "w_main_11",
+          "sourceBlockId": "main_Time_s_1",
+          "sourcePortIndex": 0,
+          "targetBlockId": "main_ErrPd_11",
+          "targetPortIndex": 1,
+          "routing": {
+            "midpointOffset": -5
+          }
+        },
+        {
+          "id": "w_main_12",
+          "sourceBlockId": "main_ErrPd_11",
+          "sourcePortIndex": 0,
+          "targetBlockId": "main_RotThrust_PosD_12",
+          "targetPortIndex": 0
+        },
+        {
+          "id": "w_main_13",
+          "sourceBlockId": "main_Vel2Elems_7",
+          "sourcePortIndex": 1,
+          "targetBlockId": "main_ErrVe_13",
+          "targetPortIndex": 0
+        },
+        {
+          "id": "w_main_14",
+          "sourceBlockId": "main_Time_s_1",
+          "sourcePortIndex": 0,
+          "targetBlockId": "main_ErrVe_13",
+          "targetPortIndex": 1
+        },
+        {
+          "id": "w_main_15",
+          "sourceBlockId": "main_ErrVe_13",
+          "sourcePortIndex": 0,
+          "targetBlockId": "main_RotThrust_VelE_14",
+          "targetPortIndex": 0
+        }
+      ],
+      "extents": {
+        "width": 1400,
+        "height": 900
+      }
+    }
+  ]
+}

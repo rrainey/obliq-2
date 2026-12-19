@@ -1,0 +1,182 @@
+{
+  "schemaVersion": "1.0",
+  "id": "ned_quat_to_dcm",
+  "name": "NED Quat to DCM",
+  "version": "0.1.0",
+  "category": "Transforms",
+  "icon": "q→C",
+  "description": "Normalizes a scalar-first NED-to-Body quaternion and converts it to the ANSI/AIAA R-004-1992 direction cosine matrix C_{B/N}.",
+  "blockType": "subsystem",
+  "subsystemFunction": "other",
+  "inputPortSpecs": [
+    {
+      "name": "quat_nb",
+      "dataType": "double[4][1]",
+      "unit": "1",
+      "description": "Scalar-first NED-to-Body quaternion [q0, q1, q2, q3]^T"
+    }
+  ],
+  "outputPortSpecs": [
+    {
+      "name": "dcm_nb",
+      "dataType": "double[3][3]",
+      "unit": "1",
+      "description": "Passive NED-to-Body DCM C_{B/N} (v_B = C_{B/N} * v_N)"
+    }
+  ],
+  "parameters": [],
+  "dataStores": [],
+  "sheets": [
+    {
+      "id": "ned_quat_to_dcm_main",
+      "name": "NED Quat to DCM",
+      "blocks": [
+        {
+          "id": "ned_quat_to_dcm_main_quat_nb_1",
+          "type": "input_port",
+          "name": "quat_nb",
+          "position": {
+            "x": 100,
+            "y": 383
+          },
+          "parameters": {
+            "portName": "quat_nb",
+            "dataType": "double[4][1]"
+          }
+        },
+        {
+          "id": "ned_quat_to_dcm_main_QuatNorm_2",
+          "type": "mag",
+          "name": "QuatNorm",
+          "position": {
+            "x": 232,
+            "y": 373.5
+          },
+          "parameters": {}
+        },
+        {
+          "id": "ned_quat_to_dcm_main_QuatSafeNorm_3",
+          "type": "evaluate",
+          "name": "QuatSafeNorm",
+          "position": {
+            "x": 344,
+            "y": 373.5
+          },
+          "parameters": {
+            "numInputs": 1,
+            "expression": "in(0) > 1.0e-12 ? in(0) : 1.0"
+          }
+        },
+        {
+          "id": "ned_quat_to_dcm_main_QuatUnit_4",
+          "type": "divide",
+          "name": "QuatUnit",
+          "position": {
+            "x": 619,
+            "y": 362.8333333333333
+          },
+          "parameters": {}
+        },
+        {
+          "id": "ned_quat_to_dcm_main_QuatToDCM_5",
+          "type": "orientation_conversion",
+          "name": "QuatToDCM",
+          "position": {
+            "x": 731,
+            "y": 362.8333333333333
+          },
+          "parameters": {
+            "conversionType": "quat_to_dcm"
+          }
+        },
+        {
+          "id": "ned_quat_to_dcm_main_dcm_nb_6",
+          "type": "output_port",
+          "name": "dcm_nb",
+          "position": {
+            "x": 843,
+            "y": 372.3333333333333
+          },
+          "parameters": {
+            "portName": "dcm_nb"
+          }
+        }
+      ],
+      "connections": [
+        {
+          "id": "w_ned_quat_to_dcm_main_1",
+          "sourceBlockId": "ned_quat_to_dcm_main_quat_nb_1",
+          "sourcePortIndex": 0,
+          "targetBlockId": "ned_quat_to_dcm_main_QuatNorm_2",
+          "targetPortIndex": 0
+        },
+        {
+          "id": "w_ned_quat_to_dcm_main_2",
+          "sourceBlockId": "ned_quat_to_dcm_main_QuatNorm_2",
+          "sourcePortIndex": 0,
+          "targetBlockId": "ned_quat_to_dcm_main_QuatSafeNorm_3",
+          "targetPortIndex": 0
+        },
+        {
+          "id": "w_ned_quat_to_dcm_main_3",
+          "sourceBlockId": "ned_quat_to_dcm_main_quat_nb_1",
+          "sourcePortIndex": 0,
+          "targetBlockId": "ned_quat_to_dcm_main_QuatUnit_4",
+          "targetPortIndex": 0,
+          "routing": {
+            "waypoints": [
+              {
+                "x": 216,
+                "y": 405.5
+              },
+              {
+                "x": 216,
+                "y": 362.5
+              },
+              {
+                "x": 603,
+                "y": 362.5
+              },
+              {
+                "x": 603,
+                "y": 384.16666666666663
+              }
+            ]
+          }
+        },
+        {
+          "id": "w_ned_quat_to_dcm_main_4",
+          "sourceBlockId": "ned_quat_to_dcm_main_QuatSafeNorm_3",
+          "sourcePortIndex": 0,
+          "targetBlockId": "ned_quat_to_dcm_main_QuatUnit_4",
+          "targetPortIndex": 1
+        },
+        {
+          "id": "w_ned_quat_to_dcm_main_5",
+          "sourceBlockId": "ned_quat_to_dcm_main_QuatUnit_4",
+          "sourcePortIndex": 0,
+          "targetBlockId": "ned_quat_to_dcm_main_QuatToDCM_5",
+          "targetPortIndex": 0
+        },
+        {
+          "id": "w_ned_quat_to_dcm_main_6",
+          "sourceBlockId": "ned_quat_to_dcm_main_QuatToDCM_5",
+          "sourcePortIndex": 0,
+          "targetBlockId": "ned_quat_to_dcm_main_dcm_nb_6",
+          "targetPortIndex": 0
+        }
+      ],
+      "extents": {
+        "width": 1400,
+        "height": 900
+      }
+    }
+  ],
+  "tests": [
+    {
+      "id": "orthogonality_and_vectors",
+      "name": "Orthogonality, Determinant, and Physical Axis Vectors",
+      "path": "tests/orthogonality_and_vectors.json"
+    }
+  ]
+}

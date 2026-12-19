@@ -1,0 +1,548 @@
+{
+  "version": "2.3",
+  "metadata": {
+    "created": "2026-12-15T00:00:00.000Z",
+    "description": "Vehicle Kinematics 5-Component Integration"
+  },
+  "libraries": [
+    {
+      "id": "obliq-engineering-core"
+    }
+  ],
+  "globalSettings": {
+    "simulationTimeStep": 0.01,
+    "simulationDuration": 2,
+    "integrationAlgorithm": "rk4",
+    "debugMath": false
+  },
+  "parameters": [],
+  "dataStores": [],
+  "sheets": [
+    {
+      "id": "main",
+      "name": "Vehicle Kinematics Integration",
+      "blocks": [
+        {
+          "id": "main_Phi0_rad_1",
+          "type": "source",
+          "name": "Phi0_rad",
+          "position": {
+            "x": 192,
+            "y": -8
+          },
+          "parameters": {
+            "signalType": "constant",
+            "value": 0,
+            "dataType": "double"
+          }
+        },
+        {
+          "id": "main_Theta0_rad_2",
+          "type": "source",
+          "name": "Theta0_rad",
+          "position": {
+            "x": 100,
+            "y": 160
+          },
+          "parameters": {
+            "signalType": "constant",
+            "value": 0.08726646259971647,
+            "dataType": "double"
+          }
+        },
+        {
+          "id": "main_Psi0_rad_3",
+          "type": "source",
+          "name": "Psi0_rad",
+          "position": {
+            "x": 108,
+            "y": 76
+          },
+          "parameters": {
+            "signalType": "constant",
+            "value": 0.7853981633974483,
+            "dataType": "double"
+          }
+        },
+        {
+          "id": "main_InitAttitudeQuat_4",
+          "type": "subsystem",
+          "name": "InitAttitudeQuat",
+          "position": {
+            "x": 304,
+            "y": 72
+          },
+          "parameters": {
+            "codeGenStrategy": "segregated_atomic",
+            "showPortNames": true,
+            "externalRef": {
+              "kind": "library",
+              "libraryId": "obliq-engineering-core",
+              "componentId": "ned_euler_to_quat",
+              "ref": "v0.1.0"
+            }
+          }
+        },
+        {
+          "id": "main_TrimForceBody_N_5",
+          "type": "source",
+          "name": "TrimForceBody_N",
+          "position": {
+            "x": 100,
+            "y": 533
+          },
+          "parameters": {
+            "signalType": "constant",
+            "value": [
+              10.256470375395864,
+              0,
+              -117.231992832497
+            ],
+            "dataType": "double[3]"
+          }
+        },
+        {
+          "id": "main_ZeroMoment_Nm_6",
+          "type": "source",
+          "name": "ZeroMoment_Nm",
+          "position": {
+            "x": 220,
+            "y": 449
+          },
+          "parameters": {
+            "signalType": "constant",
+            "value": [
+              0,
+              0,
+              0
+            ],
+            "dataType": "double[3]"
+          }
+        },
+        {
+          "id": "main_GravityNED_mps2_7",
+          "type": "source",
+          "name": "GravityNED_mps2",
+          "position": {
+            "x": 192,
+            "y": 617
+          },
+          "parameters": {
+            "signalType": "constant",
+            "value": [
+              0,
+              0,
+              9.80665
+            ],
+            "dataType": "double[3]"
+          }
+        },
+        {
+          "id": "main_Vehicle6DOF_8",
+          "type": "subsystem",
+          "name": "Vehicle6DOF",
+          "position": {
+            "x": 332,
+            "y": 445
+          },
+          "parameters": {
+            "codeGenStrategy": "segregated_atomic",
+            "showPortNames": true,
+            "externalRef": {
+              "kind": "library",
+              "libraryId": "obliq-engineering-core",
+              "componentId": "rigid_body_6dof_fixed",
+              "ref": "v0.1.0"
+            },
+            "parameters": [
+              {
+                "name": "mass_kg",
+                "dataType": "double",
+                "defaultValue": "12"
+              },
+              {
+                "name": "J_kgm2",
+                "dataType": "double[3][3]",
+                "defaultValue": "{{1.8, 0.0, -0.1}, {0.0, 2.4, 0.0}, {-0.1, 0.0, 3.6}}"
+              },
+              {
+                "name": "vel0_ned_mps",
+                "dataType": "double[3]",
+                "defaultValue": "{35.35533905932738, 35.35533905932737, 0}"
+              },
+              {
+                "name": "quat0_nb",
+                "dataType": "double[4][1]",
+                "defaultValue": "{{0.9230002039112792}, {-0.01669241687462921}, {0.04029905920751535}, {0.38231920253318413}}"
+              }
+            ]
+          }
+        },
+        {
+          "id": "main_AttitudeDCM_9",
+          "type": "subsystem",
+          "name": "AttitudeDCM",
+          "position": {
+            "x": 514,
+            "y": 445
+          },
+          "parameters": {
+            "codeGenStrategy": "segregated_atomic",
+            "showPortNames": true,
+            "externalRef": {
+              "kind": "library",
+              "libraryId": "obliq-engineering-core",
+              "componentId": "ned_quat_to_dcm",
+              "ref": "v0.1.0"
+            }
+          }
+        },
+        {
+          "id": "main_AttitudeEuler_10",
+          "type": "subsystem",
+          "name": "AttitudeEuler",
+          "position": {
+            "x": 514,
+            "y": 697
+          },
+          "parameters": {
+            "codeGenStrategy": "segregated_atomic",
+            "showPortNames": true,
+            "externalRef": {
+              "kind": "library",
+              "libraryId": "obliq-engineering-core",
+              "componentId": "ned_quat_to_euler",
+              "ref": "v0.1.0"
+            }
+          }
+        },
+        {
+          "id": "main_AirData_11",
+          "type": "subsystem",
+          "name": "AirData",
+          "position": {
+            "x": 694,
+            "y": 398
+          },
+          "parameters": {
+            "codeGenStrategy": "segregated_atomic",
+            "showPortNames": true,
+            "externalRef": {
+              "kind": "library",
+              "libraryId": "obliq-engineering-core",
+              "componentId": "wind_angles",
+              "ref": "v0.1.0"
+            }
+          }
+        },
+        {
+          "id": "main_Trim_AlphaIs5Deg_12",
+          "type": "assert",
+          "name": "Trim_AlphaIs5Deg",
+          "position": {
+            "x": 821,
+            "y": 328
+          },
+          "parameters": {
+            "mode": "range",
+            "lower": 4.9999,
+            "upper": 5.0001,
+            "onFailure": "record"
+          }
+        },
+        {
+          "id": "main_Trim_BetaIs0Deg_13",
+          "type": "assert",
+          "name": "Trim_BetaIs0Deg",
+          "position": {
+            "x": 821,
+            "y": 477
+          },
+          "parameters": {
+            "mode": "range",
+            "lower": -0.0001,
+            "upper": 0.0001,
+            "onFailure": "record"
+          }
+        },
+        {
+          "id": "main_Trim_Airspeed50_14",
+          "type": "assert",
+          "name": "Trim_Airspeed50",
+          "position": {
+            "x": 821,
+            "y": 244
+          },
+          "parameters": {
+            "mode": "range",
+            "lower": 49.9999,
+            "upper": 50.0001,
+            "onFailure": "record"
+          }
+        },
+        {
+          "id": "main_Trim_PitchRad_15",
+          "type": "assert",
+          "name": "Trim_PitchRad",
+          "position": {
+            "x": 698,
+            "y": 744
+          },
+          "parameters": {
+            "mode": "range",
+            "lower": 0.08725646259971648,
+            "upper": 0.08727646259971647,
+            "onFailure": "record"
+          }
+        },
+        {
+          "id": "main_Trim_YawRad_16",
+          "type": "assert",
+          "name": "Trim_YawRad",
+          "position": {
+            "x": 698,
+            "y": 659
+          },
+          "parameters": {
+            "mode": "range",
+            "lower": 0.7853881633974483,
+            "upper": 0.7854081633974482,
+            "onFailure": "record"
+          }
+        },
+        {
+          "id": "main_InitQuatNorm_17",
+          "type": "mag",
+          "name": "InitQuatNorm",
+          "position": {
+            "x": 515,
+            "y": 76
+          },
+          "parameters": {}
+        },
+        {
+          "id": "main_InitQuat_Unit_18",
+          "type": "assert",
+          "name": "InitQuat_Unit",
+          "position": {
+            "x": 627,
+            "y": 76
+          },
+          "parameters": {
+            "mode": "range",
+            "lower": 0.999999999,
+            "upper": 1.000000001,
+            "onFailure": "record"
+          }
+        },
+        {
+          "id": "main_alpha_deg_19",
+          "type": "output_port",
+          "name": "alpha_deg",
+          "position": {
+            "x": 821,
+            "y": 561
+          },
+          "parameters": {
+            "portName": "alpha_deg"
+          }
+        },
+        {
+          "id": "main_beta_deg_20",
+          "type": "output_port",
+          "name": "beta_deg",
+          "position": {
+            "x": 821,
+            "y": 411.5
+          },
+          "parameters": {
+            "portName": "beta_deg"
+          }
+        },
+        {
+          "id": "main_euler_ned_rad_21",
+          "type": "output_port",
+          "name": "euler_ned_rad",
+          "position": {
+            "x": 804,
+            "y": 710.5
+          },
+          "parameters": {
+            "portName": "euler_ned_rad"
+          }
+        },
+        {
+          "id": "main_pos_ned_m_22",
+          "type": "output_port",
+          "name": "pos_ned_m",
+          "position": {
+            "x": 804,
+            "y": 626
+          },
+          "parameters": {
+            "portName": "pos_ned_m"
+          }
+        }
+      ],
+      "connections": [
+        {
+          "id": "w_main_1",
+          "sourceBlockId": "main_Phi0_rad_1",
+          "sourcePortIndex": 0,
+          "targetBlockId": "main_InitAttitudeQuat_4",
+          "targetPortName": "phi_rad"
+        },
+        {
+          "id": "w_main_2",
+          "sourceBlockId": "main_Theta0_rad_2",
+          "sourcePortIndex": 0,
+          "targetBlockId": "main_InitAttitudeQuat_4",
+          "targetPortName": "theta_rad"
+        },
+        {
+          "id": "w_main_3",
+          "sourceBlockId": "main_Psi0_rad_3",
+          "sourcePortIndex": 0,
+          "targetBlockId": "main_InitAttitudeQuat_4",
+          "targetPortName": "psi_rad"
+        },
+        {
+          "id": "w_main_4",
+          "sourceBlockId": "main_TrimForceBody_N_5",
+          "sourcePortIndex": 0,
+          "targetBlockId": "main_Vehicle6DOF_8",
+          "targetPortName": "force_body_N"
+        },
+        {
+          "id": "w_main_5",
+          "sourceBlockId": "main_ZeroMoment_Nm_6",
+          "sourcePortIndex": 0,
+          "targetBlockId": "main_Vehicle6DOF_8",
+          "targetPortName": "moment_body_Nm"
+        },
+        {
+          "id": "w_main_6",
+          "sourceBlockId": "main_GravityNED_mps2_7",
+          "sourcePortIndex": 0,
+          "targetBlockId": "main_Vehicle6DOF_8",
+          "targetPortName": "gravity_ned_mps2"
+        },
+        {
+          "id": "w_main_7",
+          "sourceBlockId": "main_Vehicle6DOF_8",
+          "sourcePortName": "quat_nb",
+          "targetBlockId": "main_AttitudeDCM_9",
+          "targetPortName": "quat_nb"
+        },
+        {
+          "id": "w_main_8",
+          "sourceBlockId": "main_Vehicle6DOF_8",
+          "sourcePortName": "quat_nb",
+          "targetBlockId": "main_AttitudeEuler_10",
+          "targetPortName": "quat_nb"
+        },
+        {
+          "id": "w_main_9",
+          "sourceBlockId": "main_AttitudeDCM_9",
+          "sourcePortName": "dcm_nb",
+          "targetBlockId": "main_AirData_11",
+          "targetPortName": "dcm_nb"
+        },
+        {
+          "id": "w_main_10",
+          "sourceBlockId": "main_Vehicle6DOF_8",
+          "sourcePortName": "vel_ned_mps",
+          "targetBlockId": "main_AirData_11",
+          "targetPortName": "vel_ned_mps",
+          "routing": {
+            "midpointOffset": -90
+          }
+        },
+        {
+          "id": "w_main_11",
+          "sourceBlockId": "main_AirData_11",
+          "sourcePortName": "alpha_deg",
+          "targetBlockId": "main_Trim_AlphaIs5Deg_12",
+          "targetPortIndex": 0
+        },
+        {
+          "id": "w_main_12",
+          "sourceBlockId": "main_AirData_11",
+          "sourcePortName": "beta_deg",
+          "targetBlockId": "main_Trim_BetaIs0Deg_13",
+          "targetPortIndex": 0
+        },
+        {
+          "id": "w_main_13",
+          "sourceBlockId": "main_AirData_11",
+          "sourcePortName": "airspeed_mps",
+          "targetBlockId": "main_Trim_Airspeed50_14",
+          "targetPortIndex": 0
+        },
+        {
+          "id": "w_main_14",
+          "sourceBlockId": "main_AttitudeEuler_10",
+          "sourcePortName": "theta_rad",
+          "targetBlockId": "main_Trim_PitchRad_15",
+          "targetPortIndex": 0
+        },
+        {
+          "id": "w_main_15",
+          "sourceBlockId": "main_AttitudeEuler_10",
+          "sourcePortName": "psi_rad",
+          "targetBlockId": "main_Trim_YawRad_16",
+          "targetPortIndex": 0
+        },
+        {
+          "id": "w_main_16",
+          "sourceBlockId": "main_InitAttitudeQuat_4",
+          "sourcePortName": "quat_nb",
+          "targetBlockId": "main_InitQuatNorm_17",
+          "targetPortIndex": 0
+        },
+        {
+          "id": "w_main_17",
+          "sourceBlockId": "main_InitQuatNorm_17",
+          "sourcePortIndex": 0,
+          "targetBlockId": "main_InitQuat_Unit_18",
+          "targetPortIndex": 0
+        },
+        {
+          "id": "w_main_18",
+          "sourceBlockId": "main_AirData_11",
+          "sourcePortName": "alpha_deg",
+          "targetBlockId": "main_alpha_deg_19",
+          "targetPortIndex": 0
+        },
+        {
+          "id": "w_main_19",
+          "sourceBlockId": "main_AirData_11",
+          "sourcePortName": "beta_deg",
+          "targetBlockId": "main_beta_deg_20",
+          "targetPortIndex": 0
+        },
+        {
+          "id": "w_main_20",
+          "sourceBlockId": "main_AttitudeEuler_10",
+          "sourcePortName": "euler_ned_rad",
+          "targetBlockId": "main_euler_ned_rad_21",
+          "targetPortIndex": 0
+        },
+        {
+          "id": "w_main_21",
+          "sourceBlockId": "main_Vehicle6DOF_8",
+          "sourcePortName": "pos_ned_m",
+          "targetBlockId": "main_pos_ned_m_22",
+          "targetPortIndex": 0,
+          "routing": {
+            "midpointOffset": -145
+          }
+        }
+      ],
+      "extents": {
+        "width": 1400,
+        "height": 900
+      }
+    }
+  ]
+}

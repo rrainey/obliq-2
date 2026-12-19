@@ -1,0 +1,404 @@
+{
+  "version": "2.3",
+  "metadata": {
+    "created": "2026-12-15T00:00:00.000Z",
+    "description": "ned_euler_to_quat: Round Trip and Cardinal"
+  },
+  "libraries": [
+    {
+      "id": "obliq-engineering-core"
+    }
+  ],
+  "globalSettings": {
+    "simulationTimeStep": 0.05,
+    "simulationDuration": 0.1,
+    "integrationAlgorithm": "rk4",
+    "debugMath": false
+  },
+  "parameters": [],
+  "dataStores": [],
+  "sheets": [
+    {
+      "id": "main",
+      "name": "Main",
+      "blocks": [
+        {
+          "id": "main_Theta60_1",
+          "type": "source",
+          "name": "Theta60",
+          "position": {
+            "x": 80,
+            "y": 80
+          },
+          "parameters": {
+            "signalType": "constant",
+            "value": 1.0471975511965976,
+            "dataType": "double"
+          }
+        },
+        {
+          "id": "main_E2Q_Pitch60_2",
+          "type": "subsystem",
+          "name": "E2Q_Pitch60",
+          "position": {
+            "x": 100,
+            "y": 100
+          },
+          "parameters": {
+            "codeGenStrategy": "segregated_atomic",
+            "showPortNames": true,
+            "externalRef": {
+              "kind": "library",
+              "libraryId": "obliq-engineering-core",
+              "componentId": "ned_euler_to_quat",
+              "ref": "local"
+            }
+          }
+        },
+        {
+          "id": "main_QCard_Elems_3",
+          "type": "demux",
+          "name": "QCard_Elems",
+          "position": {
+            "x": 281,
+            "y": 86
+          },
+          "parameters": {
+            "outputCount": 4,
+            "inputDimensions": [
+              4,
+              1
+            ]
+          }
+        },
+        {
+          "id": "main_Pitch60_q0_4",
+          "type": "assert",
+          "name": "Pitch60_q0",
+          "position": {
+            "x": 413,
+            "y": 74
+          },
+          "parameters": {
+            "mode": "range",
+            "lower": 0.8660254027844387,
+            "upper": 0.8660254047844387,
+            "onFailure": "record"
+          }
+        },
+        {
+          "id": "main_Pitch60_q1_5",
+          "type": "assert",
+          "name": "Pitch60_q1",
+          "position": {
+            "x": 413,
+            "y": 158
+          },
+          "parameters": {
+            "mode": "range",
+            "lower": -1e-9,
+            "upper": 1e-9,
+            "onFailure": "record"
+          }
+        },
+        {
+          "id": "main_Pitch60_q2_6",
+          "type": "assert",
+          "name": "Pitch60_q2",
+          "position": {
+            "x": 403,
+            "y": 242
+          },
+          "parameters": {
+            "mode": "range",
+            "lower": 0.499999999,
+            "upper": 0.500000001,
+            "onFailure": "record"
+          }
+        },
+        {
+          "id": "main_Pitch60_q3_7",
+          "type": "assert",
+          "name": "Pitch60_q3",
+          "position": {
+            "x": 393,
+            "y": 326
+          },
+          "parameters": {
+            "mode": "range",
+            "lower": -1e-9,
+            "upper": 1e-9,
+            "onFailure": "record"
+          }
+        },
+        {
+          "id": "main_PhiIn_8",
+          "type": "source",
+          "name": "PhiIn",
+          "position": {
+            "x": 80,
+            "y": 200
+          },
+          "parameters": {
+            "signalType": "constant",
+            "value": -0.6108652381980153,
+            "dataType": "double"
+          }
+        },
+        {
+          "id": "main_ThetaIn_9",
+          "type": "source",
+          "name": "ThetaIn",
+          "position": {
+            "x": 108,
+            "y": 578
+          },
+          "parameters": {
+            "signalType": "constant",
+            "value": 0.3839724354387525,
+            "dataType": "double"
+          }
+        },
+        {
+          "id": "main_PsiIn_10",
+          "type": "source",
+          "name": "PsiIn",
+          "position": {
+            "x": 100,
+            "y": 494
+          },
+          "parameters": {
+            "signalType": "constant",
+            "value": -1.9198621771937625,
+            "dataType": "double"
+          }
+        },
+        {
+          "id": "main_E2Q_RT_11",
+          "type": "subsystem",
+          "name": "E2Q_RT",
+          "position": {
+            "x": 304,
+            "y": 490
+          },
+          "parameters": {
+            "codeGenStrategy": "segregated_atomic",
+            "showPortNames": true,
+            "externalRef": {
+              "kind": "library",
+              "libraryId": "obliq-engineering-core",
+              "componentId": "ned_euler_to_quat",
+              "ref": "local"
+            }
+          }
+        },
+        {
+          "id": "main_QRT_Norm_12",
+          "type": "mag",
+          "name": "QRT_Norm",
+          "position": {
+            "x": 438,
+            "y": 662
+          },
+          "parameters": {}
+        },
+        {
+          "id": "main_QRT_UnitNorm_13",
+          "type": "assert",
+          "name": "QRT_UnitNorm",
+          "position": {
+            "x": 550,
+            "y": 662
+          },
+          "parameters": {
+            "mode": "range",
+            "lower": 0.999999999999,
+            "upper": 1.000000000001,
+            "onFailure": "record"
+          }
+        },
+        {
+          "id": "main_Q2E_RT_14",
+          "type": "subsystem",
+          "name": "Q2E_RT",
+          "position": {
+            "x": 438,
+            "y": 490
+          },
+          "parameters": {
+            "codeGenStrategy": "segregated_atomic",
+            "showPortNames": true,
+            "externalRef": {
+              "kind": "library",
+              "libraryId": "obliq-engineering-core",
+              "componentId": "ned_quat_to_euler",
+              "ref": "local"
+            }
+          }
+        },
+        {
+          "id": "main_RT_Phi_15",
+          "type": "assert",
+          "name": "RT_Phi",
+          "position": {
+            "x": 572,
+            "y": 410
+          },
+          "parameters": {
+            "mode": "range",
+            "lower": -0.6108652391980153,
+            "upper": -0.6108652371980153,
+            "onFailure": "record"
+          }
+        },
+        {
+          "id": "main_RT_Theta_16",
+          "type": "assert",
+          "name": "RT_Theta",
+          "position": {
+            "x": 572,
+            "y": 578
+          },
+          "parameters": {
+            "mode": "range",
+            "lower": 0.38397243443875245,
+            "upper": 0.3839724364387525,
+            "onFailure": "record"
+          }
+        },
+        {
+          "id": "main_RT_Psi_17",
+          "type": "assert",
+          "name": "RT_Psi",
+          "position": {
+            "x": 572,
+            "y": 494
+          },
+          "parameters": {
+            "mode": "range",
+            "lower": -1.9198621781937626,
+            "upper": -1.9198621761937624,
+            "onFailure": "record"
+          }
+        }
+      ],
+      "connections": [
+        {
+          "id": "w_main_1",
+          "sourceBlockId": "main_Theta60_1",
+          "sourcePortIndex": 0,
+          "targetBlockId": "main_E2Q_Pitch60_2",
+          "targetPortName": "theta_rad"
+        },
+        {
+          "id": "w_main_2",
+          "sourceBlockId": "main_E2Q_Pitch60_2",
+          "sourcePortName": "quat_nb",
+          "targetBlockId": "main_QCard_Elems_3",
+          "targetPortIndex": 0
+        },
+        {
+          "id": "w_main_3",
+          "sourceBlockId": "main_QCard_Elems_3",
+          "sourcePortIndex": 0,
+          "targetBlockId": "main_Pitch60_q0_4",
+          "targetPortIndex": 0
+        },
+        {
+          "id": "w_main_4",
+          "sourceBlockId": "main_QCard_Elems_3",
+          "sourcePortIndex": 1,
+          "targetBlockId": "main_Pitch60_q1_5",
+          "targetPortIndex": 0,
+          "routing": {
+            "midpointOffset": 10
+          }
+        },
+        {
+          "id": "w_main_5",
+          "sourceBlockId": "main_QCard_Elems_3",
+          "sourcePortIndex": 2,
+          "targetBlockId": "main_Pitch60_q2_6",
+          "targetPortIndex": 0,
+          "routing": {
+            "midpointOffset": 5
+          }
+        },
+        {
+          "id": "w_main_6",
+          "sourceBlockId": "main_QCard_Elems_3",
+          "sourcePortIndex": 3,
+          "targetBlockId": "main_Pitch60_q3_7",
+          "targetPortIndex": 0
+        },
+        {
+          "id": "w_main_7",
+          "sourceBlockId": "main_PhiIn_8",
+          "sourcePortIndex": 0,
+          "targetBlockId": "main_E2Q_RT_11",
+          "targetPortName": "phi_rad"
+        },
+        {
+          "id": "w_main_8",
+          "sourceBlockId": "main_ThetaIn_9",
+          "sourcePortIndex": 0,
+          "targetBlockId": "main_E2Q_RT_11",
+          "targetPortName": "theta_rad"
+        },
+        {
+          "id": "w_main_9",
+          "sourceBlockId": "main_PsiIn_10",
+          "sourcePortIndex": 0,
+          "targetBlockId": "main_E2Q_RT_11",
+          "targetPortName": "psi_rad"
+        },
+        {
+          "id": "w_main_10",
+          "sourceBlockId": "main_E2Q_RT_11",
+          "sourcePortName": "quat_nb",
+          "targetBlockId": "main_QRT_Norm_12",
+          "targetPortIndex": 0
+        },
+        {
+          "id": "w_main_11",
+          "sourceBlockId": "main_QRT_Norm_12",
+          "sourcePortIndex": 0,
+          "targetBlockId": "main_QRT_UnitNorm_13",
+          "targetPortIndex": 0
+        },
+        {
+          "id": "w_main_12",
+          "sourceBlockId": "main_E2Q_RT_11",
+          "sourcePortName": "quat_nb",
+          "targetBlockId": "main_Q2E_RT_14",
+          "targetPortName": "quat_nb"
+        },
+        {
+          "id": "w_main_13",
+          "sourceBlockId": "main_Q2E_RT_14",
+          "sourcePortName": "phi_rad",
+          "targetBlockId": "main_RT_Phi_15",
+          "targetPortIndex": 0
+        },
+        {
+          "id": "w_main_14",
+          "sourceBlockId": "main_Q2E_RT_14",
+          "sourcePortName": "theta_rad",
+          "targetBlockId": "main_RT_Theta_16",
+          "targetPortIndex": 0
+        },
+        {
+          "id": "w_main_15",
+          "sourceBlockId": "main_Q2E_RT_14",
+          "sourcePortName": "psi_rad",
+          "targetBlockId": "main_RT_Psi_17",
+          "targetPortIndex": 0
+        }
+      ],
+      "extents": {
+        "width": 1400,
+        "height": 900
+      }
+    }
+  ]
+}

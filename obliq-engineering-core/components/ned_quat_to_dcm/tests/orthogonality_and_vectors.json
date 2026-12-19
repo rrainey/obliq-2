@@ -1,0 +1,876 @@
+{
+  "version": "2.3",
+  "metadata": {
+    "created": "2026-12-15T00:00:00.000Z",
+    "description": "ned_quat_to_dcm: Orthogonality and Physical Vectors"
+  },
+  "libraries": [
+    {
+      "id": "obliq-engineering-core"
+    }
+  ],
+  "globalSettings": {
+    "simulationTimeStep": 0.05,
+    "simulationDuration": 0.1,
+    "integrationAlgorithm": "rk4",
+    "debugMath": false
+  },
+  "parameters": [],
+  "dataStores": [],
+  "sheets": [
+    {
+      "id": "main",
+      "name": "Main",
+      "blocks": [
+        {
+          "id": "main_Q_Gen_Scaled_1",
+          "type": "source",
+          "name": "Q_Gen_Scaled",
+          "position": {
+            "x": 100,
+            "y": 503
+          },
+          "parameters": {
+            "signalType": "constant",
+            "value": [
+              [
+                2.0855982643081687
+              ],
+              [
+                0.5334219563267175
+              ],
+              [
+                -0.06310096305663887
+              ],
+              [
+                1.269550772865999
+              ]
+            ],
+            "dataType": "double[4][1]"
+          }
+        },
+        {
+          "id": "main_DCM_Gen_2",
+          "type": "subsystem",
+          "name": "DCM_Gen",
+          "position": {
+            "x": 332,
+            "y": 499.00000000000006
+          },
+          "parameters": {
+            "codeGenStrategy": "segregated_atomic",
+            "showPortNames": true,
+            "externalRef": {
+              "kind": "library",
+              "libraryId": "obliq-engineering-core",
+              "componentId": "ned_quat_to_dcm",
+              "ref": "local"
+            }
+          }
+        },
+        {
+          "id": "main_DCM_T_3",
+          "type": "transpose",
+          "name": "DCM_T",
+          "position": {
+            "x": 485,
+            "y": 655
+          },
+          "parameters": {}
+        },
+        {
+          "id": "main_CtC_4",
+          "type": "matrix_multiply",
+          "name": "CtC",
+          "position": {
+            "x": 597,
+            "y": 665.6666666666666
+          },
+          "parameters": {}
+        },
+        {
+          "id": "main_CtC_Elems_5",
+          "type": "demux",
+          "name": "CtC_Elems",
+          "position": {
+            "x": 929,
+            "y": 597.6666666666666
+          },
+          "parameters": {
+            "outputCount": 9,
+            "inputDimensions": [
+              3,
+              3
+            ]
+          }
+        },
+        {
+          "id": "main_OrthoMaxErr_6",
+          "type": "evaluate",
+          "name": "OrthoMaxErr",
+          "position": {
+            "x": 1041,
+            "y": 597.6666666666666
+          },
+          "parameters": {
+            "numInputs": 9,
+            "expression": "fabs(in(0)-1.0)+fabs(in(1))+fabs(in(2))+fabs(in(3))+fabs(in(4)-1.0)+fabs(in(5))+fabs(in(6))+fabs(in(7))+fabs(in(8)-1.0)"
+          }
+        },
+        {
+          "id": "main_OrthogonalCtC_7",
+          "type": "assert",
+          "name": "OrthogonalCtC",
+          "position": {
+            "x": 1373,
+            "y": 665.6666666666666
+          },
+          "parameters": {
+            "mode": "range",
+            "lower": -1e-12,
+            "upper": 1e-12,
+            "onFailure": "record"
+          }
+        },
+        {
+          "id": "main_DCM_Gen_Elems_8",
+          "type": "demux",
+          "name": "DCM_Gen_Elems",
+          "position": {
+            "x": 485,
+            "y": 435.00000000000006
+          },
+          "parameters": {
+            "outputCount": 9,
+            "inputDimensions": [
+              3,
+              3
+            ]
+          }
+        },
+        {
+          "id": "main_DetC_9",
+          "type": "evaluate",
+          "name": "DetC",
+          "position": {
+            "x": 597,
+            "y": 435.00000000000006
+          },
+          "parameters": {
+            "numInputs": 9,
+            "expression": "in(0)*(in(4)*in(8)-in(5)*in(7)) - in(1)*(in(3)*in(8)-in(5)*in(6)) + in(2)*(in(3)*in(7)-in(4)*in(6))"
+          }
+        },
+        {
+          "id": "main_DetIsPlusOne_10",
+          "type": "assert",
+          "name": "DetIsPlusOne",
+          "position": {
+            "x": 929,
+            "y": 503
+          },
+          "parameters": {
+            "mode": "range",
+            "lower": 0.999999999999,
+            "upper": 1.000000000001,
+            "onFailure": "record"
+          }
+        },
+        {
+          "id": "main_Q_Yaw90_11",
+          "type": "source",
+          "name": "Q_Yaw90",
+          "position": {
+            "x": 100,
+            "y": 193
+          },
+          "parameters": {
+            "signalType": "constant",
+            "value": [
+              [
+                0.7071067811865476
+              ],
+              [
+                0
+              ],
+              [
+                0
+              ],
+              [
+                0.7071067811865475
+              ]
+            ],
+            "dataType": "double[4][1]"
+          }
+        },
+        {
+          "id": "main_DCM_Yaw90_12",
+          "type": "subsystem",
+          "name": "DCM_Yaw90",
+          "position": {
+            "x": 332,
+            "y": 189
+          },
+          "parameters": {
+            "codeGenStrategy": "segregated_atomic",
+            "showPortNames": true,
+            "externalRef": {
+              "kind": "library",
+              "libraryId": "obliq-engineering-core",
+              "componentId": "ned_quat_to_dcm",
+              "ref": "local"
+            }
+          }
+        },
+        {
+          "id": "main_EastNED_13",
+          "type": "source",
+          "name": "EastNED",
+          "position": {
+            "x": 397,
+            "y": 281
+          },
+          "parameters": {
+            "signalType": "constant",
+            "value": [
+              0,
+              1,
+              0
+            ],
+            "dataType": "double[3]"
+          }
+        },
+        {
+          "id": "main_EastInBody_14",
+          "type": "matrix_multiply",
+          "name": "EastInBody",
+          "position": {
+            "x": 509,
+            "y": 203.66666666666666
+          },
+          "parameters": {}
+        },
+        {
+          "id": "main_EastBodyElems_15",
+          "type": "demux",
+          "name": "EastBodyElems",
+          "position": {
+            "x": 631,
+            "y": 195.66666666666666
+          },
+          "parameters": {
+            "outputCount": 3,
+            "inputDimensions": [
+              3
+            ]
+          }
+        },
+        {
+          "id": "main_Yaw90_EastIsFwdX_16",
+          "type": "assert",
+          "name": "Yaw90_EastIsFwdX",
+          "position": {
+            "x": 753,
+            "y": 183.66666666666666
+          },
+          "parameters": {
+            "mode": "range",
+            "lower": 0.999999,
+            "upper": 1.000001,
+            "onFailure": "record"
+          }
+        },
+        {
+          "id": "main_Yaw90_EastYZero_17",
+          "type": "assert",
+          "name": "Yaw90_EastYZero",
+          "position": {
+            "x": 753,
+            "y": 267
+          },
+          "parameters": {
+            "mode": "range",
+            "lower": -1e-9,
+            "upper": 1e-9,
+            "onFailure": "record"
+          }
+        },
+        {
+          "id": "main_Yaw90_EastZZero_18",
+          "type": "assert",
+          "name": "Yaw90_EastZZero",
+          "position": {
+            "x": 743,
+            "y": 351
+          },
+          "parameters": {
+            "mode": "range",
+            "lower": -1e-9,
+            "upper": 1e-9,
+            "onFailure": "record"
+          }
+        },
+        {
+          "id": "main_Q_Pitch30_19",
+          "type": "source",
+          "name": "Q_Pitch30",
+          "position": {
+            "x": 841,
+            "y": 11
+          },
+          "parameters": {
+            "signalType": "constant",
+            "value": [
+              [
+                0.9659258262890683
+              ],
+              [
+                0
+              ],
+              [
+                0.25881904510252074
+              ],
+              [
+                0
+              ]
+            ],
+            "dataType": "double[4][1]"
+          }
+        },
+        {
+          "id": "main_DCM_Pitch30_20",
+          "type": "subsystem",
+          "name": "DCM_Pitch30",
+          "position": {
+            "x": 1073,
+            "y": 7
+          },
+          "parameters": {
+            "codeGenStrategy": "segregated_atomic",
+            "showPortNames": true,
+            "externalRef": {
+              "kind": "library",
+              "libraryId": "obliq-engineering-core",
+              "componentId": "ned_quat_to_dcm",
+              "ref": "local"
+            }
+          }
+        },
+        {
+          "id": "main_NorthNED_21",
+          "type": "source",
+          "name": "NorthNED",
+          "position": {
+            "x": 1148,
+            "y": 99
+          },
+          "parameters": {
+            "signalType": "constant",
+            "value": [
+              1,
+              0,
+              0
+            ],
+            "dataType": "double[3]"
+          }
+        },
+        {
+          "id": "main_NorthInBody_22",
+          "type": "matrix_multiply",
+          "name": "NorthInBody",
+          "position": {
+            "x": 1260,
+            "y": 21.666666666666668
+          },
+          "parameters": {}
+        },
+        {
+          "id": "main_NorthBodyElems_23",
+          "type": "demux",
+          "name": "NorthBodyElems",
+          "position": {
+            "x": 1382,
+            "y": 13.666666666666668
+          },
+          "parameters": {
+            "outputCount": 3,
+            "inputDimensions": [
+              3
+            ]
+          }
+        },
+        {
+          "id": "main_Pitch30_NorthX_24",
+          "type": "assert",
+          "name": "Pitch30_NorthX",
+          "position": {
+            "x": 1494,
+            "y": 1.6666666666666679
+          },
+          "parameters": {
+            "mode": "range",
+            "lower": 0.8660254027844387,
+            "upper": 0.8660254047844387,
+            "onFailure": "record"
+          }
+        },
+        {
+          "id": "main_Pitch30_NorthZ_25",
+          "type": "assert",
+          "name": "Pitch30_NorthZ",
+          "position": {
+            "x": 1494,
+            "y": 86
+          },
+          "parameters": {
+            "mode": "range",
+            "lower": 0.499999999,
+            "upper": 0.500000001,
+            "onFailure": "record"
+          }
+        },
+        {
+          "id": "main_Q_Roll90_26",
+          "type": "source",
+          "name": "Q_Roll90",
+          "position": {
+            "x": 100,
+            "y": 6
+          },
+          "parameters": {
+            "signalType": "constant",
+            "value": [
+              [
+                0.7071067811865476
+              ],
+              [
+                0.7071067811865475
+              ],
+              [
+                0
+              ],
+              [
+                0
+              ]
+            ],
+            "dataType": "double[4][1]"
+          }
+        },
+        {
+          "id": "main_DCM_Roll90_27",
+          "type": "subsystem",
+          "name": "DCM_Roll90",
+          "position": {
+            "x": 332,
+            "y": 2
+          },
+          "parameters": {
+            "codeGenStrategy": "segregated_atomic",
+            "showPortNames": true,
+            "externalRef": {
+              "kind": "library",
+              "libraryId": "obliq-engineering-core",
+              "componentId": "ned_quat_to_dcm",
+              "ref": "local"
+            }
+          }
+        },
+        {
+          "id": "main_DownNED_28",
+          "type": "source",
+          "name": "DownNED",
+          "position": {
+            "x": 395,
+            "y": 94
+          },
+          "parameters": {
+            "signalType": "constant",
+            "value": [
+              0,
+              0,
+              1
+            ],
+            "dataType": "double[3]"
+          }
+        },
+        {
+          "id": "main_DownInBody_29",
+          "type": "matrix_multiply",
+          "name": "DownInBody",
+          "position": {
+            "x": 507,
+            "y": 16.666666666666668
+          },
+          "parameters": {}
+        },
+        {
+          "id": "main_DownBodyElems_30",
+          "type": "demux",
+          "name": "DownBodyElems",
+          "position": {
+            "x": 629,
+            "y": 8.666666666666668
+          },
+          "parameters": {
+            "outputCount": 3,
+            "inputDimensions": [
+              3
+            ]
+          }
+        },
+        {
+          "id": "main_Roll90_DownIsRightY_31",
+          "type": "assert",
+          "name": "Roll90_DownIsRightY",
+          "position": {
+            "x": 741,
+            "y": 16.666666666666668
+          },
+          "parameters": {
+            "mode": "range",
+            "lower": 0.999999,
+            "upper": 1.000001,
+            "onFailure": "record"
+          }
+        }
+      ],
+      "connections": [
+        {
+          "id": "w_main_1",
+          "sourceBlockId": "main_Q_Gen_Scaled_1",
+          "sourcePortIndex": 0,
+          "targetBlockId": "main_DCM_Gen_2",
+          "targetPortName": "quat_nb"
+        },
+        {
+          "id": "w_main_2",
+          "sourceBlockId": "main_DCM_Gen_2",
+          "sourcePortName": "dcm_nb",
+          "targetBlockId": "main_DCM_T_3",
+          "targetPortIndex": 0
+        },
+        {
+          "id": "w_main_3",
+          "sourceBlockId": "main_DCM_T_3",
+          "sourcePortIndex": 0,
+          "targetBlockId": "main_CtC_4",
+          "targetPortIndex": 0
+        },
+        {
+          "id": "w_main_4",
+          "sourceBlockId": "main_DCM_Gen_2",
+          "sourcePortName": "dcm_nb",
+          "targetBlockId": "main_CtC_4",
+          "targetPortIndex": 1,
+          "routing": {
+            "waypoints": [
+              {
+                "x": 469,
+                "y": 535
+              },
+              {
+                "x": 469,
+                "y": 729.5
+              },
+              {
+                "x": 581,
+                "y": 729.5
+              },
+              {
+                "x": 581,
+                "y": 708.3333333333333
+              }
+            ]
+          }
+        },
+        {
+          "id": "w_main_5",
+          "sourceBlockId": "main_CtC_4",
+          "sourcePortIndex": 0,
+          "targetBlockId": "main_CtC_Elems_5",
+          "targetPortIndex": 0
+        },
+        {
+          "id": "w_main_6",
+          "sourceBlockId": "main_CtC_Elems_5",
+          "sourcePortIndex": 0,
+          "targetBlockId": "main_OrthoMaxErr_6",
+          "targetPortIndex": 0
+        },
+        {
+          "id": "w_main_7",
+          "sourceBlockId": "main_CtC_Elems_5",
+          "sourcePortIndex": 1,
+          "targetBlockId": "main_OrthoMaxErr_6",
+          "targetPortIndex": 1
+        },
+        {
+          "id": "w_main_8",
+          "sourceBlockId": "main_CtC_Elems_5",
+          "sourcePortIndex": 2,
+          "targetBlockId": "main_OrthoMaxErr_6",
+          "targetPortIndex": 2
+        },
+        {
+          "id": "w_main_9",
+          "sourceBlockId": "main_CtC_Elems_5",
+          "sourcePortIndex": 3,
+          "targetBlockId": "main_OrthoMaxErr_6",
+          "targetPortIndex": 3
+        },
+        {
+          "id": "w_main_10",
+          "sourceBlockId": "main_CtC_Elems_5",
+          "sourcePortIndex": 4,
+          "targetBlockId": "main_OrthoMaxErr_6",
+          "targetPortIndex": 4
+        },
+        {
+          "id": "w_main_11",
+          "sourceBlockId": "main_CtC_Elems_5",
+          "sourcePortIndex": 5,
+          "targetBlockId": "main_OrthoMaxErr_6",
+          "targetPortIndex": 5
+        },
+        {
+          "id": "w_main_12",
+          "sourceBlockId": "main_CtC_Elems_5",
+          "sourcePortIndex": 6,
+          "targetBlockId": "main_OrthoMaxErr_6",
+          "targetPortIndex": 6
+        },
+        {
+          "id": "w_main_13",
+          "sourceBlockId": "main_CtC_Elems_5",
+          "sourcePortIndex": 7,
+          "targetBlockId": "main_OrthoMaxErr_6",
+          "targetPortIndex": 7
+        },
+        {
+          "id": "w_main_14",
+          "sourceBlockId": "main_CtC_Elems_5",
+          "sourcePortIndex": 8,
+          "targetBlockId": "main_OrthoMaxErr_6",
+          "targetPortIndex": 8
+        },
+        {
+          "id": "w_main_15",
+          "sourceBlockId": "main_OrthoMaxErr_6",
+          "sourcePortIndex": 0,
+          "targetBlockId": "main_OrthogonalCtC_7",
+          "targetPortIndex": 0
+        },
+        {
+          "id": "w_main_16",
+          "sourceBlockId": "main_DCM_Gen_2",
+          "sourcePortName": "dcm_nb",
+          "targetBlockId": "main_DCM_Gen_Elems_8",
+          "targetPortIndex": 0
+        },
+        {
+          "id": "w_main_17",
+          "sourceBlockId": "main_DCM_Gen_Elems_8",
+          "sourcePortIndex": 0,
+          "targetBlockId": "main_DetC_9",
+          "targetPortIndex": 0
+        },
+        {
+          "id": "w_main_18",
+          "sourceBlockId": "main_DCM_Gen_Elems_8",
+          "sourcePortIndex": 1,
+          "targetBlockId": "main_DetC_9",
+          "targetPortIndex": 1
+        },
+        {
+          "id": "w_main_19",
+          "sourceBlockId": "main_DCM_Gen_Elems_8",
+          "sourcePortIndex": 2,
+          "targetBlockId": "main_DetC_9",
+          "targetPortIndex": 2
+        },
+        {
+          "id": "w_main_20",
+          "sourceBlockId": "main_DCM_Gen_Elems_8",
+          "sourcePortIndex": 3,
+          "targetBlockId": "main_DetC_9",
+          "targetPortIndex": 3
+        },
+        {
+          "id": "w_main_21",
+          "sourceBlockId": "main_DCM_Gen_Elems_8",
+          "sourcePortIndex": 4,
+          "targetBlockId": "main_DetC_9",
+          "targetPortIndex": 4
+        },
+        {
+          "id": "w_main_22",
+          "sourceBlockId": "main_DCM_Gen_Elems_8",
+          "sourcePortIndex": 5,
+          "targetBlockId": "main_DetC_9",
+          "targetPortIndex": 5
+        },
+        {
+          "id": "w_main_23",
+          "sourceBlockId": "main_DCM_Gen_Elems_8",
+          "sourcePortIndex": 6,
+          "targetBlockId": "main_DetC_9",
+          "targetPortIndex": 6
+        },
+        {
+          "id": "w_main_24",
+          "sourceBlockId": "main_DCM_Gen_Elems_8",
+          "sourcePortIndex": 7,
+          "targetBlockId": "main_DetC_9",
+          "targetPortIndex": 7
+        },
+        {
+          "id": "w_main_25",
+          "sourceBlockId": "main_DCM_Gen_Elems_8",
+          "sourcePortIndex": 8,
+          "targetBlockId": "main_DetC_9",
+          "targetPortIndex": 8
+        },
+        {
+          "id": "w_main_26",
+          "sourceBlockId": "main_DetC_9",
+          "sourcePortIndex": 0,
+          "targetBlockId": "main_DetIsPlusOne_10",
+          "targetPortIndex": 0
+        },
+        {
+          "id": "w_main_27",
+          "sourceBlockId": "main_Q_Yaw90_11",
+          "sourcePortIndex": 0,
+          "targetBlockId": "main_DCM_Yaw90_12",
+          "targetPortName": "quat_nb"
+        },
+        {
+          "id": "w_main_28",
+          "sourceBlockId": "main_DCM_Yaw90_12",
+          "sourcePortName": "dcm_nb",
+          "targetBlockId": "main_EastInBody_14",
+          "targetPortIndex": 0
+        },
+        {
+          "id": "w_main_29",
+          "sourceBlockId": "main_EastNED_13",
+          "sourcePortIndex": 0,
+          "targetBlockId": "main_EastInBody_14",
+          "targetPortIndex": 1
+        },
+        {
+          "id": "w_main_30",
+          "sourceBlockId": "main_EastInBody_14",
+          "sourcePortIndex": 0,
+          "targetBlockId": "main_EastBodyElems_15",
+          "targetPortIndex": 0
+        },
+        {
+          "id": "w_main_31",
+          "sourceBlockId": "main_EastBodyElems_15",
+          "sourcePortIndex": 0,
+          "targetBlockId": "main_Yaw90_EastIsFwdX_16",
+          "targetPortIndex": 0
+        },
+        {
+          "id": "w_main_32",
+          "sourceBlockId": "main_EastBodyElems_15",
+          "sourcePortIndex": 1,
+          "targetBlockId": "main_Yaw90_EastYZero_17",
+          "targetPortIndex": 0,
+          "routing": {
+            "midpointOffset": 5
+          }
+        },
+        {
+          "id": "w_main_33",
+          "sourceBlockId": "main_EastBodyElems_15",
+          "sourcePortIndex": 2,
+          "targetBlockId": "main_Yaw90_EastZZero_18",
+          "targetPortIndex": 0
+        },
+        {
+          "id": "w_main_34",
+          "sourceBlockId": "main_Q_Pitch30_19",
+          "sourcePortIndex": 0,
+          "targetBlockId": "main_DCM_Pitch30_20",
+          "targetPortName": "quat_nb"
+        },
+        {
+          "id": "w_main_35",
+          "sourceBlockId": "main_DCM_Pitch30_20",
+          "sourcePortName": "dcm_nb",
+          "targetBlockId": "main_NorthInBody_22",
+          "targetPortIndex": 0
+        },
+        {
+          "id": "w_main_36",
+          "sourceBlockId": "main_NorthNED_21",
+          "sourcePortIndex": 0,
+          "targetBlockId": "main_NorthInBody_22",
+          "targetPortIndex": 1
+        },
+        {
+          "id": "w_main_37",
+          "sourceBlockId": "main_NorthInBody_22",
+          "sourcePortIndex": 0,
+          "targetBlockId": "main_NorthBodyElems_23",
+          "targetPortIndex": 0
+        },
+        {
+          "id": "w_main_38",
+          "sourceBlockId": "main_NorthBodyElems_23",
+          "sourcePortIndex": 0,
+          "targetBlockId": "main_Pitch30_NorthX_24",
+          "targetPortIndex": 0
+        },
+        {
+          "id": "w_main_39",
+          "sourceBlockId": "main_NorthBodyElems_23",
+          "sourcePortIndex": 2,
+          "targetBlockId": "main_Pitch30_NorthZ_25",
+          "targetPortIndex": 0
+        },
+        {
+          "id": "w_main_40",
+          "sourceBlockId": "main_Q_Roll90_26",
+          "sourcePortIndex": 0,
+          "targetBlockId": "main_DCM_Roll90_27",
+          "targetPortName": "quat_nb"
+        },
+        {
+          "id": "w_main_41",
+          "sourceBlockId": "main_DCM_Roll90_27",
+          "sourcePortName": "dcm_nb",
+          "targetBlockId": "main_DownInBody_29",
+          "targetPortIndex": 0
+        },
+        {
+          "id": "w_main_42",
+          "sourceBlockId": "main_DownNED_28",
+          "sourcePortIndex": 0,
+          "targetBlockId": "main_DownInBody_29",
+          "targetPortIndex": 1
+        },
+        {
+          "id": "w_main_43",
+          "sourceBlockId": "main_DownInBody_29",
+          "sourcePortIndex": 0,
+          "targetBlockId": "main_DownBodyElems_30",
+          "targetPortIndex": 0
+        },
+        {
+          "id": "w_main_44",
+          "sourceBlockId": "main_DownBodyElems_30",
+          "sourcePortIndex": 1,
+          "targetBlockId": "main_Roll90_DownIsRightY_31",
+          "targetPortIndex": 0
+        }
+      ],
+      "extents": {
+        "width": 1400,
+        "height": 900
+      }
+    }
+  ]
+}

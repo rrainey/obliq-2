@@ -1,0 +1,272 @@
+{
+  "version": "2.3",
+  "metadata": {
+    "created": "2026-12-15T00:00:00.000Z",
+    "description": "ned_quat_to_euler: Cardinal and General"
+  },
+  "libraries": [
+    {
+      "id": "obliq-engineering-core"
+    }
+  ],
+  "globalSettings": {
+    "simulationTimeStep": 0.05,
+    "simulationDuration": 0.1,
+    "integrationAlgorithm": "rk4",
+    "debugMath": false
+  },
+  "parameters": [],
+  "dataStores": [],
+  "sheets": [
+    {
+      "id": "main",
+      "name": "Main",
+      "blocks": [
+        {
+          "id": "main_Q_General_3x_1",
+          "type": "source",
+          "name": "Q_General_3x",
+          "position": {
+            "x": 100,
+            "y": 242
+          },
+          "parameters": {
+            "signalType": "constant",
+            "value": [
+              [
+                2.502717917169803
+              ],
+              [
+                0.640106347592061
+              ],
+              [
+                -0.07572115566796665
+              ],
+              [
+                1.5234609274391986
+              ]
+            ],
+            "dataType": "double[4][1]"
+          }
+        },
+        {
+          "id": "main_QuatToEuler_Gen_2",
+          "type": "subsystem",
+          "name": "QuatToEuler_Gen",
+          "position": {
+            "x": 332,
+            "y": 238
+          },
+          "parameters": {
+            "codeGenStrategy": "segregated_atomic",
+            "showPortNames": true,
+            "externalRef": {
+              "kind": "library",
+              "libraryId": "obliq-engineering-core",
+              "componentId": "ned_quat_to_euler",
+              "ref": "local"
+            }
+          }
+        },
+        {
+          "id": "main_Gen_PhiRad_3",
+          "type": "assert",
+          "name": "Gen_PhiRad",
+          "position": {
+            "x": 563,
+            "y": 242
+          },
+          "parameters": {
+            "mode": "range",
+            "lower": 0.34906584939886587,
+            "upper": 0.3490658513988659,
+            "onFailure": "record"
+          }
+        },
+        {
+          "id": "main_Gen_ThetaRad_4",
+          "type": "assert",
+          "name": "Gen_ThetaRad",
+          "position": {
+            "x": 563,
+            "y": 326
+          },
+          "parameters": {
+            "mode": "range",
+            "lower": -0.26179938879914944,
+            "upper": -0.2617993867991494,
+            "onFailure": "record"
+          }
+        },
+        {
+          "id": "main_Gen_PsiRad_5",
+          "type": "assert",
+          "name": "Gen_PsiRad",
+          "position": {
+            "x": 563,
+            "y": 158
+          },
+          "parameters": {
+            "mode": "range",
+            "lower": 1.0471975501965975,
+            "upper": 1.0471975521965977,
+            "onFailure": "record"
+          }
+        },
+        {
+          "id": "main_Q_Roll90_6",
+          "type": "source",
+          "name": "Q_Roll90",
+          "position": {
+            "x": 100,
+            "y": 494
+          },
+          "parameters": {
+            "signalType": "constant",
+            "value": [
+              [
+                0.7071067811865476
+              ],
+              [
+                0.7071067811865475
+              ],
+              [
+                0
+              ],
+              [
+                0
+              ]
+            ],
+            "dataType": "double[4][1]"
+          }
+        },
+        {
+          "id": "main_QuatToEuler_Roll90_7",
+          "type": "subsystem",
+          "name": "QuatToEuler_Roll90",
+          "position": {
+            "x": 332,
+            "y": 490
+          },
+          "parameters": {
+            "codeGenStrategy": "segregated_atomic",
+            "showPortNames": true,
+            "externalRef": {
+              "kind": "library",
+              "libraryId": "obliq-engineering-core",
+              "componentId": "ned_quat_to_euler",
+              "ref": "local"
+            }
+          }
+        },
+        {
+          "id": "main_Roll90_Phi_8",
+          "type": "assert",
+          "name": "Roll90_Phi",
+          "position": {
+            "x": 585,
+            "y": 578
+          },
+          "parameters": {
+            "mode": "range",
+            "lower": 1.5707963257948965,
+            "upper": 1.5707963277948966,
+            "onFailure": "record"
+          }
+        },
+        {
+          "id": "main_Roll90_Theta_9",
+          "type": "assert",
+          "name": "Roll90_Theta",
+          "position": {
+            "x": 585,
+            "y": 494
+          },
+          "parameters": {
+            "mode": "range",
+            "lower": -1e-9,
+            "upper": 1e-9,
+            "onFailure": "record"
+          }
+        },
+        {
+          "id": "main_Roll90_Psi_10",
+          "type": "assert",
+          "name": "Roll90_Psi",
+          "position": {
+            "x": 585,
+            "y": 410
+          },
+          "parameters": {
+            "mode": "range",
+            "lower": -1e-9,
+            "upper": 1e-9,
+            "onFailure": "record"
+          }
+        }
+      ],
+      "connections": [
+        {
+          "id": "w_main_1",
+          "sourceBlockId": "main_Q_General_3x_1",
+          "sourcePortIndex": 0,
+          "targetBlockId": "main_QuatToEuler_Gen_2",
+          "targetPortName": "quat_nb"
+        },
+        {
+          "id": "w_main_2",
+          "sourceBlockId": "main_QuatToEuler_Gen_2",
+          "sourcePortName": "phi_rad",
+          "targetBlockId": "main_Gen_PhiRad_3",
+          "targetPortIndex": 0
+        },
+        {
+          "id": "w_main_3",
+          "sourceBlockId": "main_QuatToEuler_Gen_2",
+          "sourcePortName": "theta_rad",
+          "targetBlockId": "main_Gen_ThetaRad_4",
+          "targetPortIndex": 0
+        },
+        {
+          "id": "w_main_4",
+          "sourceBlockId": "main_QuatToEuler_Gen_2",
+          "sourcePortName": "psi_rad",
+          "targetBlockId": "main_Gen_PsiRad_5",
+          "targetPortIndex": 0
+        },
+        {
+          "id": "w_main_5",
+          "sourceBlockId": "main_Q_Roll90_6",
+          "sourcePortIndex": 0,
+          "targetBlockId": "main_QuatToEuler_Roll90_7",
+          "targetPortName": "quat_nb"
+        },
+        {
+          "id": "w_main_6",
+          "sourceBlockId": "main_QuatToEuler_Roll90_7",
+          "sourcePortName": "phi_rad",
+          "targetBlockId": "main_Roll90_Phi_8",
+          "targetPortIndex": 0
+        },
+        {
+          "id": "w_main_7",
+          "sourceBlockId": "main_QuatToEuler_Roll90_7",
+          "sourcePortName": "theta_rad",
+          "targetBlockId": "main_Roll90_Theta_9",
+          "targetPortIndex": 0
+        },
+        {
+          "id": "w_main_8",
+          "sourceBlockId": "main_QuatToEuler_Roll90_7",
+          "sourcePortName": "psi_rad",
+          "targetBlockId": "main_Roll90_Psi_10",
+          "targetPortIndex": 0
+        }
+      ],
+      "extents": {
+        "width": 1400,
+        "height": 900
+      }
+    }
+  ]
+}
